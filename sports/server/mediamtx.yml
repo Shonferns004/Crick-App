@@ -1,0 +1,29 @@
+# MediaMTX: RTMP ingest (for OBS) + HLS playback (for the app)
+logLevel: info
+logDestinations: [stdout]
+
+rtmp: yes
+rtmpAddress: :1935
+rtmpEncryption: "no"
+
+hls: yes
+hlsAddress: :8888
+hlsAlwaysRemux: yes
+hlsVariant: lowLatency
+hlsSegmentDuration: 1s
+hlsPartDuration: 200ms
+hlsAllowOrigins: ["*"]
+
+webrtc: yes
+webrtcAddress: :8889
+webrtcAllowOrigins: ["*"]
+webrtcAdditionalHosts: []
+
+srt: yes
+srtAddress: :8890
+
+api: no
+metrics: no
+
+paths:
+  all_others:

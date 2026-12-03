@@ -1,0 +1,299 @@
+import 'package:flutter/material.dart';
+
+import '../data/social_store.dart';
+import '../state/app_state.dart';
+import 'theme.dart';
+
+class StoreScreen extends StatefulWidget {
+  const StoreScreen({super.key});
+
+  @override
+  State<StoreScreen> createState() => _StoreScreenState();
+}
+
+class _StoreScreenState extends State<StoreScreen> {
+  final _store = SocialStore();
+  final Map<String, int> _cart = {};
+  String _category = 'All';
+  bool _loading = true;
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_started) {
+      _started = true;
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final cart = await _store.cart();
+    if (!mounted) return;
+    setState(() {
+      _cart
+        ..clear()
+        ..addAll(cart);
+      _loading = false;
+    });
+  }
+
+  List<String> get _categories => ['All', ...{for (final p in SocialStore.products) p.category}];
+
+  List<Product> get _visible =>
+      _category == 'All' ? SocialStore.products : SocialStore.products.where((p) => p.category == _category).toList();
+
+  int get _count => _cart.values.fold(0, (a, b) => a + b);
+  int get _total => _cart.entries.fold(
+      0, (sum, e) => sum + (SocialStore.products.firstWhere((p) => p.id == e.key).price * e.value));
+
+  Future<void> _add(Product p) async {
+    setState(() => _cart[p.id] = (_cart[p.id] ?? 0) + 1);
+    await _store.saveCart(_cart);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text('${p.name} added'), duration: const Duration(milliseconds: 900)));
+  }
+
+  Future<void> _openCart() async {
+    final isPro = AppScope.of(context).isPro;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheet) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Expanded(child: Text('Your cart', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+                  Text('${_cart.values.fold(0, (a, b) => a + b)} items',
+                      style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (_cart.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 28),
+                  child: Text('Cart is empty.',
+                      textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                )
+              else ...[
+                ..._cart.entries.map((e) {
+                  final p = SocialStore.products.firstWhere((x) => x.id == e.key);
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        Text(p.icon, style: const TextStyle(fontSize: 22)),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                              Text('₹${p.price}', style: const TextStyle(fontSize: 12)),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () async {
+                            setState(() {
+                              final q = (_cart[e.key] ?? 1) - 1;
+                              if (q <= 0) {
+                                _cart.remove(e.key);
+                              } else {
+                                _cart[e.key] = q;
+                              }
+                            });
+                            await _store.saveCart(_cart);
+                            setSheet(() {});
+                          },
+                          icon: const Icon(Icons.remove_circle_outline, size: 18),
+                        ),
+                        Text('${e.value}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      ],
+                    ),
+                  );
+                }),
+                const Divider(height: 24),
+                Row(
+                  children: [
+                    Text('Delivery', style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                    const Spacer(),
+                    Text(isPro ? 'Free (Pro)' : '₹49',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: isPro ? AppColors.green : null)),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    const Text('Total', style: TextStyle(fontWeight: FontWeight.w800)),
+                    const Spacer(),
+                    Text('₹${_total + (isPro ? 0 : 49)}',
+                        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                FilledButton(
+                  onPressed: () async {
+                    _cart.clear();
+                    await _store.saveCart(_cart);
+                    if (context.mounted) Navigator.pop(context);
+                    if (mounted) {
+                      setState(() {});
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                          content: Text('Order placed (demo checkout — no payment wired)')));
+                    }
+                  },
+                  child: const Text('Place order'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isPro = AppScope.of(context).isPro;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Store'),
+        actions: [
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              IconButton(onPressed: _openCart, icon: const Icon(Icons.shopping_bag_outlined)),
+              if (_count > 0)
+                Positioned(
+                  right: 8,
+                  top: 8,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                    decoration: BoxDecoration(color: AppColors.red, borderRadius: BorderRadius.circular(8)),
+                    child: Text('$_count', style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800)),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    gradient: const LinearGradient(colors: [Color(0xFF1A1A1A), Color(0xFF3A1417)]),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.workspace_premium_rounded, color: AppColors.amber, size: 30),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(isPro ? 'Pro member pricing' : 'Go Pro for free delivery',
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14)),
+                            const SizedBox(height: 2),
+                            Text('Member discounts on kits and match balls.',
+                                style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 11.5)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  height: 40,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: _categories
+                        .map((c) => Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                label: Text(c),
+                                selected: _category == c,
+                                onSelected: (_) => setState(() => _category = c),
+                              ),
+                            ))
+                        .toList(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: 0.78,
+                  ),
+                  itemCount: _visible.length,
+                  itemBuilder: (context, i) {
+                    final p = _visible[i];
+                    return Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Center(
+                                child: Text(p.icon, style: const TextStyle(fontSize: 40)),
+                              ),
+                            ),
+                            Text(p.category.toUpperCase(),
+                                style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: 0.6, color: scheme.onSurfaceVariant)),
+                            const SizedBox(height: 3),
+                            Text(p.name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                Text('₹${p.price}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+                                const Spacer(),
+                                SizedBox(
+                                  height: 28,
+                                  child: IconButton.filled(
+                                    padding: EdgeInsets.zero,
+                                    style: IconButton.styleFrom(backgroundColor: AppColors.red, foregroundColor: Colors.white),
+                                    onPressed: () => _add(p),
+                                    icon: const Icon(Icons.add, size: 16),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+    );
+  }
+}

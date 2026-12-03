@@ -1,0 +1,508 @@
+import { Router } from 'express';
+import bcrypt from 'bcryptjs';
+import { many, newId, now, one, q } from './db.js';
+import { requireAdmin, requireAuth, signUser, ADMIN_KEY } from './auth.js';
+import { computeInnings } from './score.js';
+import { buildOverlayStats } from './overlaystats.js';
+
+export const api = Router();
+
+/** Express 4 does not forward async rejections; wrap every handler. */
+const h = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+/* ------------------------------------------------------------------ helpers */
+
+const teamById = (id) =>
+  one('SELECT id, name, short_name AS "shortName", color FROM teams WHERE id = $1', [id]);
+
+const inningsOf = (matchId) =>
+  many('SELECT * FROM innings WHERE match_id = $1 ORDER BY number', [matchId]);
+
+const eventsOf = (inningsId) =>
+  many('SELECT * FROM ball_events WHERE innings_id = $1 ORDER BY seq', [inningsId]);
+
+const matchRow = (id) => one('SELECT * FROM matches WHERE id = $1', [id]);
+
+const playerNames = async () => {
+  const rows = await many('SELECT id, name FROM players');
+  return new Map(rows.map((p) => [p.id, p.name]));
+};
+
+/** Shape a match + current innings into what the app and overlay need. */
+async function liveView(match) {
+  const innings = await inningsOf(match.id);
+  const current = innings.at(-1);
+  if (!current) return null;
+
+  const events = await eventsOf(current.id);
+  const score = computeInnings(events, match.overs, current.target);
+  const names = await playerNames();
+  const bar = buildOverlayStats(events, (id) => names.get(id) ?? 'Player');
+
+  return {
+    matchId: match.id,
+    status: match.status,
+    overs: match.overs,
+    venue: match.venue,
+    teamA: await teamById(match.team_a_id),
+    teamB: await teamById(match.team_b_id),
+    battingTeamId: current.batting_team_id,
+    inningsNumber: current.number,
+    target: current.target,
+    score: { ...score, ...bar.score },
+    batters: bar.batters,
+    bowler: bar.bowler,
+    thisOver: bar.thisOver,
+    partnership: bar.partnership,
+    sixes: bar.sixes,
+  };
+}
+
+/* -------------------------------------------------------------------- health */
+
+api.get('/health', h(async (_req, res) => {
+  const db = await one('SELECT 1 AS ok');
+  res.json({ ok: db?.ok === 1, service: 'crikapp-backend', db: 'postgres', time: now() });
+}));
+
+/* ---------------------------------------------------------------------- auth */
+
+api.post('/auth/register', h(async (req, res) => {
+  const { name, email, password } = req.body || {};
+  if (!name || !email || !password) return res.status(400).json({ error: 'name, email and password required' });
+  if (String(password).length < 6) return res.status(400).json({ error: 'password must be at least 6 characters' });
+
+  const exists = await one('SELECT id FROM users WHERE email = $1', [String(email).toLowerCase()]);
+  if (exists) return res.status(409).json({ error: 'email already registered' });
+
+  const user = {
+    id: newId('u_'),
+    name: String(name),
+    email: String(email).toLowerCase(),
+    password_hash: bcrypt.hashSync(String(password), 10),
+    role: 'player',
+    created_at: now(),
+  };
+
+  await q(
+    `INSERT INTO users (id, name, email, password_hash, role, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [user.id, user.name, user.email, user.password_hash, user.role, user.created_at],
+  );
+
+  return res.status(201).json({
+    token: signUser(user),
+    user: { id: user.id, name: user.name, email: user.email, role: user.role },
+  });
+}));
+
+api.post('/auth/login', h(async (req, res) => {
+  const { email, password } = req.body || {};
+  const user = await one('SELECT * FROM users WHERE email = $1', [String(email || '').toLowerCase()]);
+  if (!user || !bcrypt.compareSync(String(password || ''), user.password_hash)) {
+    return res.status(401).json({ error: 'wrong email or password' });
+  }
+  return res.json({
+    token: signUser(user),
+    user: { id: user.id, name: user.name, email: user.email, role: user.role },
+  });
+}));
+
+api.get('/me', requireAuth, h(async (req, res) => {
+  const user = await one('SELECT id, name, email, role FROM users WHERE id = $1', [req.user.sub]);
+  if (!user) return res.status(404).json({ error: 'user not found' });
+  return res.json(user);
+}));
+
+/* ----------------------------------------------------------------------- teams */
+
+api.get('/teams', h(async (_req, res) => {
+  const teams = await many('SELECT id, name, short_name AS "shortName", color FROM teams ORDER BY name');
+  const players = await many('SELECT id, name, role, team_id FROM players');
+  res.json(
+    teams.map((t) => ({
+      ...t,
+      players: players.filter((p) => p.team_id === t.id).map(({ id, name, role }) => ({ id, name, role })),
+    })),
+  );
+}));
+
+api.post('/teams', requireAuth, h(async (req, res) => {
+  const { name, shortName, color } = req.body || {};
+  if (!name) return res.status(400).json({ error: 'name required' });
+
+  const team = {
+    id: newId('t_'),
+    name: String(name),
+    short_name: String(shortName || name.slice(0, 3)).toUpperCase(),
+    color: Number(color ?? 0x0b6b3a),
+    created_at: now(),
+  };
+  await q(
+    'INSERT INTO teams (id, name, short_name, color, created_at) VALUES ($1, $2, $3, $4, $5)',
+    [team.id, team.name, team.short_name, team.color, team.created_at],
+  );
+  res.status(201).json(await teamById(team.id));
+}));
+
+/* --------------------------------------------------------------------- matches */
+
+api.get('/matches', h(async (_req, res) => {
+  const rows = await many('SELECT * FROM matches ORDER BY created_at DESC');
+  const views = [];
+  for (const m of rows) {
+    views.push((await liveView(m)) ?? {
+      matchId: m.id,
+      status: m.status,
+      teamA: await teamById(m.team_a_id),
+      teamB: await teamById(m.team_b_id),
+    });
+  }
+  res.json(views);
+}));
+
+api.get('/live', h(async (_req, res) => {
+  const rows = await many("SELECT * FROM matches WHERE status = 'live' ORDER BY created_at DESC");
+  const views = [];
+  for (const m of rows) {
+    const view = await liveView(m);
+    if (view) views.push(view);
+  }
+  res.json(views);
+}));
+
+api.get('/matches/:id', h(async (req, res) => {
+  const match = await matchRow(req.params.id);
+  if (!match) return res.status(404).json({ error: 'match not found' });
+
+  const innings = await inningsOf(match.id);
+  const detail = [];
+  for (const i of innings) {
+    const events = await eventsOf(i.id);
+    detail.push({
+      ...i,
+      events,
+      score: computeInnings(events, match.overs, i.target),
+      battingTeam: await teamById(i.batting_team_id),
+      bowlingTeam: await teamById(i.bowling_team_id),
+    });
+  }
+  res.json({ match, innings: detail });
+}));
+
+api.post('/matches', requireAuth, h(async (req, res) => {
+  const { teamAId, teamBId, overs, venue } = req.body || {};
+  if (!teamAId || !teamBId || teamAId === teamBId) {
+    return res.status(400).json({ error: 'two different teams required' });
+  }
+
+  const match = {
+    id: newId('m_'),
+    team_a_id: teamAId,
+    team_b_id: teamBId,
+    overs: Number(overs ?? 20),
+    venue: String(venue || ''),
+    status: 'live',
+    result_text: '',
+    created_at: now(),
+  };
+
+  await q(
+    `INSERT INTO matches (id, team_a_id, team_b_id, overs, venue, status, result_text, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [match.id, match.team_a_id, match.team_b_id, match.overs, match.venue, match.status, match.result_text, match.created_at],
+  );
+  await q(
+    `INSERT INTO innings (id, match_id, number, batting_team_id, bowling_team_id, target)
+     VALUES ($1, $2, 1, $3, $4, NULL)`,
+    [`${match.id}_i1`, match.id, teamAId, teamBId],
+  );
+
+  res.status(201).json(await liveView(await matchRow(match.id)));
+}));
+
+/* Server-sent events: the live strip can subscribe instead of polling. */
+const streams = new Map();
+
+api.get('/matches/:id/stream', h(async (req, res) => {
+  const match = await matchRow(req.params.id);
+  if (!match) return res.status(404).end();
+
+  res.set({
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive',
+  });
+  res.flushHeaders?.();
+  res.write(`event: hello\ndata: ${JSON.stringify(await liveView(match))}\n\n`);
+
+  const set = streams.get(match.id) ?? new Set();
+  set.add(res);
+  streams.set(match.id, set);
+
+  const timer = setInterval(() => res.write(': ping\n\n'), 20000);
+  req.on('close', () => {
+    clearInterval(timer);
+    set.delete(res);
+  });
+}));
+
+function broadcast(matchId, payload) {
+  const set = streams.get(matchId);
+  if (!set) return;
+  for (const res of set) res.write(`event: ball\ndata: ${JSON.stringify(payload)}\n\n`);
+}
+
+api.post('/matches/:id/balls', requireAuth, h(async (req, res) => {
+  const match = await matchRow(req.params.id);
+  if (!match) return res.status(404).json({ error: 'match not found' });
+
+  const innings = (await inningsOf(match.id)).at(-1);
+  if (!innings) return res.status(409).json({ error: 'match has no innings' });
+
+  const {
+    batterId, nonStrikerId, bowlerId,
+    runsBat = 0, extraRuns = 0, extraType = 'none',
+    isWicket = false, wicketType = null,
+  } = req.body || {};
+  if (!batterId || !bowlerId) return res.status(400).json({ error: 'batterId and bowlerId required' });
+
+  const last = await one('SELECT COALESCE(MAX(seq), 0) AS s FROM ball_events WHERE innings_id = $1', [innings.id]);
+  const seq = Number(last.s ?? 0) + 1;
+
+  await q(
+    `INSERT INTO ball_events
+      (id, innings_id, seq, batter_id, non_striker_id, bowler_id, runs_bat, extra_runs, extra_type, is_wicket, wicket_type, created_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+    [
+      newId('e_'), innings.id, seq, batterId, nonStrikerId ?? null, bowlerId,
+      Number(runsBat), Number(extraRuns), String(extraType), isWicket ? 1 : 0, wicketType, now(),
+    ],
+  );
+
+  // Roll the match forward when the innings finishes.
+  const score = computeInnings(await eventsOf(innings.id), match.overs, innings.target);
+  if (score.complete) {
+    if (innings.number === 1) {
+      await q(
+        `INSERT INTO innings (id, match_id, number, batting_team_id, bowling_team_id, target)
+         VALUES ($1, $2, 2, $3, $4, $5)`,
+        [`${match.id}_i2`, match.id, innings.bowling_team_id, innings.batting_team_id, score.runs + 1],
+      );
+    } else {
+      const first = (await inningsOf(match.id))[0];
+      const firstScore = computeInnings(await eventsOf(first.id), match.overs, first.target);
+      const result = score.runs >= (score.target ?? 0)
+        ? `${(await teamById(innings.batting_team_id))?.shortName ?? 'Chasing side'} won`
+        : `${(await teamById(first.batting_team_id))?.shortName ?? 'Batting side'} won by ${(score.target ?? 1) - 1 - score.runs} runs`;
+      await q("UPDATE matches SET status = 'completed', result_text = $1 WHERE id = $2", [result, match.id]);
+    }
+  }
+
+  const view = await liveView(await matchRow(match.id));
+  broadcast(match.id, view);
+  res.status(201).json(view);
+}));
+
+/* ----------------------------------------------------------------------- posts */
+
+api.get('/posts', h(async (req, res) => {
+  const kind = req.query.kind;
+  const rows = kind
+    ? await many('SELECT * FROM posts WHERE hidden = 0 AND kind = $1 ORDER BY created_at DESC', [String(kind)])
+    : await many('SELECT * FROM posts WHERE hidden = 0 ORDER BY created_at DESC');
+  res.json(rows);
+}));
+
+api.post('/posts', requireAuth, h(async (req, res) => {
+  const { kind = 'community', title, body, tag = null } = req.body || {};
+  if (!title || !body) return res.status(400).json({ error: 'title and body required' });
+
+  const post = {
+    id: newId('p_'),
+    kind: String(kind),
+    author: req.user.name,
+    title: String(title),
+    body: String(body),
+    tag,
+    created_at: now(),
+  };
+  await q(
+    `INSERT INTO posts (id, kind, author, title, body, tag, likes, hidden, created_at)
+     VALUES ($1,$2,$3,$4,$5,$6,0,0,$7)`,
+    [post.id, post.kind, post.author, post.title, post.body, post.tag, post.created_at],
+  );
+  res.status(201).json(await one('SELECT * FROM posts WHERE id = $1', [post.id]));
+}));
+
+api.post('/posts/:id/like', h(async (req, res) => {
+  const post = await one('UPDATE posts SET likes = likes + 1 WHERE id = $1 RETURNING *', [req.params.id]);
+  if (!post) return res.status(404).json({ error: 'post not found' });
+  res.json(post);
+}));
+
+/* --------------------------------------------------------------------- tickers */
+
+api.get('/tickers', h(async (_req, res) => {
+  res.json(
+    await many(
+      'SELECT id, text, kind, sort_order AS "sortOrder" FROM tickers WHERE active = 1 ORDER BY sort_order, created_at',
+    ),
+  );
+}));
+
+/* ----------------------------------------------------------------------- store */
+
+api.get('/products', h(async (_req, res) => {
+  res.json(await many('SELECT * FROM products ORDER BY category, name'));
+}));
+
+api.post('/orders', requireAuth, h(async (req, res) => {
+  const { items } = req.body || {};
+  if (!Array.isArray(items) || items.length === 0) return res.status(400).json({ error: 'items required' });
+
+  let total = 0;
+  for (const item of items) {
+    const product = await one('SELECT price FROM products WHERE id = $1', [item.productId]);
+    if (!product) return res.status(400).json({ error: `unknown product ${item.productId}` });
+    total += product.price * Number(item.quantity ?? 1);
+  }
+
+  const order = {
+    id: newId('o_'),
+    user_id: req.user.sub,
+    total,
+    items_json: JSON.stringify(items),
+    created_at: now(),
+  };
+  await q(
+    'INSERT INTO orders (id, user_id, total, items_json, created_at) VALUES ($1,$2,$3,$4,$5)',
+    [order.id, order.user_id, order.total, order.items_json, order.created_at],
+  );
+  res.status(201).json({ id: order.id, total, status: 'placed' });
+}));
+
+/* ----------------------------------------------------------------------- admin */
+
+api.post('/admin/login', (req, res) => {
+  if ((req.body || {}).key !== ADMIN_KEY) return res.status(401).json({ error: 'invalid admin key' });
+  res.json({ ok: true });
+});
+
+api.get('/admin/overview', requireAdmin, h(async (_req, res) => {
+  const counts = await one(`
+    SELECT
+      (SELECT COUNT(*) FROM users) AS users,
+      (SELECT COUNT(*) FROM teams) AS teams,
+      (SELECT COUNT(*) FROM matches) AS matches,
+      (SELECT COUNT(*) FROM matches WHERE status = 'live') AS "liveMatches",
+      (SELECT COUNT(*) FROM posts) AS posts,
+      (SELECT COUNT(*) FROM posts WHERE hidden = 1) AS "hiddenPosts",
+      (SELECT COUNT(*) FROM tickers) AS tickers,
+      (SELECT COUNT(*) FROM tickers WHERE active = 1) AS "activeTickers",
+      (SELECT COUNT(*) FROM orders) AS orders,
+      (SELECT COALESCE(SUM(total), 0) FROM orders) AS revenue
+  `);
+  const recentMatches = await many('SELECT id, status, created_at FROM matches ORDER BY created_at DESC LIMIT 5');
+  res.json({ ...counts, recentMatches });
+}));
+
+api.get('/admin/users', requireAdmin, h(async (_req, res) => {
+  res.json(await many('SELECT id, name, email, role, created_at FROM users ORDER BY created_at DESC'));
+}));
+
+api.get('/admin/posts', requireAdmin, h(async (_req, res) => {
+  res.json(await many('SELECT * FROM posts ORDER BY created_at DESC'));
+}));
+
+api.patch('/admin/posts/:id', requireAdmin, h(async (req, res) => {
+  const post = await one('UPDATE posts SET hidden = $1 WHERE id = $2 RETURNING *', [
+    req.body?.hidden ? 1 : 0,
+    req.params.id,
+  ]);
+  if (!post) return res.status(404).json({ error: 'post not found' });
+  res.json(post);
+}));
+
+api.delete('/admin/posts/:id', requireAdmin, h(async (req, res) => {
+  const deleted = await one('DELETE FROM posts WHERE id = $1 RETURNING id', [req.params.id]);
+  if (!deleted) return res.status(404).json({ error: 'post not found' });
+  res.json({ deleted: true });
+}));
+
+api.get('/admin/tickers', requireAdmin, h(async (_req, res) => {
+  res.json(await many('SELECT * FROM tickers ORDER BY sort_order, created_at DESC'));
+}));
+
+api.post('/admin/tickers', requireAdmin, h(async (req, res) => {
+  const { text, kind = 'news', sortOrder = 0, active = true } = req.body || {};
+  if (!text || !String(text).trim()) return res.status(400).json({ error: 'text required' });
+
+  const ticker = {
+    id: newId('tk_'),
+    text: String(text).trim(),
+    kind: String(kind),
+    active: active ? 1 : 0,
+    sort_order: Number(sortOrder) || 0,
+    created_at: now(),
+  };
+  await q(
+    'INSERT INTO tickers (id, text, kind, active, sort_order, created_at) VALUES ($1,$2,$3,$4,$5,$6)',
+    [ticker.id, ticker.text, ticker.kind, ticker.active, ticker.sort_order, ticker.created_at],
+  );
+  res.status(201).json(await one('SELECT * FROM tickers WHERE id = $1', [ticker.id]));
+}));
+
+api.patch('/admin/tickers/:id', requireAdmin, h(async (req, res) => {
+  const existing = await one('SELECT * FROM tickers WHERE id = $1', [req.params.id]);
+  if (!existing) return res.status(404).json({ error: 'ticker not found' });
+
+  const body = req.body || {};
+  const next = {
+    text: body.text !== undefined ? String(body.text).trim() : existing.text,
+    kind: body.kind !== undefined ? String(body.kind) : existing.kind,
+    active: body.active !== undefined ? (body.active ? 1 : 0) : existing.active,
+    sort_order: body.sortOrder !== undefined ? Number(body.sortOrder) || 0 : existing.sort_order,
+  };
+  if (!next.text) return res.status(400).json({ error: 'text cannot be empty' });
+
+  const updated = await one(
+    'UPDATE tickers SET text = $1, kind = $2, active = $3, sort_order = $4 WHERE id = $5 RETURNING *',
+    [next.text, next.kind, next.active, next.sort_order, req.params.id],
+  );
+  res.json(updated);
+}));
+
+api.delete('/admin/tickers/:id', requireAdmin, h(async (req, res) => {
+  const deleted = await one('DELETE FROM tickers WHERE id = $1 RETURNING id', [req.params.id]);
+  if (!deleted) return res.status(404).json({ error: 'ticker not found' });
+  res.json({ deleted: true });
+}));
+
+api.get('/admin/matches', requireAdmin, h(async (_req, res) => {
+  const rows = await many('SELECT * FROM matches ORDER BY created_at DESC');
+  const views = [];
+  for (const m of rows) {
+    views.push((await liveView(m)) ?? {
+      matchId: m.id,
+      status: m.status,
+      teamA: await teamById(m.team_a_id),
+      teamB: await teamById(m.team_b_id),
+    });
+  }
+  res.json(views);
+}));
+
+api.patch('/admin/matches/:id', requireAdmin, h(async (req, res) => {
+  const { status } = req.body || {};
+  if (!['setup', 'live', 'completed', 'abandoned'].includes(status)) {
+    return res.status(400).json({ error: 'invalid status' });
+  }
+  const updated = await one('UPDATE matches SET status = $1 WHERE id = $2 RETURNING id', [status, req.params.id]);
+  if (!updated) return res.status(404).json({ error: 'match not found' });
+  res.json({ ok: true });
+}));
+
+api.get('/admin/orders', requireAdmin, h(async (_req, res) => {
+  res.json(await many('SELECT * FROM orders ORDER BY created_at DESC'));
+}));

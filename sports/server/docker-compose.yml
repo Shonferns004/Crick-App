@@ -1,0 +1,12 @@
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    container_name: cricket-mediamtx
+    restart: unless-stopped
+    ports:
+      - "1935:1935"   # RTMP ingest  (OBS pushes here)
+      - "8888:8888"   # HLS playback (app plays here)
+      - "8889:8889"   # WebRTC/WHEP  (lower latency, optional)
+      - "8890:8890/udp" # SRT ingest (optional, better than RTMP on lossy links)
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro

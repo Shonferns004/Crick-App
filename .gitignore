@@ -1,0 +1,17 @@
+# secrets and local state
+backend/.env
+backend/data/
+backend/bin/
+backend/node_modules/
+
+# admin
+admin/node_modules/
+
+# flutter
+sports/build/
+sports/.dart_tool/
+sports/.flutter-plugins-dependencies
+
+# misc
+*.log
+hs_err_pid*.log

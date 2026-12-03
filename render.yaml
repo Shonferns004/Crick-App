@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: crikapp-api
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      # Render only exposes HTTP; RTMP/HLS cannot be reached from outside.
+      - key: STREAMING
+        value: "0"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_KEY
+        value: admin123

@@ -1,0 +1,200 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../data/api_client.dart';
+import '../state/app_state.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+/// Live ticker fed by the Express backend (`GET /api/live`).
+/// Renders nothing when the backend is not configured or unreachable, so the
+/// offline app never shows a broken strip.
+class LiveStrip extends StatefulWidget {
+  const LiveStrip({super.key, this.onTap});
+
+  final void Function(RemoteLive match)? onTap;
+
+  @override
+  State<LiveStrip> createState() => _LiveStripState();
+}
+
+class _LiveStripState extends State<LiveStrip> {
+  final _client = ApiClient();
+  List<RemoteLive> _matches = [];
+  Timer? _timer;
+  bool _visible = false;
+  int _seenRevision = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+    _timer = Timer.periodic(const Duration(seconds: 10), (_) => _refresh());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final revision = AppScope.of(context).backendRevision;
+    if (revision != _seenRevision) {
+      _seenRevision = revision;
+      _refresh();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    final matches = await _client.live();
+    if (!mounted) return;
+    setState(() {
+      _matches = matches;
+      _visible = matches.isNotEmpty;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_visible) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(2, 0, 2, 8),
+          child: Row(
+            children: [
+              const PulseDot(),
+              const SizedBox(width: 6),
+              Text('LIVE NOW',
+                  style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.7,
+                      color: scheme.onSurfaceVariant)),
+              const Spacer(),
+              Text('${_matches.length} match${_matches.length == 1 ? '' : 'es'}',
+                  style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 74,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _matches.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (context, i) {
+              final m = _matches[i];
+              return InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () {
+                  if (widget.onTap != null) {
+                    widget.onTap!(m);
+                  } else {
+                    showModalBottomSheet<void>(
+                      context: context,
+                      showDragHandle: true,
+                      builder: (_) => _RemoteMatchSheet(match: m),
+                    );
+                  }
+                },
+                child: Container(
+                  width: 216,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: scheme.outlineVariant),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: const BoxDecoration(color: AppColors.red, shape: BoxShape.circle),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text('${m.teamA} v ${m.teamB}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                          ),
+                        ],
+                      ),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(m.score,
+                              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, height: 1)),
+                          const SizedBox(width: 6),
+                          Text('(${m.overs})',
+                              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+                          const Spacer(),
+                          Text('RR ${m.runRate.toStringAsFixed(1)}',
+                              style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RemoteMatchSheet extends StatelessWidget {
+  const _RemoteMatchSheet({required this.match});
+  final RemoteLive match;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${match.teamA} v ${match.teamB}',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 4),
+          Text('Live from the backend',
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              Text(match.score, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
+              const SizedBox(width: 8),
+              Text('(${match.overs} ov)',
+                  style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text('Run rate ${match.runRate.toStringAsFixed(2)}',
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+          const SizedBox(height: 18),
+          Text('This score is computed by the backend from the ball log. Open the app’s Cricket tab to score locally.',
+              style: TextStyle(fontSize: 12, height: 1.4, color: scheme.onSurfaceVariant)),
+        ],
+      ),
+    );
+  }
+}

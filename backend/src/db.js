@@ -1,0 +1,136 @@
+import './env.js';
+import pg from 'pg';
+
+const { Pool, types } = pg;
+
+// BIGINT/COUNT come back as strings by default; the app wants numbers.
+types.setTypeParser(20, (value) => Number(value));
+
+if (!process.env.DATABASE_URL) {
+  console.error('DATABASE_URL is missing. Put your Neon connection string in backend/.env');
+  process.exit(1);
+}
+
+export const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: String(process.env.PGSSL ?? '1') === '0' ? false : { rejectUnauthorized: false },
+  max: Number(process.env.PG_POOL ?? 5),
+  idleTimeoutMillis: 30_000,
+  connectionTimeoutMillis: 10_000,
+});
+
+export const q = (text, params) => pool.query(text, params);
+export const one = async (text, params) => (await pool.query(text, params)).rows[0] ?? null;
+export const many = async (text, params) => (await pool.query(text, params)).rows;
+
+export const now = () => Date.now();
+
+export function newId(prefix = '') {
+  const random = Math.random().toString(36).slice(2, 10);
+  return `${prefix}${Date.now().toString(36)}${random}`;
+}
+
+export async function initDb() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'player',
+      created_at BIGINT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS teams (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      short_name TEXT NOT NULL,
+      color INTEGER NOT NULL DEFAULT 3879746,
+      created_at BIGINT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS players (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      team_id TEXT,
+      role TEXT NOT NULL DEFAULT 'batter',
+      created_at BIGINT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS matches (
+      id TEXT PRIMARY KEY,
+      team_a_id TEXT NOT NULL,
+      team_b_id TEXT NOT NULL,
+      overs INTEGER NOT NULL,
+      venue TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'setup',
+      result_text TEXT NOT NULL DEFAULT '',
+      created_at BIGINT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS innings (
+      id TEXT PRIMARY KEY,
+      match_id TEXT NOT NULL,
+      number INTEGER NOT NULL,
+      batting_team_id TEXT NOT NULL,
+      bowling_team_id TEXT NOT NULL,
+      target INTEGER
+    );
+
+    CREATE TABLE IF NOT EXISTS ball_events (
+      id TEXT PRIMARY KEY,
+      innings_id TEXT NOT NULL,
+      seq INTEGER NOT NULL,
+      batter_id TEXT NOT NULL,
+      non_striker_id TEXT,
+      bowler_id TEXT NOT NULL,
+      runs_bat INTEGER NOT NULL DEFAULT 0,
+      extra_runs INTEGER NOT NULL DEFAULT 0,
+      extra_type TEXT NOT NULL DEFAULT 'none',
+      is_wicket INTEGER NOT NULL DEFAULT 0,
+      wicket_type TEXT,
+      created_at BIGINT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS posts (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL DEFAULT 'community',
+      author TEXT NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      tag TEXT,
+      likes INTEGER NOT NULL DEFAULT 0,
+      hidden INTEGER NOT NULL DEFAULT 0,
+      created_at BIGINT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS products (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL,
+      price INTEGER NOT NULL,
+      icon TEXT NOT NULL DEFAULT '🏏'
+    );
+
+    CREATE TABLE IF NOT EXISTS orders (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      total INTEGER NOT NULL,
+      items_json TEXT NOT NULL,
+      created_at BIGINT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS tickers (
+      id TEXT PRIMARY KEY,
+      text TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'news',
+      active INTEGER NOT NULL DEFAULT 1,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at BIGINT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_events_innings ON ball_events(innings_id, seq);
+    CREATE INDEX IF NOT EXISTS idx_matches_status ON matches(status);
+    CREATE INDEX IF NOT EXISTS idx_posts_kind ON posts(kind);
+  `);
+}

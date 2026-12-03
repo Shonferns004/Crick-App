@@ -1,0 +1,132 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import 'api.dart';
+
+class RemoteLive {
+  const RemoteLive({
+    required this.matchId,
+    required this.teamA,
+    required this.teamB,
+    required this.battingTeamId,
+    required this.runs,
+    required this.wickets,
+    required this.overs,
+    required this.runRate,
+  });
+
+  final String matchId;
+  final String teamA;
+  final String teamB;
+  final String battingTeamId;
+  final int runs;
+  final int wickets;
+  final String overs;
+  final double runRate;
+
+  String get score => '$runs/$wickets';
+  bool get aBatting => battingTeamId == teamA;
+}
+
+class RemoteTicker {
+  const RemoteTicker({required this.id, required this.text, required this.kind});
+  final String id;
+  final String text;
+  final String kind;
+}
+
+/// Client for the bundled backend. The base URL is compiled in (see api.dart);
+/// the client probes the known addresses once and caches the one that answers.
+class ApiClient {
+  static String? _resolved;
+  static DateTime? _failedAt;
+
+  static const _probeTimeout = Duration(seconds: 2);
+  static const _requestTimeout = Duration(seconds: 6);
+  static const _cooldown = Duration(seconds: 15);
+
+  Future<String?> baseUrl({bool force = false}) async {
+    if (!force) {
+      if (_resolved != null) return _resolved;
+      final failed = _failedAt;
+      if (failed != null && DateTime.now().difference(failed) < _cooldown) return null;
+    }
+
+    for (final candidate in kApiCandidates) {
+      try {
+        final res = await http.get(Uri.parse('$candidate${ApiPaths.health}')).timeout(_probeTimeout);
+        if (res.statusCode == 200) {
+          _resolved = candidate;
+          _failedAt = null;
+          return candidate;
+        }
+      } catch (_) {
+        // try the next address
+      }
+    }
+    _failedAt = DateTime.now();
+    return null;
+  }
+
+  void _markFailed() {
+    _resolved = null;
+    _failedAt = DateTime.now();
+  }
+
+  /// null when everything is fine, otherwise a short reason for the status card.
+  Future<String?> test({bool force = true}) async {
+    final base = await baseUrl(force: force);
+    if (base == null) return 'Server not reachable on this network';
+    return null;
+  }
+
+  Future<List<RemoteLive>> live() async {
+    final base = await baseUrl();
+    if (base == null) return const [];
+    try {
+      final res = await http.get(Uri.parse('$base${ApiPaths.live}')).timeout(_requestTimeout);
+      if (res.statusCode != 200) return const [];
+      final list = jsonDecode(res.body) as List<dynamic>;
+      return list.map((raw) {
+        final m = raw as Map<String, dynamic>;
+        final score = (m['score'] ?? const {}) as Map<String, dynamic>;
+        return RemoteLive(
+          matchId: m['matchId'] as String,
+          teamA: ((m['teamA'] ?? const {}) as Map<String, dynamic>)['name'] as String? ?? 'Team A',
+          teamB: ((m['teamB'] ?? const {}) as Map<String, dynamic>)['name'] as String? ?? 'Team B',
+          battingTeamId: m['battingTeamId'] as String? ?? '',
+          runs: score['runs'] as int? ?? 0,
+          wickets: score['wickets'] as int? ?? 0,
+          overs: score['overs'] as String? ?? '0.0',
+          runRate: (score['runRate'] as num?)?.toDouble() ?? 0,
+        );
+      }).toList();
+    } catch (_) {
+      _markFailed();
+      return const [];
+    }
+  }
+
+  Future<List<RemoteTicker>> tickers() async {
+    final base = await baseUrl();
+    if (base == null) return const [];
+    try {
+      final res = await http.get(Uri.parse('$base${ApiPaths.tickers}')).timeout(_requestTimeout);
+      if (res.statusCode != 200) return const [];
+      final list = jsonDecode(res.body) as List<dynamic>;
+      return list.map((raw) {
+        final m = raw as Map<String, dynamic>;
+        return RemoteTicker(
+          id: m['id'] as String? ?? '',
+          text: m['text'] as String? ?? '',
+          kind: m['kind'] as String? ?? 'news',
+        );
+      }).toList();
+    } catch (_) {
+      _markFailed();
+      return const [];
+    }
+  }
+}

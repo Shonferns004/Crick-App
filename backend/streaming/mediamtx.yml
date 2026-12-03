@@ -1,0 +1,31 @@
+# MediaMTX: RTMP ingest (OBS / phone) + HLS out (app preview)
+logLevel: info
+logDestinations: [stdout]
+
+rtsp: no
+
+rtmp: yes
+rtmpAddress: :1935
+rtmpEncryption: "no"
+
+hls: yes
+hlsAddress: :8888
+hlsAlwaysRemux: yes
+hlsVariant: lowLatency
+hlsSegmentDuration: 1s
+hlsPartDuration: 200ms
+hlsAllowOrigins: ["*"]
+
+webrtc: yes
+webrtcAddress: :8889
+webrtcAllowOrigins: ["*"]
+
+srt: yes
+srtAddress: :8890
+
+api: yes
+apiAddress: 127.0.0.1:9997
+metrics: no
+
+paths:
+  all_others:
