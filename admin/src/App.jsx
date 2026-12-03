@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { adminLogin, api, clearSession, defaultBase, fmtDate, persist, savedKey } from './api.js';
+import Designer from './Designer.jsx';
 
 /* ------------------------------------------------------------------ login */
 
@@ -633,6 +634,7 @@ const TABS = [
   ['posts', 'Posts'],
   ['tickers', 'Tickers'],
   ['graphics', 'Graphics'],
+  ['designer', 'Designer'],
   ['matches', 'Matches'],
   ['users', 'Users'],
   ['orders', 'Orders'],
@@ -654,6 +656,11 @@ export default function App() {
 
   const load = useCallback(async () => {
     if (!authed) return;
+    if (tab === 'designer') {
+      setData([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const paths = {
@@ -751,6 +758,7 @@ export default function App() {
         {data && tab === 'posts' && <Posts rows={data} onChanged={load} notify={notify} />}
         {data && tab === 'tickers' && <Tickers rows={data} onChanged={load} notify={notify} base={base} />}
         {data && tab === 'graphics' && <Graphics rows={data} onChanged={load} notify={notify} base={base} />}
+        {data && tab === 'designer' && <Designer base={base} notify={notify} onSaved={load} />}
         {data && tab === 'matches' && <Matches rows={data} onChanged={load} notify={notify} base={base} />}
         {data && tab === 'users' && <Users rows={data} />}
         {data && tab === 'orders' && <Orders rows={data} />}

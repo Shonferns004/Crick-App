@@ -270,13 +270,7 @@
 
   /* ---------------------------------------------------------------- custom */
 
-  function renderCustom(match, config = {}) {
-    const html = config.html || '';
-    if (!html) {
-      customEl.classList.add('hidden');
-      return;
-    }
-
+  function buildCtx(match) {
     const batIsA = match?.battingTeamId === match?.teamA?.id;
     const batting = (batIsA ? match?.teamA : match?.teamB) || {};
     const bowling = (batIsA ? match?.teamB : match?.teamA) || {};
@@ -288,7 +282,7 @@
     const b2 = match?.batters?.[1] || {};
     const bowler = match?.bowler || {};
 
-    const ctx = {
+    return {
       teamA: esc(match?.teamA?.name || ''),
       teamB: esc(match?.teamB?.name || ''),
       teamAShort: esc(match?.teamA?.shortName || ''),
@@ -316,9 +310,68 @@
       sixes: match?.sixes ?? 0,
       overBalls: (match?.thisOver || []).join(' '),
     };
+  }
 
-    customEl.innerHTML = String(html).replace(/\{\{(\w+)\}\}/g, (_, key) => (ctx[key] ?? ''));
+  function fillTokens(text, ctx) {
+    return String(text || '').replace(/\{\{(\w+)\}\}/g, (_, key) => (ctx[key] ?? ''));
+  }
+
+  function renderCustom(match, config = {}) {
+    if (Array.isArray(config.layout)) {
+      renderLayout(match, config);
+      return;
+    }
+    const html = config.html || '';
+    if (!html) {
+      customEl.classList.add('hidden');
+      return;
+    }
+    customEl.innerHTML = fillTokens(html, buildCtx(match));
     customStyleEl.textContent = config.css || '';
+    customEl.classList.remove('hidden');
+  }
+
+  /** Visual designer output: absolutely positioned elements on a 1920x1080 canvas. */
+  function renderLayout(match, config) {
+    const ctx = buildCtx(match);
+    const els = config.layout || [];
+    customStyleEl.textContent = '';
+
+    customEl.innerHTML = els
+      .map((el) => {
+        const pad = Number(el.pad ?? 0);
+        const border = Number(el.borderWidth ?? 0);
+        const justify =
+          el.align === 'center' ? 'center' : el.align === 'right' ? 'flex-end' : 'flex-start';
+        const style = [
+          'position:absolute',
+          `left:${Number(el.x ?? 0)}px`,
+          `top:${Number(el.y ?? 0)}px`,
+          `width:${Number(el.w ?? 300)}px`,
+          `height:${el.h ? `${Number(el.h)}px` : 'auto'}`,
+          `background:${el.bg || 'transparent'}`,
+          `border-radius:${Number(el.radius ?? 0)}px`,
+          `border:${border}px solid ${el.border || 'transparent'}`,
+          `opacity:${el.opacity ?? 1}`,
+          `color:${el.color || '#ffffff'}`,
+          `font-size:${Number(el.size ?? 16)}px`,
+          `font-weight:${Number(el.weight ?? 700)}`,
+          `text-align:${el.align || 'left'}`,
+          'display:flex',
+          `align-items:${el.valign || 'center'}`,
+          `justify-content:${justify}`,
+          `padding:${pad}px`,
+          'box-sizing:border-box',
+          `font-family:${el.font || 'system-ui, sans-serif'}`,
+          `letter-spacing:${Number(el.spacing ?? 0)}px`,
+          'line-height:1.15',
+          'white-space:pre-wrap',
+        ].join(';');
+        const content = el.type === 'box' ? '' : fillTokens(el.text, ctx);
+        return `<div style="${style}">${content}</div>`;
+      })
+      .join('');
+
     customEl.classList.remove('hidden');
   }
 
