@@ -208,8 +208,8 @@ html, body {
 /* ---------------------------------------------------------------- meta */
 
 .sb-meta {
-  width: 14%;
-  padding-left: 50px;
+  width: 15%;
+  padding-left: 44px;
   background: linear-gradient(180deg, #f4f6f9, #e3e8ef);
   color: #0b0b0b;
   gap: 5px;
@@ -220,8 +220,9 @@ html, body {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  width: 82%;
-  font-size: 10px;
+  gap: 8px;
+  width: 92%;
+  font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.05em;
   color: #5a6675;
@@ -348,7 +349,7 @@ html, body {
 
 .ticker-track {
   display: flex;
-  margin-left: 26px;
+  margin-left: 46px;
   align-items: center;
   white-space: nowrap;
   will-change: transform;
@@ -519,3 +520,16 @@ html, body {
   color: var(--gold);
   background: rgba(255, 255, 255, 0.03);
 }
+
+
+/* compact scorebar: batters + score + bowler only */
+.scorebar.compact .sb-meta,
+.scorebar.compact .sb-sponsor { display: none; }
+.scorebar.compact .sb-batters { width: 38%; }
+.scorebar.compact .sb-center { width: 26%; }
+.scorebar.compact .sb-right { width: 36%; }
+
+/* hide individual panels */
+.scorebar.no-meta .sb-meta { display: none; }
+.scorebar.no-sponsor .sb-sponsor { display: none; }
+.scorebar.no-meta.no-sponsor .sb-right { flex: 1; }

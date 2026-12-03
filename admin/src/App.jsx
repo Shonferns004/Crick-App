@@ -451,6 +451,11 @@ function Graphics({ rows, onChanged, notify, base }) {
   const [subtext, setSubtext] = useState('');
   const [footer, setFooter] = useState('{batting} need {need} runs');
   const [accent, setAccent] = useState('#e21c28');
+  const [layout, setLayout] = useState('broadcast');
+  const [sponsor, setSponsor] = useState('CRIKAPP');
+  const [tag, setTag] = useState('LIVE');
+  const [showMeta, setShowMeta] = useState(true);
+  const [showSponsor, setShowSponsor] = useState(true);
   const [busy, setBusy] = useState(false);
 
   async function create(event) {
@@ -462,7 +467,9 @@ function Graphics({ rows, onChanged, notify, base }) {
         ? { title: text, subtitle: subtext, footer, accent }
         : type === 'banner'
           ? { text, subtext, accent }
-          : { accent };
+          : type === 'scorebar'
+            ? { accent, layout, sponsor, showMeta, showSponsor }
+            : { accent, tag };
     try {
       await api(base, '/admin/graphics', {
         method: 'POST',
@@ -526,6 +533,24 @@ function Graphics({ rows, onChanged, notify, base }) {
           />
           {type === 'summary' && (
             <input value={footer} onChange={(e) => setFooter(e.target.value)} placeholder="Footer ({need} {rrr})" />
+          )}
+          {type === 'scorebar' && (
+            <>
+              <select value={layout} onChange={(e) => setLayout(e.target.value)}>
+                <option value="broadcast">Broadcast</option>
+                <option value="compact">Compact</option>
+              </select>
+              <input value={sponsor} onChange={(e) => setSponsor(e.target.value)} placeholder="Sponsor" style={{ width: 130 }} />
+              <label className="inline-check">
+                <input type="checkbox" checked={showMeta} onChange={(e) => setShowMeta(e.target.checked)} /> Meta
+              </label>
+              <label className="inline-check">
+                <input type="checkbox" checked={showSponsor} onChange={(e) => setShowSponsor(e.target.checked)} /> Sponsor
+              </label>
+            </>
+          )}
+          {type === 'ticker' && (
+            <input value={tag} onChange={(e) => setTag(e.target.value)} placeholder="Tag (LIVE)" style={{ width: 110 }} />
           )}
           <input value={accent} onChange={(e) => setAccent(e.target.value)} style={{ width: 110 }} />
           <button className="primary" disabled={busy}>

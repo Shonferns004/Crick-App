@@ -270,6 +270,25 @@
 
   function applyMode() {
     const type = graphic?.type;
+    const cfg = graphic?.config || {};
+
+    // Per-graphic styling (also settable from the URL for quick tests)
+    const layout = cfg.layout || params.get('layout') || 'broadcast';
+    const sponsor = cfg.sponsor || params.get('sponsor') || 'CRIKAPP';
+    const tag = cfg.tag || params.get('tag') || 'LIVE';
+    const showMeta = cfg.showMeta !== false && params.get('meta') !== '0';
+    const showSponsor = cfg.showSponsor !== false && params.get('sponsor') !== '0';
+
+    $('sponsorName').textContent = sponsor;
+    $('tickerTag').textContent = tag;
+    barEl.classList.toggle('compact', layout === 'compact');
+    barEl.classList.toggle('no-meta', !showMeta);
+    barEl.classList.toggle('no-sponsor', !showSponsor);
+    if (cfg.accent) {
+      const accent = String(cfg.accent).startsWith('#') ? cfg.accent : `#${cfg.accent}`;
+      document.documentElement.style.setProperty('--accent', accent);
+    }
+
     bannerEl.classList.toggle('hidden', type !== 'banner');
     summaryEl.classList.toggle('hidden', type !== 'summary');
 
