@@ -181,3 +181,18 @@ textarea.code {
 .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .zoom { display:flex; align-items:center; gap:10px; margin-top:8px; }
 @media (max-width: 1200px) { .designer { grid-template-columns: 1fr; } }
+
+/* designer v2 */
+.toolbar { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+.toolbar button { padding:6px 10px; }
+.tool-sep { width:1px; height:20px; background:var(--line); margin:0 4px; }
+.layers { display:flex; flex-direction:column; gap:3px; max-height:260px; overflow:auto; }
+.layer { display:flex; align-items:center; gap:4px; padding:5px 6px; border-radius:6px; background:#0f141a; cursor:pointer; font-size:11px; }
+.layer.active { outline:1px solid var(--teal); }
+.layer .lyr-name { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.layer button { padding:1px 4px; font-size:11px; background:transparent; border:none; }
+.guide { position:absolute; background:rgba(24,149,143,.35); pointer-events:none; }
+.guide.v { left:50%; top:0; bottom:0; width:1px; }
+.guide.h { top:50%; left:0; right:0; height:1px; }
+.safe { position:absolute; inset:5%; border:1px dashed rgba(255,255,255,.18); pointer-events:none; border-radius:4px; }
+button.ghost { background:transparent; border:1px dashed var(--line); font-size:11px; padding:5px 8px; }

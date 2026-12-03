@@ -334,8 +334,10 @@
   /** Visual designer output: absolutely positioned elements on a 1920x1080 canvas. */
   function renderLayout(match, config) {
     const ctx = buildCtx(match);
-    const els = config.layout || [];
+    const els = (config.layout || []).filter((el) => el.visible !== false);
     customStyleEl.textContent = '';
+
+    const escAttr = (v) => String(v ?? '').replace(/["'\\<>]/g, '');
 
     customEl.innerHTML = els
       .map((el) => {
@@ -343,19 +345,36 @@
         const border = Number(el.borderWidth ?? 0);
         const justify =
           el.align === 'center' ? 'center' : el.align === 'right' ? 'flex-end' : 'flex-start';
+
+        const background = el.bg2
+          ? `linear-gradient(${Number(el.angle ?? 180)}deg, ${el.bg || 'transparent'}, ${el.bg2})`
+          : el.bg || 'transparent';
+
+        const shadow = el.shadow
+          ? `${Number(el.shadowX ?? 0)}px ${Number(el.shadowY ?? 10)}px ${Number(el.shadowBlur ?? 24)}px ${el.shadow}`
+          : 'none';
+
         const style = [
           'position:absolute',
           `left:${Number(el.x ?? 0)}px`,
           `top:${Number(el.y ?? 0)}px`,
           `width:${Number(el.w ?? 300)}px`,
           `height:${el.h ? `${Number(el.h)}px` : 'auto'}`,
-          `background:${el.bg || 'transparent'}`,
+          `background:${background}`,
+          el.src ? `background-image:url('${escAttr(el.src)}')` : '',
+          el.src ? `background-size:${el.fit || 'cover'}` : '',
+          el.src ? 'background-position:center' : '',
+          el.src ? 'background-repeat:no-repeat' : '',
           `border-radius:${Number(el.radius ?? 0)}px`,
           `border:${border}px solid ${el.border || 'transparent'}`,
+          `box-shadow:${shadow}`,
+          `transform:rotate(${Number(el.rotate ?? 0)}deg)`,
           `opacity:${el.opacity ?? 1}`,
           `color:${el.color || '#ffffff'}`,
           `font-size:${Number(el.size ?? 16)}px`,
           `font-weight:${Number(el.weight ?? 700)}`,
+          el.italic ? 'font-style:italic' : '',
+          el.upper ? 'text-transform:uppercase' : '',
           `text-align:${el.align || 'left'}`,
           'display:flex',
           `align-items:${el.valign || 'center'}`,
@@ -364,10 +383,13 @@
           'box-sizing:border-box',
           `font-family:${el.font || 'system-ui, sans-serif'}`,
           `letter-spacing:${Number(el.spacing ?? 0)}px`,
-          'line-height:1.15',
+          `line-height:${el.lh ?? 1.15}`,
           'white-space:pre-wrap',
-        ].join(';');
-        const content = el.type === 'box' ? '' : fillTokens(el.text, ctx);
+        ]
+          .filter(Boolean)
+          .join(';');
+
+        const content = el.type === 'box' || el.type === 'image' ? '' : fillTokens(el.text, ctx);
         return `<div style="${style}">${content}</div>`;
       })
       .join('');
