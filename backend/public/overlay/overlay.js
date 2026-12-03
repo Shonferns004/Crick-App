@@ -9,6 +9,7 @@
   const SHOW_BAR = params.get('bar') !== '0' && params.get('bug') !== '0';
   const SHOW_TICKER = params.get('ticker') !== '0';
   const ACCENT = params.get('accent');
+  const GRAPHIC_ID = params.get('graphic') || '';
 
   const $ = (id) => document.getElementById(id);
 
@@ -21,6 +22,8 @@
 
   const barEl = $('scorebar');
   const tickerEl = $('ticker');
+  const bannerEl = $('banner');
+  const summaryEl = $('summary');
 
   if (!SHOW_BAR) {
     barEl.classList.add('hidden');
@@ -32,8 +35,10 @@
   if (TICKER_POS === 'above') tickerEl.classList.add('above');
 
   let last = null;
+  let lastMatch = null;
   let tickerSignature = '';
   let lastOverSignature = '';
+  let graphic = null;
 
   /* --------------------------------------------------------------- helpers */
 
@@ -57,9 +62,17 @@
     return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`;
   }
 
+  const barAllowed = () => SHOW_BAR && (!graphic || graphic.type === 'scorebar');
+  const tickerAllowed = () =>
+    SHOW_TICKER && (!graphic || graphic.type === 'scorebar' || graphic.type === 'ticker');
+
   /* ------------------------------------------------------------ score bar */
 
   function renderBar(match) {
+    if (!barAllowed()) {
+      barEl.classList.add('hidden');
+      return;
+    }
     if (!match) {
       barEl.classList.add('hidden');
       last = null;
@@ -74,7 +87,6 @@
     const batters = Array.isArray(match.batters) ? match.batters : [];
     const bowler = match.bowler || null;
 
-    // Team colour drives the batter panel.
     if (typeof batting.color === 'number') {
       const bright = `#${(batting.color & 0xffffff).toString(16).padStart(6, '0')}`;
       document.documentElement.style.setProperty('--team-2', bright);
@@ -100,13 +112,11 @@
     $('bowlerName').textContent = bowler?.name || '—';
     $('bowlerFig').textContent = bowler ? `${bowler.runs}-${bowler.wickets} ${bowler.overs}` : '';
 
-    // This over
     const balls = Array.isArray(match.thisOver) ? match.thisOver.slice(-8) : [];
     const overSignature = balls.join('|');
     if (overSignature !== lastOverSignature) {
       lastOverSignature = overSignature;
-      const holder = $('thisOver');
-      holder.innerHTML = balls
+      $('thisOver').innerHTML = balls
         .map((b) => {
           const cls = /^W$/.test(b)
             ? 'wicket'
@@ -117,12 +127,11 @@
                 : b === '•'
                   ? 'dot'
                   : '';
-          return b === "•" ? `<span class="ball dot"><i></i></span>` : `<span class="ball ${cls}">${esc(b)}</span>`;
+          return b === '•' ? `<span class="ball dot"><i></i></span>` : `<span class="ball ${cls}">${esc(b)}</span>`;
         })
         .join('');
     }
 
-    // Reactions
     if (last) {
       const runs = Number(score.runs ?? 0);
       const wickets = Number(score.wickets ?? 0);
@@ -153,6 +162,10 @@
   const LABEL = { score: 'SCORE', promo: 'OFFER', news: 'NEWS' };
 
   function renderTicker(items) {
+    if (!tickerAllowed()) {
+      tickerEl.classList.add('hidden');
+      return;
+    }
     if (!items || items.length === 0) {
       tickerEl.classList.add('hidden');
       return;
@@ -184,12 +197,114 @@
     });
   }
 
+  /* --------------------------------------------------------------- banner */
+
+  function renderBanner(config = {}) {
+    $('bannerText').textContent = config.text || 'OUT';
+    $('bannerSub').textContent = config.subtext || '';
+    if (config.accent) {
+      const accent = String(config.accent).startsWith('#') ? config.accent : `#${config.accent}`;
+      document.documentElement.style.setProperty('--accent', accent);
+    }
+    bannerEl.classList.remove('hidden');
+  }
+
+  /* -------------------------------------------------------------- summary */
+
+  function fill(template, ctx) {
+    return String(template || '').replace(/\{(\w+)\}/g, (_, key) => (ctx[key] ?? ''));
+  }
+
+  function renderSummary(match, config = {}) {
+    if (!match) {
+      summaryEl.classList.add('hidden');
+      return;
+    }
+    const batIsA = match.battingTeamId === match.teamA?.id;
+    const batting = (batIsA ? match.teamA : match.teamB) || {};
+    const bowling = (batIsA ? match.teamB : match.teamA) || {};
+    const score = match.score || {};
+    const target = match.target;
+    const ballsLeft = Math.max(0, Number(match.overs || 0) * 6 - Number(score.legalBalls || 0));
+    const need = target ? Math.max(0, target - Number(score.runs || 0)) : 0;
+
+    $('smTitle').textContent = config.title || 'MATCH SUMMARY';
+    $('smMatch').textContent = config.subtitle || `${batting.name || ''} vs ${bowling.name || ''}`;
+    $('smBatTeam').textContent = batting.name || '—';
+    $('smOvers').textContent = `${score.overs ?? '0.0'} OVERS`;
+    $('smBatScore').textContent = `${score.runs ?? 0}-${score.wickets ?? 0}`;
+
+    const batters = (match.batters || []).slice(0, 5);
+    $('smBatList').innerHTML = batters
+      .map(
+        (b) => `<div class="sm-row"><span class="n">${esc(b.name)}</span>
+          <span class="v">${b.runs} <span class="sub">(${b.balls})</span></span></div>`,
+      )
+      .join('');
+
+    const bowlers = (match.bowlers || []).slice(0, 5);
+    $('smBowlList').innerHTML = bowlers
+      .map(
+        (b) => `<div class="sm-row"><span class="n">${esc(b.name)}</span>
+          <span class="v">${b.wickets}-${b.runs} <span class="sub">(${b.overs})</span></span></div>`,
+      )
+      .join('');
+
+    const ctx = {
+      need,
+      balls: ballsLeft,
+      target: target ?? '',
+      rrr: target && ballsLeft > 0 ? (need / (ballsLeft / 6)).toFixed(2) : '',
+      crr: Number(score.runRate ?? 0).toFixed(2),
+      teamA: match.teamA?.name || '',
+      teamB: match.teamB?.name || '',
+      batting: batting.name || '',
+      bowling: bowling.name || '',
+    };
+    $('smFooter').textContent = fill(config.footer || '{batting} need {need} runs', ctx);
+
+    summaryEl.classList.remove('hidden');
+  }
+
+  /* ------------------------------------------------------------------ mode */
+
+  function applyMode() {
+    const type = graphic?.type;
+    bannerEl.classList.toggle('hidden', type !== 'banner');
+    summaryEl.classList.toggle('hidden', type !== 'summary');
+
+    if (type === 'banner') renderBanner(graphic.config);
+    if (type === 'summary') renderSummary(lastMatch, graphic.config);
+
+    if (!barAllowed()) barEl.classList.add('hidden');
+    if (!tickerAllowed()) tickerEl.classList.add('hidden');
+  }
+
+  async function loadGraphic() {
+    if (!GRAPHIC_ID) {
+      applyMode();
+      return;
+    }
+    // Preview shorthand: ?graphic=summary / banner / scorebar / ticker
+    if (['summary', 'banner', 'scorebar', 'ticker'].includes(GRAPHIC_ID)) {
+      graphic = { id: GRAPHIC_ID, type: GRAPHIC_ID, config: {} };
+      applyMode();
+      return;
+    }
+    const list = await getJSON('/api/graphics');
+    graphic = (Array.isArray(list) ? list : []).find((g) => g.id === GRAPHIC_ID) || null;
+    applyMode();
+  }
+
   /* ------------------------------------------------------------------ poll */
 
   async function refreshLive() {
     if (PREVIEW) return;
     const data = await getJSON('/api/live');
-    renderBar(Array.isArray(data) && data.length ? data[0] : null);
+    const match = Array.isArray(data) && data.length ? data[0] : null;
+    lastMatch = match;
+    renderBar(match);
+    if (graphic?.type === 'summary') renderSummary(match, graphic.config);
   }
 
   async function refreshTickers() {
@@ -215,11 +330,14 @@
         { name: 'Niladri', runs: 9, balls: 4, onStrike: false },
       ],
       bowler: { name: 'Rohit', runs: 27, wickets: 0, overs: '1.5' },
+      bowlers: [{ name: 'Rohit', runs: 27, wickets: 0, overs: '1.5' }],
       thisOver: ['•', '1', '2', '3', '4', '6'],
       partnership: { runs: 27, balls: 11 },
       sixes: 3,
     };
 
+    lastMatch = demo;
+    applyMode();
     renderBar(demo);
     renderTicker([
       { id: 'p1', kind: 'score', text: 'Riverside XI 27/0 (1.5) — Sudipta 18*' },
@@ -243,14 +361,17 @@
       demo.batters[0].balls += 1;
       demo.partnership.runs = runs;
       renderBar(demo);
+      if (graphic?.type === 'summary') renderSummary(demo, graphic.config || {});
     }, 3600);
   }
 
   /* ------------------------------------------------------------------ boot */
 
   if (PREVIEW) {
+    loadGraphic();
     startPreview();
   } else {
+    loadGraphic();
     refreshLive();
     refreshTickers();
     setInterval(refreshLive, 3000);

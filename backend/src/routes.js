@@ -448,6 +448,23 @@ api.get('/tickers', h(async (_req, res) => {
   );
 }));
 
+/* ---------------------------------------------------------------- graphics */
+
+function safeJson(text) {
+  try {
+    return JSON.parse(text || '{}');
+  } catch {
+    return {};
+  }
+}
+
+api.get('/graphics', h(async (req, res) => {
+  const rows = req.query.all === '1'
+    ? await many('SELECT * FROM graphics ORDER BY created_at DESC')
+    : await many('SELECT * FROM graphics WHERE active = 1 ORDER BY created_at DESC');
+  res.json(rows.map((g) => ({ ...g, config: safeJson(g.config) })));
+}));
+
 /* ----------------------------------------------------------------------- store */
 
 api.get('/products', h(async (_req, res) => {
@@ -602,4 +619,55 @@ api.patch('/admin/matches/:id', requireAdmin, h(async (req, res) => {
 
 api.get('/admin/orders', requireAdmin, h(async (_req, res) => {
   res.json(await many('SELECT * FROM orders ORDER BY created_at DESC'));
+}));
+
+/* Admin: graphics */
+
+api.get('/admin/graphics', requireAdmin, h(async (_req, res) => {
+  const rows = await many('SELECT * FROM graphics ORDER BY created_at DESC');
+  res.json(rows.map((g) => ({ ...g, config: safeJson(g.config) })));
+}));
+
+api.post('/admin/graphics', requireAdmin, h(async (req, res) => {
+  const { name, type, config = {}, active = true } = req.body || {};
+  if (!name || !type) return res.status(400).json({ error: 'name and type required' });
+  const graphic = {
+    id: newId('gr_'),
+    name: String(name),
+    type: String(type),
+    config: JSON.stringify(config ?? {}),
+    active: active ? 1 : 0,
+    created_at: now(),
+  };
+  await q(
+    'INSERT INTO graphics (id, name, type, config, active, created_at) VALUES ($1,$2,$3,$4,$5,$6)',
+    [graphic.id, graphic.name, graphic.type, graphic.config, graphic.active, graphic.created_at],
+  );
+  const row = await one('SELECT * FROM graphics WHERE id = $1', [graphic.id]);
+  res.status(201).json({ ...row, config: safeJson(row.config) });
+}));
+
+api.patch('/admin/graphics/:id', requireAdmin, h(async (req, res) => {
+  const existing = await one('SELECT * FROM graphics WHERE id = $1', [req.params.id]);
+  if (!existing) return res.status(404).json({ error: 'graphic not found' });
+
+  const body = req.body || {};
+  const next = {
+    name: body.name !== undefined ? String(body.name) : existing.name,
+    type: body.type !== undefined ? String(body.type) : existing.type,
+    config: body.config !== undefined ? JSON.stringify(body.config) : existing.config,
+    active: body.active !== undefined ? (body.active ? 1 : 0) : existing.active,
+  };
+
+  const row = await one(
+    'UPDATE graphics SET name = $1, type = $2, config = $3, active = $4 WHERE id = $5 RETURNING *',
+    [next.name, next.type, next.config, next.active, req.params.id],
+  );
+  res.json({ ...row, config: safeJson(row.config) });
+}));
+
+api.delete('/admin/graphics/:id', requireAdmin, h(async (req, res) => {
+  const deleted = await one('DELETE FROM graphics WHERE id = $1 RETURNING id', [req.params.id]);
+  if (!deleted) return res.status(404).json({ error: 'graphic not found' });
+  res.json({ deleted: true });
 }));

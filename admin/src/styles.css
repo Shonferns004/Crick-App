@@ -124,3 +124,12 @@ tr:last-child td { border-bottom: none; }
   .logout { margin: 0; }
   main { padding: 16px; }
 }
+
+.btn-link {
+  color: var(--teal);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  padding: 8px 6px;
+}
+.btn-link:hover { text-decoration: underline; }

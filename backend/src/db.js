@@ -129,6 +129,15 @@ export async function initDb() {
       created_at BIGINT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS graphics (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      config TEXT NOT NULL DEFAULT '{}',
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at BIGINT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_events_innings ON ball_events(innings_id, seq);
     CREATE INDEX IF NOT EXISTS idx_matches_status ON matches(status);
     CREATE INDEX IF NOT EXISTS idx_posts_kind ON posts(kind);

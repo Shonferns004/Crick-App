@@ -85,6 +85,17 @@ export function buildOverlayStats(events, playerName) {
     };
   };
 
+  const allBowlers = [...bowlers.entries()]
+    .map(([id, b]) => ({
+      id,
+      name: playerName(id),
+      overs: `${Math.floor(b.balls / 6)}.${b.balls % 6}`,
+      runs: b.runs,
+      wickets: b.wickets,
+    }))
+    .sort((a, b) => b.wickets - a.wickets || a.runs - b.runs)
+    .slice(0, 6);
+
   return {
     score: {
       runs,
@@ -95,6 +106,7 @@ export function buildOverlayStats(events, playerName) {
     },
     batters: [batterRow(strikerId, true), batterRow(nonStrikerId, false)].filter(Boolean),
     bowler: bowlerRow(),
+    bowlers: allBowlers,
     thisOver,
     partnership: { runs: partnershipRuns, balls: partnershipBalls },
     sixes,

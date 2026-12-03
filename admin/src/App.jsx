@@ -442,12 +442,152 @@ function Orders({ rows }) {
   );
 }
 
+/* ---------------------------------------------------------------- graphics */
+
+function Graphics({ rows, onChanged, notify, base }) {
+  const [name, setName] = useState('');
+  const [type, setType] = useState('banner');
+  const [text, setText] = useState('OUT');
+  const [subtext, setSubtext] = useState('');
+  const [footer, setFooter] = useState('{batting} need {need} runs');
+  const [accent, setAccent] = useState('#e21c28');
+  const [busy, setBusy] = useState(false);
+
+  async function create(event) {
+    event.preventDefault();
+    if (!name.trim()) return;
+    setBusy(true);
+    const config =
+      type === 'summary'
+        ? { title: text, subtitle: subtext, footer, accent }
+        : type === 'banner'
+          ? { text, subtext, accent }
+          : { accent };
+    try {
+      await api(base, '/admin/graphics', {
+        method: 'POST',
+        body: JSON.stringify({ name: name.trim(), type, config, active: true }),
+      });
+      setName('');
+      notify('Graphic created');
+      onChanged();
+    } catch (err) {
+      notify(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggle(g) {
+    try {
+      await api(base, `/admin/graphics/${g.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ active: !g.active }),
+      });
+      notify('Updated');
+      onChanged();
+    } catch (err) {
+      notify(err.message);
+    }
+  }
+
+  async function remove(g) {
+    if (!window.confirm('Delete this graphic?')) return;
+    try {
+      await api(base, `/admin/graphics/${g.id}`, { method: 'DELETE' });
+      notify('Deleted');
+      onChanged();
+    } catch (err) {
+      notify(err.message);
+    }
+  }
+
+  return (
+    <>
+      <div className="card" style={{ marginBottom: 16 }}>
+        <h3>New graphic</h3>
+        <form className="ticker-form" onSubmit={create}>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (e.g. OUT banner)" />
+          <select value={type} onChange={(e) => setType(e.target.value)}>
+            <option value="banner">Announcement (OUT)</option>
+            <option value="summary">Match summary card</option>
+            <option value="scorebar">Broadcast scorebar</option>
+            <option value="ticker">Ticker only</option>
+          </select>
+          <input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={type === 'summary' ? 'Title' : 'Big text'}
+          />
+          <input
+            value={subtext}
+            onChange={(e) => setSubtext(e.target.value)}
+            placeholder={type === 'summary' ? 'Subtitle' : 'Sub text'}
+          />
+          {type === 'summary' && (
+            <input value={footer} onChange={(e) => setFooter(e.target.value)} placeholder="Footer ({need} {rrr})" />
+          )}
+          <input value={accent} onChange={(e) => setAccent(e.target.value)} style={{ width: 110 }} />
+          <button className="primary" disabled={busy}>
+            {busy ? 'Creating…' : 'Create'}
+          </button>
+        </form>
+        <p className="muted small">
+          Open a graphic in OBS with its URL: <code>{base}/overlay/?graphic=&lt;id&gt;</code>
+        </p>
+      </div>
+
+      <div className="card">
+        <h3>All graphics</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Type</th>
+              <th>Status</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((g) => (
+              <tr key={g.id}>
+                <td>{g.name}</td>
+                <td>
+                  <span className="badge setup">{g.type}</span>
+                </td>
+                <td>{g.active ? <span className="badge completed">active</span> : <span className="badge hiddenp">off</span>}</td>
+                <td className="row-actions">
+                  <a className="btn-link" href={`${base}/overlay/?graphic=${g.id}&preview=1`} target="_blank" rel="noreferrer">
+                    Preview ↗
+                  </a>
+                  <button onClick={() => toggle(g)}>{g.active ? 'Turn off' : 'Turn on'}</button>
+                  <button className="danger" onClick={() => remove(g)}>
+                    Delete
+                  </button>
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan="4" className="muted">
+                  No graphics yet.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
 /* -------------------------------------------------------------------- shell */
 
 const TABS = [
   ['overview', 'Overview'],
   ['posts', 'Posts'],
   ['tickers', 'Tickers'],
+  ['graphics', 'Graphics'],
   ['matches', 'Matches'],
   ['users', 'Users'],
   ['orders', 'Orders'],
@@ -475,6 +615,7 @@ export default function App() {
         overview: '/admin/overview',
         posts: '/admin/posts',
         tickers: '/admin/tickers',
+        graphics: '/admin/graphics',
         matches: '/admin/matches',
         users: '/admin/users',
         orders: '/admin/orders',
@@ -528,7 +669,12 @@ export default function App() {
             </button>
           ))}
         </nav>
-        <a className="nav overlay-link" href="/overlay/setup" target="_blank" rel="noreferrer">
+        <a
+          className="nav overlay-link"
+          href={`${base}/overlay/setup`}
+          target="_blank"
+          rel="noreferrer"
+        >
           OBS overlay ↗
         </a>
         <button
@@ -559,6 +705,7 @@ export default function App() {
         {data && tab === 'overview' && <Overview data={data} />}
         {data && tab === 'posts' && <Posts rows={data} onChanged={load} notify={notify} />}
         {data && tab === 'tickers' && <Tickers rows={data} onChanged={load} notify={notify} base={base} />}
+        {data && tab === 'graphics' && <Graphics rows={data} onChanged={load} notify={notify} base={base} />}
         {data && tab === 'matches' && <Matches rows={data} onChanged={load} notify={notify} base={base} />}
         {data && tab === 'users' && <Users rows={data} />}
         {data && tab === 'orders' && <Orders rows={data} />}
