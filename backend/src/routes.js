@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
-import { many, newId, now, one, q } from './db.js';
+import { many, newId, now, one, pool, q } from './db.js';
 import { requireAdmin, requireAuth, signUser, ADMIN_KEY } from './auth.js';
 import { computeInnings } from './score.js';
 import { buildOverlayStats } from './overlaystats.js';
@@ -302,6 +302,103 @@ api.post('/matches/:id/balls', requireAuth, h(async (req, res) => {
   const view = await liveView(await matchRow(match.id));
   broadcast(match.id, view);
   res.status(201).json(view);
+}));
+
+/* --------------------------------------------------------------- sync (app) */
+
+/**
+ * The app scores offline and pushes a snapshot here after each ball.
+ * Auth is a shared key (SYNC_KEY) because scoring is device-local.
+ */
+api.post('/sync/match', h(async (req, res) => {
+  const key = req.headers['x-sync-key'] || req.query.key;
+  if (key !== (process.env.SYNC_KEY || 'cricket')) {
+    return res.status(401).json({ error: 'invalid sync key' });
+  }
+
+  const { match, teams = [], players = [], innings = [], events = [] } = req.body || {};
+  if (!match?.id || !match.teamAId || !match.teamBId) {
+    return res.status(400).json({ error: 'match snapshot required' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    for (const t of teams) {
+      await client.query(
+        `INSERT INTO teams (id, name, short_name, color, created_at)
+         VALUES ($1,$2,$3,$4,$5)
+         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, short_name = EXCLUDED.short_name, color = EXCLUDED.color`,
+        [t.id, t.name, t.shortName ?? t.name?.slice(0, 3) ?? '—', Number(t.color ?? 0x0b6b3a), now()],
+      );
+    }
+
+    for (const p of players) {
+      await client.query(
+        `INSERT INTO players (id, name, team_id, role, created_at)
+         VALUES ($1,$2,$3,$4,$5)
+         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, team_id = EXCLUDED.team_id`,
+        [p.id, p.name, p.teamId ?? null, p.role ?? 'batter', now()],
+      );
+    }
+
+    await client.query(
+      `INSERT INTO matches (id, team_a_id, team_b_id, overs, venue, status, result_text, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+       ON CONFLICT (id) DO UPDATE SET
+         team_a_id = EXCLUDED.team_a_id, team_b_id = EXCLUDED.team_b_id,
+         overs = EXCLUDED.overs, venue = EXCLUDED.venue,
+         status = EXCLUDED.status, result_text = EXCLUDED.result_text`,
+      [
+        match.id, match.teamAId, match.teamBId, Number(match.overs ?? 20),
+        String(match.venue ?? ''), String(match.status ?? 'live'),
+        String(match.resultText ?? ''), Number(match.createdAt ?? now()),
+      ],
+    );
+
+    for (const i of innings) {
+      await client.query(
+        `INSERT INTO innings (id, match_id, number, batting_team_id, bowling_team_id, target)
+         VALUES ($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (id) DO UPDATE SET
+           batting_team_id = EXCLUDED.batting_team_id,
+           bowling_team_id = EXCLUDED.bowling_team_id,
+           target = EXCLUDED.target`,
+        [i.id, match.id, Number(i.number ?? 1), i.battingTeamId, i.bowlingTeamId, i.target ?? null],
+      );
+    }
+
+    // Replace the match's deliveries so undo works (the snapshot is the truth).
+    await client.query(
+      `DELETE FROM ball_events WHERE innings_id IN (SELECT id FROM innings WHERE match_id = $1)`,
+      [match.id],
+    );
+
+    for (const e of events) {
+      await client.query(
+        `INSERT INTO ball_events
+          (id, innings_id, seq, batter_id, non_striker_id, bowler_id, runs_bat, extra_runs, extra_type, is_wicket, wicket_type, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [
+          e.id, e.inningsId, Number(e.seq ?? 0), e.batterId, e.nonStrikerId ?? null, e.bowlerId,
+          Number(e.runsBat ?? 0), Number(e.extraRuns ?? 0), String(e.extraType ?? 'none'),
+          e.isWicket ? 1 : 0, e.wicketType ?? null, now(),
+        ],
+      );
+    }
+
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  const view = await liveView(await matchRow(match.id));
+  broadcast(match.id, view);
+  res.json(view);
 }));
 
 /* ----------------------------------------------------------------------- posts */

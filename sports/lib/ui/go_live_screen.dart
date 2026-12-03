@@ -3,8 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
 
+import '../data/api.dart';
 import '../data/live_settings.dart';
+import '../state/whip_publisher.dart';
 import '../state/app_state.dart';
 import 'theme.dart';
 
@@ -25,6 +28,11 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
   bool _playerLoading = false;
   String? _playerError;
   int _mode = 0;
+  late final WhipPublisher _whip = WhipPublisher()..addListener(_onWhip);
+
+  void _onWhip() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void didChangeDependencies() {
@@ -46,6 +54,8 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
 
   @override
   void dispose() {
+    _whip.removeListener(_onWhip);
+    _whip.dispose();
     _player?.dispose();
     super.dispose();
   }
@@ -442,34 +452,78 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
 
   Widget _phoneCameraPanel(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.info_outline, size: 18, color: scheme.onSurfaceVariant),
-                const SizedBox(width: 8),
-                const Text('Not wired yet', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Streaming the phone camera itself needs a native RTMP/SRT encoder (Larix SDK, RootEncoder, or an FFmpeg build) '
-              'plus camera and mic permission handling. That is a separate integration from OBS ingest, which is already live.',
-              style: TextStyle(fontSize: 12.5, height: 1.45, color: scheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 14),
-            FilledButton.tonalIcon(
-              onPressed: () => setState(() => _mode = 0),
-              icon: const Icon(Icons.videocam_outlined, size: 18),
-              label: const Text('Use OBS ingest instead'),
-            ),
-          ],
+    final s = _settings!;
+    final renderer = _whip.renderer;
+    final previewing = renderer?.srcObject != null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(16)),
+          child: AspectRatio(
+            aspectRatio: 16 / 9,
+            child: previewing
+                ? RTCVideoView(
+                    renderer!,
+                    mirror: false,
+                    objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                  )
+                : Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.videocam_outlined, size: 40, color: Colors.white38),
+                        const SizedBox(height: 8),
+                        Text(
+                          _whip.isConnecting ? 'Connecting to the server…' : 'Phone camera',
+                          style: const TextStyle(color: Colors.white70, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+          ),
         ),
-      ),
+        const SizedBox(height: 12),
+        if (_whip.error != null)
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: scheme.errorContainer, borderRadius: BorderRadius.circular(10)),
+            child: Text(
+              _whip.error!,
+              style: TextStyle(fontSize: 11.5, height: 1.35, color: scheme.onErrorContainer),
+            ),
+          ),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: _whip.isLive ? AppColors.red : null,
+            foregroundColor: _whip.isLive ? Colors.white : null,
+          ),
+          onPressed: _whip.isConnecting
+              ? null
+              : (_whip.isLive ? () => _whip.stop() : _startCamera),
+          icon: Icon(_whip.isLive ? Icons.stop_circle_outlined : Icons.videocam_rounded),
+          label: Text(
+            _whip.isLive
+                ? 'Stop stream'
+                : (_whip.isConnecting ? 'Starting…' : 'Go live from camera'),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'Streams to http://${s.host}:$kWebrtcPort/live/${s.streamKey}/whip and republishes on '
+          'http://${s.host}:${s.hlsPort}/live/${s.streamKey}/index.m3u8. '
+          'Needs your MediaMTX server — this will not work against Render.',
+          style: TextStyle(fontSize: 11, height: 1.45, color: scheme.onSurfaceVariant),
+        ),
+      ],
     );
+  }
+
+  Future<void> _startCamera() async {
+    final s = _settings!;
+    await _whip.start(whipUrl: 'http://${s.host}:$kWebrtcPort/live/${s.streamKey}/whip');
   }
 }

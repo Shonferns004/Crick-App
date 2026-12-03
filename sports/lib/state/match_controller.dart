@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'dart:async';
+
 import '../data/models.dart';
+import '../data/match_sync.dart';
 import '../data/repository.dart';
 import '../domain/scoring_engine.dart';
 
@@ -11,6 +14,9 @@ class MatchController extends ChangeNotifier {
 
   final CricketRepository _repo;
   final String matchId;
+
+  late final MatchSync _syncer = MatchSync(_repo);
+  Timer? _syncTimer;
 
   final ScoringEngine _engine = const ScoringEngine();
 
@@ -27,8 +33,7 @@ class MatchController extends ChangeNotifier {
   List<String> bowlingOptions = [];
   bool loading = true;
 
-  Team? teamFor(String id) => teamA?.id == id ? teamA : (teamB?.id == id ? teamB : null);
-  String nameOf(String? playerId) => playerId == null ? '' : (players[playerId]?.name ?? playerId);
+  Team? teamFor(String id) => teamA?.id == id ? teamA : (teamB?.id == id ? teamB : null);  String nameOf(String? playerId) => playerId == null ? '' : (players[playerId]?.name ?? playerId);
 
   /// The very first ball needs a striker, non-striker and bowler chosen.
   bool get needsOpeningSelection => events.isEmpty && !(state?.isComplete ?? false);
@@ -155,6 +160,7 @@ class MatchController extends ChangeNotifier {
     );
     await _repo.addEvent(event);
     await _loadInnings();
+    _scheduleSync();
   }
 
   Future<void> undo() async {
@@ -162,6 +168,7 @@ class MatchController extends ChangeNotifier {
     if (innings == null) return;
     await _repo.deleteLastEvent(innings.id);
     await _loadInnings();
+    _scheduleSync();
   }
 
   /// After the first innings ends, the other side chases.
@@ -183,6 +190,7 @@ class MatchController extends ChangeNotifier {
     inningsList = [...inningsList, innings];
     currentInnings = innings;
     await _loadInnings();
+    _scheduleSync();
   }
 
   Future<void> finishMatch() async {
@@ -195,6 +203,21 @@ class MatchController extends ChangeNotifier {
     ));
     match = m.copyWith(status: MatchStatus.completed, completedAt: DateTime.now(), resultText: result);
     notifyListeners();
+    _scheduleSync();
+  }
+
+  /// Debounced push of the match snapshot to the backend for the OBS overlay.
+  void _scheduleSync() {
+    _syncTimer?.cancel();
+    _syncTimer = Timer(const Duration(milliseconds: 350), () {
+      _syncer.push(matchId);
+    });
+  }
+
+  @override
+  void dispose() {
+    _syncTimer?.cancel();
+    super.dispose();
   }
 
   String buildResultText() {

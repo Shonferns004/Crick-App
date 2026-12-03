@@ -43,9 +43,13 @@ class ApiClient {
   static String? _resolved;
   static DateTime? _failedAt;
 
-  static const _probeTimeout = Duration(seconds: 2);
-  static const _requestTimeout = Duration(seconds: 6);
-  static const _cooldown = Duration(seconds: 15);
+  static const _requestTimeout = Duration(seconds: 15);
+  static const _cooldown = Duration(seconds: 20);
+
+  /// LAN answers in milliseconds; a sleeping Render instance can take ~40s,
+  /// so https candidates get a longer probe.
+  Duration _probeTimeoutFor(String candidate) =>
+      candidate.startsWith('https') ? const Duration(seconds: 12) : const Duration(seconds: 2);
 
   Future<String?> baseUrl({bool force = false}) async {
     if (!force) {
@@ -56,7 +60,8 @@ class ApiClient {
 
     for (final candidate in kApiCandidates) {
       try {
-        final res = await http.get(Uri.parse('$candidate${ApiPaths.health}')).timeout(_probeTimeout);
+        final res =
+            await http.get(Uri.parse('$candidate${ApiPaths.health}')).timeout(_probeTimeoutFor(candidate));
         if (res.statusCode == 200) {
           _resolved = candidate;
           _failedAt = null;
@@ -127,6 +132,24 @@ class ApiClient {
     } catch (_) {
       _markFailed();
       return const [];
+    }
+  }
+
+  /// Push a full match snapshot (device is the source of truth while scoring).
+  Future<bool> syncMatch(Map<String, dynamic> payload, {required String key}) async {
+    final base = await baseUrl();
+    if (base == null) return false;
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$base/api/sync/match'),
+            headers: {'Content-Type': 'application/json', 'x-sync-key': key},
+            body: jsonEncode(payload),
+          )
+          .timeout(const Duration(seconds: 10));
+      return res.statusCode >= 200 && res.statusCode < 300;
+    } catch (_) {
+      return false;
     }
   }
 }

@@ -24,6 +24,7 @@ class LiveSettings {
     host: kServerHost,
     rtmpPort: kRtmpPort,
     hlsPort: kHlsPort,
+    secure: kLiveSecure,
     streamKey: kStreamKey,
   );
 

@@ -15,3 +15,6 @@ sports/.flutter-plugins-dependencies
 # misc
 *.log
 hs_err_pid*.log
+backend/auto.crt
+backend/auto.key
+

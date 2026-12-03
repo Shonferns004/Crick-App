@@ -1,0 +1,104 @@
+import 'api.dart';
+import 'api_client.dart';
+import 'models.dart';
+import 'repository.dart';
+
+/// Pushes the local match to the backend after each ball so the OBS overlay
+/// and any viewer see the same score. Fire-and-forget: offline use is unaffected.
+class MatchSync {
+  MatchSync(this._repo);
+
+  final CricketRepository _repo;
+
+  static bool _running = false;
+  static bool _again = false;
+
+  Future<void> push(String matchId) async {
+    if (_running) {
+      _again = true;
+      return;
+    }
+    _running = true;
+    try {
+      do {
+        _again = false;
+        await _pushOnce(matchId);
+      } while (_again);
+    } finally {
+      _running = false;
+    }
+  }
+
+  Future<void> _pushOnce(String matchId) async {
+    final match = await _repo.getMatch(matchId);
+    if (match == null) return;
+
+    final teams = await _repo.getTeams();
+    final players = await _repo.getPlayers();
+    final innings = await _repo.getInnings(matchId);
+
+    final events = <BallEvent>[];
+    for (final inningsRow in innings) {
+      events.addAll(await _repo.getEvents(inningsRow.id));
+    }
+
+    final teamIds = {match.teamAId, match.teamBId};
+
+    final payload = {
+      'match': {
+        'id': match.id,
+        'teamAId': match.teamAId,
+        'teamBId': match.teamBId,
+        'overs': match.overs,
+        'venue': match.venue,
+        'status': match.status.name,
+        'resultText': match.resultText,
+        'createdAt': (match.createdAt ?? DateTime.now()).millisecondsSinceEpoch,
+      },
+      'teams': teams
+          .where((t) => teamIds.contains(t.id))
+          .map((t) => {
+                'id': t.id,
+                'name': t.name,
+                'shortName': t.shortName,
+                'color': t.colorValue,
+              })
+          .toList(),
+      'players': players
+          .where((p) => p.teamId != null && teamIds.contains(p.teamId))
+          .map((p) => {
+                'id': p.id,
+                'name': p.name,
+                'teamId': p.teamId,
+                'role': p.role.name,
+              })
+          .toList(),
+      'innings': innings
+          .map((i) => {
+                'id': i.id,
+                'number': i.number,
+                'battingTeamId': i.battingTeamId,
+                'bowlingTeamId': i.bowlingTeamId,
+                'target': i.target,
+              })
+          .toList(),
+      'events': events
+          .map((e) => {
+                'id': e.id,
+                'inningsId': e.inningsId,
+                'seq': e.seq,
+                'batterId': e.batterId,
+                'nonStrikerId': e.nonStrikerId,
+                'bowlerId': e.bowlerId,
+                'runsBat': e.runsBat,
+                'extraRuns': e.extraRuns,
+                'extraType': e.extraType.name,
+                'isWicket': e.isWicket,
+                'wicketType': e.wicketType?.name,
+              })
+          .toList(),
+    };
+
+    await ApiClient().syncMatch(payload, key: kSyncKey);
+  }
+}

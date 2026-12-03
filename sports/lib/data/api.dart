@@ -7,9 +7,8 @@ const String _apiOverride = String.fromEnvironment('API_BASE');
 /// network the phone is on, so the client probes these in order and uses the
 /// first one that answers `/api/health`.
 const List<String> kApiCandidates = <String>[
-  if (_apiOverride.isNotEmpty) _apiOverride,
-  'http://192.168.1.170:5000', // PC Ethernet
-  'http://192.168.0.123:5000', // PC Wi-Fi
+  if (_apiOverride != '') _apiOverride,
+  'http://192.168.0.139:5000', // PC on home Wi-Fi
   'http://127.0.0.1:5000', // adb reverse over USB
 ];
 
@@ -26,8 +25,13 @@ class ApiPaths {
   static const products = '/api/products';
 }
 
-/// Live streaming runs inside the same backend process (MediaMTX child).
-const String kServerHost = '192.168.1.170';
-const int kRtmpPort = 1935;
-const int kHlsPort = 8888;
-const String kStreamKey = 'cricket';
+/// Live streaming runs inside the backend process (MediaMTX child).
+/// Override at build time: --dart-define=LIVE_HOST=100.x.x.x
+const String _liveHostOverride = String.fromEnvironment('LIVE_HOST');
+const String kServerHost = _liveHostOverride != '' ? _liveHostOverride : '192.168.0.139';
+const int kRtmpPort = int.fromEnvironment('LIVE_RTMP_PORT', defaultValue: 1935);
+const int kHlsPort = int.fromEnvironment('LIVE_HLS_PORT', defaultValue: 8888);
+const int kWebrtcPort = int.fromEnvironment('LIVE_WEBRTC_PORT', defaultValue: 8889);
+const bool kLiveSecure = bool.fromEnvironment('LIVE_SECURE');
+const String kStreamKey = String.fromEnvironment('STREAM_KEY', defaultValue: 'cricket');
+const String kSyncKey = String.fromEnvironment('SYNC_KEY', defaultValue: 'cricket');

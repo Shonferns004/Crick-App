@@ -10,6 +10,7 @@ dependencies:
   fl_chart: ^1.3.2
   flutter:
     sdk: flutter
+  flutter_webrtc: ^1.7.0
   http: ^1.6.0
   intl: ^0.20.3
   path: ^1.9.1
