@@ -76,6 +76,7 @@
         <div class="url-row">
           <input id="url" readonly />
           <button class="primary" id="copy">Copy</button>
+          <button id="reload" title="Reload preview">↻</button>
         </div>
         <p class="hint">Add this as an OBS <b>Browser</b> source: 1920×1080, transparent. The overlay reads your live match and admin tickers automatically.</p>
       </div>
@@ -135,6 +136,7 @@
       const fit = Math.min(1, width / 1920);
       const previewUrl = new URL(url);
       previewUrl.searchParams.set('scale', String(Number(fit.toFixed(3))));
+      previewUrl.searchParams.set('v', String(Date.now()));
       preview.src = previewUrl.toString();
     }
 
@@ -147,6 +149,8 @@
       $(id).addEventListener('input', refresh);
     });
     $('opt-accent').addEventListener('change', refresh);
+
+    $('reload').addEventListener('click', refresh);
 
     $('copy').addEventListener('click', async () => {
       await navigator.clipboard.writeText($('url').value);
@@ -162,6 +166,7 @@
         select.innerHTML =
           '<option value="">Default — scorebar + ticker</option>' +
           list.map((g) => `<option value="${g.id}">${g.name} · ${g.type}</option>`).join('');
+        refresh();
       } catch (_) {
         /* keep the default option */
       }
