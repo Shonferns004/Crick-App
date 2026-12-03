@@ -456,6 +456,12 @@ function Graphics({ rows, onChanged, notify, base }) {
   const [tag, setTag] = useState('LIVE');
   const [showMeta, setShowMeta] = useState(true);
   const [showSponsor, setShowSponsor] = useState(true);
+  const [html, setHtml] = useState(
+    '<div class="ov">\n  <div class="teams">{{teamAShort}} v {{teamBShort}}</div>\n  <div class="score">{{score}} <span>({{overs}})</span></div>\n  <div class="bat">{{batter1}} {{batter1Runs}} ({{batter1Balls}})</div>\n  <div class="foot">{{battingTeam}} need {{need}} in {{balls}} balls</div>\n</div>',
+  );
+  const [css, setCss] = useState(
+    '.ov{position:absolute;left:48px;bottom:48px;padding:16px 22px;background:rgba(10,12,14,.92);border-left:5px solid #e21c28;border-radius:8px;color:#fff;font-family:system-ui}\n.ov .teams{font-size:11px;letter-spacing:.14em;color:#8b949e}\n.ov .score{font-size:40px;font-weight:900}\n.ov .score span{font-size:14px;color:#8b949e}\n.ov .bat{font-size:13px;font-weight:700}\n.ov .foot{margin-top:8px;font-size:11px;color:#e8a317}',
+  );
   const [busy, setBusy] = useState(false);
 
   async function create(event) {
@@ -469,7 +475,9 @@ function Graphics({ rows, onChanged, notify, base }) {
           ? { text, subtext, accent }
           : type === 'scorebar'
             ? { accent, layout, sponsor, showMeta, showSponsor }
-            : { accent, tag };
+            : type === 'custom'
+              ? { html, css }
+              : { accent, tag };
     try {
       await api(base, '/admin/graphics', {
         method: 'POST',
@@ -520,6 +528,7 @@ function Graphics({ rows, onChanged, notify, base }) {
             <option value="summary">Match summary card</option>
             <option value="scorebar">Broadcast scorebar</option>
             <option value="ticker">Ticker only</option>
+            <option value="custom">Custom (HTML/CSS)</option>
           </select>
           <input
             value={text}
@@ -553,6 +562,12 @@ function Graphics({ rows, onChanged, notify, base }) {
             <input value={tag} onChange={(e) => setTag(e.target.value)} placeholder="Tag (LIVE)" style={{ width: 110 }} />
           )}
           <input value={accent} onChange={(e) => setAccent(e.target.value)} style={{ width: 110 }} />
+          {type === 'custom' && (
+            <>
+              <textarea className="code" value={html} onChange={(e) => setHtml(e.target.value)} rows={7} spellCheck={false} />
+              <textarea className="code" value={css} onChange={(e) => setCss(e.target.value)} rows={6} spellCheck={false} />
+            </>
+          )}
           <button className="primary" disabled={busy}>
             {busy ? 'Creating…' : 'Create'}
           </button>
@@ -560,6 +575,11 @@ function Graphics({ rows, onChanged, notify, base }) {
         <p className="muted small">
           Open a graphic in OBS with its URL: <code>{base}/overlay/?graphic=&lt;id&gt;</code>
         </p>
+        {type === 'custom' && (
+          <p className="muted small">
+            Tokens: <code>{'{{teamA}} {{teamB}} {{teamAShort}} {{teamBShort}} {{battingTeam}} {{bowlingTeam}} {{score}} {{runs}} {{wickets}} {{overs}} {{crr}} {{target}} {{need}} {{balls}} {{rrr}} {{batter1}} {{batter1Runs}} {{batter1Balls}} {{batter2}} {{batter2Runs}} {{batter2Balls}} {{bowler}} {{bowlerFig}} {{partnership}} {{sixes}} {{overBalls}}'}</code>
+          </p>
+        )}
       </div>
 
       <div className="card">

@@ -143,3 +143,18 @@ tr:last-child td { border-bottom: none; }
   white-space: nowrap;
 }
 .inline-check input { width: 15px; height: 15px; accent-color: var(--red); }
+
+textarea.code {
+  width: 100%;
+  min-width: 320px;
+  flex: 1 1 100%;
+  background: #0f141a;
+  border: 1px solid var(--line);
+  color: #c9d1d9;
+  border-radius: 8px;
+  padding: 10px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  resize: vertical;
+}

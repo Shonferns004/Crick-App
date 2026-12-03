@@ -24,6 +24,8 @@
   const tickerEl = $('ticker');
   const bannerEl = $('banner');
   const summaryEl = $('summary');
+  const customEl = $('custom');
+  const customStyleEl = $('customStyle');
 
   if (!SHOW_BAR) {
     barEl.classList.add('hidden');
@@ -266,6 +268,60 @@
     summaryEl.classList.remove('hidden');
   }
 
+  /* ---------------------------------------------------------------- custom */
+
+  function renderCustom(match, config = {}) {
+    const html = config.html || '';
+    if (!html) {
+      customEl.classList.add('hidden');
+      return;
+    }
+
+    const batIsA = match?.battingTeamId === match?.teamA?.id;
+    const batting = (batIsA ? match?.teamA : match?.teamB) || {};
+    const bowling = (batIsA ? match?.teamB : match?.teamA) || {};
+    const score = match?.score || {};
+    const target = match?.target;
+    const ballsLeft = Math.max(0, Number(match?.overs || 0) * 6 - Number(score.legalBalls || 0));
+    const need = target ? Math.max(0, target - Number(score.runs || 0)) : 0;
+    const b1 = match?.batters?.[0] || {};
+    const b2 = match?.batters?.[1] || {};
+    const bowler = match?.bowler || {};
+
+    const ctx = {
+      teamA: esc(match?.teamA?.name || ''),
+      teamB: esc(match?.teamB?.name || ''),
+      teamAShort: esc(match?.teamA?.shortName || ''),
+      teamBShort: esc(match?.teamB?.shortName || ''),
+      battingTeam: esc(batting.name || ''),
+      bowlingTeam: esc(bowling.name || ''),
+      runs: score.runs ?? 0,
+      wickets: score.wickets ?? 0,
+      score: `${score.runs ?? 0}/${score.wickets ?? 0}`,
+      overs: score.overs ?? '0.0',
+      crr: Number(score.runRate ?? 0).toFixed(2),
+      target: target ?? '',
+      need,
+      balls: ballsLeft,
+      rrr: target && ballsLeft > 0 ? (need / (ballsLeft / 6)).toFixed(2) : '',
+      batter1: esc(b1.name || ''),
+      batter1Runs: b1.runs ?? 0,
+      batter1Balls: b1.balls ?? 0,
+      batter2: esc(b2.name || ''),
+      batter2Runs: b2.runs ?? 0,
+      batter2Balls: b2.balls ?? 0,
+      bowler: esc(bowler.name || ''),
+      bowlerFig: bowler.overs ? `${bowler.runs}-${bowler.wickets} ${bowler.overs}` : '',
+      partnership: match?.partnership?.runs ?? 0,
+      sixes: match?.sixes ?? 0,
+      overBalls: (match?.thisOver || []).join(' '),
+    };
+
+    customEl.innerHTML = String(html).replace(/\{\{(\w+)\}\}/g, (_, key) => (ctx[key] ?? ''));
+    customStyleEl.textContent = config.css || '';
+    customEl.classList.remove('hidden');
+  }
+
   /* ------------------------------------------------------------------ mode */
 
   function applyMode() {
@@ -291,9 +347,11 @@
 
     bannerEl.classList.toggle('hidden', type !== 'banner');
     summaryEl.classList.toggle('hidden', type !== 'summary');
+    customEl.classList.toggle('hidden', type !== 'custom');
 
     if (type === 'banner') renderBanner(graphic.config);
     if (type === 'summary') renderSummary(lastMatch, graphic.config);
+    if (type === 'custom') renderCustom(lastMatch, graphic.config);
 
     if (!barAllowed()) barEl.classList.add('hidden');
     if (!tickerAllowed()) tickerEl.classList.add('hidden');
@@ -304,7 +362,21 @@
       applyMode();
       return;
     }
-    // Preview shorthand: ?graphic=summary / banner / scorebar / ticker
+    // Preview shorthand: ?graphic=summary / banner / scorebar / ticker / custom
+    if (GRAPHIC_ID === 'custom') {
+      graphic = {
+        id: 'custom',
+        type: 'custom',
+        config: {
+          html:
+            '<div class="ov">\n  <div class="teams">{{teamAShort}} v {{teamBShort}}</div>\n  <div class="score">{{score}} <span>({{overs}})</span></div>\n  <div class="bat">{{batter1}} {{batter1Runs}} ({{batter1Balls}})</div>\n  <div class="foot">{{battingTeam}} need {{need}} in {{balls}} balls</div>\n</div>',
+          css:
+            '.ov{position:absolute;left:48px;bottom:48px;padding:16px 22px;background:rgba(10,12,14,.92);border-left:5px solid #e21c28;border-radius:8px;color:#fff;font-family:system-ui}\n.ov .teams{font-size:11px;letter-spacing:.14em;color:#8b949e}\n.ov .score{font-size:40px;font-weight:900}\n.ov .score span{font-size:14px;color:#8b949e}\n.ov .bat{font-size:13px;font-weight:700}\n.ov .foot{margin-top:8px;font-size:11px;color:#e8a317}',
+        },
+      };
+      applyMode();
+      return;
+    }
     if (['summary', 'banner', 'scorebar', 'ticker'].includes(GRAPHIC_ID)) {
       graphic = { id: GRAPHIC_ID, type: GRAPHIC_ID, config: {} };
       applyMode();
@@ -324,6 +396,7 @@
     lastMatch = match;
     renderBar(match);
     if (graphic?.type === 'summary') renderSummary(match, graphic.config);
+    if (graphic?.type === 'custom') renderCustom(match, graphic.config);
   }
 
   async function refreshTickers() {
