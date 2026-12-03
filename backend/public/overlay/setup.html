@@ -47,6 +47,13 @@
       <div class="card">
         <h2>Options</h2>
 
+        <label>Saved overlay
+          <select id="opt-graphic">
+            <option value="">Default — scorebar + ticker</option>
+          </select>
+        </label>
+        <p class="hint" style="margin:-2px 0 8px">Pick any overlay you built in the admin panel.</p>
+
         <label>Ticker <input id="opt-ticker" type="checkbox" checked /></label>
         <label>Position
           <select id="opt-pos">
@@ -82,7 +89,7 @@
           <li>Check <b>Shutdown source when not visible</b> off</li>
           <li>Tick <b>Refresh browser when scene becomes active</b></li>
         </ol>
-        <p class="hint">Manage ticker lines in the admin panel → <b>Tickers</b>. The score bug follows the active live match.</p>
+        <p class="hint">Manage overlays in the admin panel → <b>Graphics</b> / <b>Designer</b> · ticker lines → <b>Tickers</b>. The score bug follows the active live match.</p>
       </div>
     </section>
 
@@ -102,6 +109,8 @@
     function buildUrl() {
       const base = `${location.origin}/overlay/`;
       const q = new URLSearchParams();
+      const graphic = $('opt-graphic').value;
+      if (graphic) q.set('graphic', graphic);
       if (!$('opt-ticker').checked) q.set('ticker', '0');
       if (!$('opt-bug').checked) q.set('bug', '0');
       if ($('opt-pos').value === 'top') q.set('tickerPos', 'top');
@@ -122,7 +131,7 @@
       preview.src = url;
     }
 
-    ['opt-ticker', 'opt-bug', 'opt-theme', 'opt-pos', 'opt-preview', 'opt-speed', 'opt-scale'].forEach((id) => {
+    ['opt-graphic', 'opt-ticker', 'opt-bug', 'opt-theme', 'opt-pos', 'opt-preview', 'opt-speed', 'opt-scale'].forEach((id) => {
       $(id).addEventListener('input', refresh);
     });
     $('opt-accent').addEventListener('change', refresh);
@@ -132,6 +141,21 @@
       $('copy').textContent = 'Copied';
       setTimeout(() => ($('copy').textContent = 'Copy'), 1400);
     });
+
+    async function loadGraphics() {
+      try {
+        const res = await fetch('/api/graphics', { cache: 'no-store' });
+        const list = await res.json();
+        const select = $('opt-graphic');
+        select.innerHTML =
+          '<option value="">Default — scorebar + ticker</option>' +
+          list.map((g) => `<option value="${g.id}">${g.name} · ${g.type}</option>`).join('');
+      } catch (_) {
+        /* keep the default option */
+      }
+    }
+
+    loadGraphics();
 
     fetch('/api/health')
       .then((r) => r.json())
