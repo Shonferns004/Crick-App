@@ -19,7 +19,14 @@ app.use('/api', api);
 app.use('/admin', express.static(join(__dirname, '..', '..', 'admin', 'dist')));
 
 // OBS browser-source overlay: transparent score bug + animated ticker.
-app.use('/overlay', express.static(join(__dirname, '..', 'public', 'overlay'), { extensions: ['html'] }));
+// no-store so a stale overlay.js never blanks a custom graphic after a deploy.
+app.use(
+  '/overlay',
+  express.static(join(__dirname, '..', 'public', 'overlay'), {
+    extensions: ['html'],
+    setHeaders: (res) => res.setHeader('Cache-Control', 'no-store'),
+  }),
+);
 
 app.get('/', (_req, res) => {
   res.json({
