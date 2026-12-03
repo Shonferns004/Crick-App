@@ -128,8 +128,20 @@
     function refresh() {
       const url = buildUrl();
       $('url').value = url;
-      preview.src = url;
+
+      // The overlay is authored at 1920x1080. Scale the preview down so
+      // elements near the bottom are visible; the copied URL stays unscaled.
+      const width = preview.clientWidth || 960;
+      const fit = Math.min(1, width / 1920);
+      const previewUrl = new URL(url);
+      previewUrl.searchParams.set('scale', String(Number(fit.toFixed(3))));
+      preview.src = previewUrl.toString();
     }
+
+    window.addEventListener('resize', () => {
+      clearTimeout(window.__fitTimer);
+      window.__fitTimer = setTimeout(refresh, 150);
+    });
 
     ['opt-graphic', 'opt-ticker', 'opt-bug', 'opt-theme', 'opt-pos', 'opt-preview', 'opt-speed', 'opt-scale'].forEach((id) => {
       $(id).addEventListener('input', refresh);
