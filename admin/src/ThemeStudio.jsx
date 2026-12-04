@@ -125,7 +125,8 @@ function ThemeCanvas({ theme, components, selected, onSelect, onMove, onResize, 
                 className={`theme-el ${active ? 'active' : ''}`}
                 style={{
                   left: cfg.x || 0, top: cfg.y || 0, width: cfg.w || 600, height: cfg.h || 200,
-                  zIndex: cfg.z || 10, display: cfg.visible === false ? 'none' : 'block',
+                  zIndex: cfg.z || 10, display: cfg.visible === false && !active ? 'none' : 'block',
+                  opacity: cfg.visible === false ? 0.5 : 1,
                   background: cfg.styles?.background || (['team_page', 'player_detail', 'team_detail', 'playing_xi', 'scorecard', 'batting_stats', 'bowling_stats', 'match_summary', 'toss', 'match_result', 'wagon_wheel', 'manhattan', 'worm'].includes(component.type) ? 'rgba(3,8,16,.72)' : 'transparent'),
                   border: cfg.styles?.border || undefined,
                   borderRadius: cfg.styles?.radius ? `${cfg.styles.radius}px` : 0,
