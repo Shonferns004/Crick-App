@@ -31,7 +31,11 @@ class RemoteLive {
 }
 
 class RemoteTicker {
-  const RemoteTicker({required this.id, required this.text, required this.kind});
+  const RemoteTicker({
+    required this.id,
+    required this.text,
+    required this.kind,
+  });
   final String id;
   final String text;
   final String kind;
@@ -48,20 +52,23 @@ class ApiClient {
 
   /// LAN answers in milliseconds; a sleeping Render instance can take ~40s,
   /// so https candidates get a longer probe.
-  Duration _probeTimeoutFor(String candidate) =>
-      candidate.startsWith('https') ? const Duration(seconds: 12) : const Duration(seconds: 2);
+  Duration _probeTimeoutFor(String candidate) => candidate.startsWith('https')
+      ? const Duration(seconds: 12)
+      : const Duration(seconds: 2);
 
   Future<String?> baseUrl({bool force = false}) async {
     if (!force) {
       if (_resolved != null) return _resolved;
       final failed = _failedAt;
-      if (failed != null && DateTime.now().difference(failed) < _cooldown) return null;
+      if (failed != null && DateTime.now().difference(failed) < _cooldown)
+        return null;
     }
 
     for (final candidate in kApiCandidates) {
       try {
-        final res =
-            await http.get(Uri.parse('$candidate${ApiPaths.health}')).timeout(_probeTimeoutFor(candidate));
+        final res = await http
+            .get(Uri.parse('$candidate${ApiPaths.health}'))
+            .timeout(_probeTimeoutFor(candidate));
         if (res.statusCode == 200) {
           _resolved = candidate;
           _failedAt = null;
@@ -91,7 +98,9 @@ class ApiClient {
     final base = await baseUrl();
     if (base == null) return const [];
     try {
-      final res = await http.get(Uri.parse('$base${ApiPaths.live}')).timeout(_requestTimeout);
+      final res = await http
+          .get(Uri.parse('$base${ApiPaths.live}'))
+          .timeout(_requestTimeout);
       if (res.statusCode != 200) return const [];
       final list = jsonDecode(res.body) as List<dynamic>;
       return list.map((raw) {
@@ -99,8 +108,14 @@ class ApiClient {
         final score = (m['score'] ?? const {}) as Map<String, dynamic>;
         return RemoteLive(
           matchId: m['matchId'] as String,
-          teamA: ((m['teamA'] ?? const {}) as Map<String, dynamic>)['name'] as String? ?? 'Team A',
-          teamB: ((m['teamB'] ?? const {}) as Map<String, dynamic>)['name'] as String? ?? 'Team B',
+          teamA:
+              ((m['teamA'] ?? const {}) as Map<String, dynamic>)['name']
+                  as String? ??
+              'Team A',
+          teamB:
+              ((m['teamB'] ?? const {}) as Map<String, dynamic>)['name']
+                  as String? ??
+              'Team B',
           battingTeamId: m['battingTeamId'] as String? ?? '',
           runs: score['runs'] as int? ?? 0,
           wickets: score['wickets'] as int? ?? 0,
@@ -118,7 +133,9 @@ class ApiClient {
     final base = await baseUrl();
     if (base == null) return const [];
     try {
-      final res = await http.get(Uri.parse('$base${ApiPaths.tickers}')).timeout(_requestTimeout);
+      final res = await http
+          .get(Uri.parse('$base${ApiPaths.tickers}'))
+          .timeout(_requestTimeout);
       if (res.statusCode != 200) return const [];
       final list = jsonDecode(res.body) as List<dynamic>;
       return list.map((raw) {
@@ -138,12 +155,27 @@ class ApiClient {
   /// Push a full match snapshot (device is the source of truth while scoring).
   /// Tries the resolved base first, then every https candidate — a sleeping
   /// Render instance can take longer than a normal probe.
-  Future<bool> syncMatch(Map<String, dynamic> payload, {required String key}) async {
+  Future<bool> syncMatch(Map<String, dynamic> payload, {required String key}) =>
+      _sync('/api/sync/match', payload, key);
+
+  /// Push teams/players so a freshly created team or match shows up on the
+  /// backend without waiting for the first ball.
+  Future<bool> syncCatalog(
+    Map<String, dynamic> payload, {
+    required String key,
+  }) => _sync('/api/sync/catalog', payload, key);
+
+  Future<bool> _sync(
+    String path,
+    Map<String, dynamic> payload,
+    String key,
+  ) async {
     final bases = <String>[];
     final resolved = await baseUrl();
     if (resolved != null) bases.add(resolved);
     for (final candidate in kApiCandidates) {
-      if (candidate.startsWith('https') && !bases.contains(candidate)) bases.add(candidate);
+      if (candidate.startsWith('https') && !bases.contains(candidate))
+        bases.add(candidate);
     }
     if (bases.isEmpty) bases.addAll(kApiCandidates);
 
@@ -152,8 +184,11 @@ class ApiClient {
         try {
           final res = await http
               .post(
-                Uri.parse('$base/api/sync/match'),
-                headers: {'Content-Type': 'application/json', 'x-sync-key': key},
+                Uri.parse('$base$path'),
+                headers: {
+                  'Content-Type': 'application/json',
+                  'x-sync-key': key,
+                },
                 body: jsonEncode(payload),
               )
               .timeout(const Duration(seconds: 25));

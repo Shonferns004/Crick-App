@@ -29,6 +29,46 @@ class MatchSync {
     }
   }
 
+  /// Upload the local team/player catalogue. Called at startup and after a
+  /// team or player is saved so every device sees the same roster in Neon.
+  Future<void> pushCatalog() async {
+    final teams = await _repo.getTeams();
+    final players = await _repo.getPlayers();
+    await ApiClient().syncCatalog({
+      'teams': teams
+          .map(
+            (t) => {
+              'id': t.id,
+              'name': t.name,
+              'shortName': t.shortName,
+              'color': t.colorValue,
+            },
+          )
+          .toList(),
+      'players': players
+          .map(
+            (p) => {
+              'id': p.id,
+              'name': p.name,
+              'teamId': p.teamId,
+              'role': p.role.name,
+            },
+          )
+          .toList(),
+    }, key: kSyncKey);
+  }
+
+  /// Startup catch-up: push the catalogue and any match that has not reached
+  /// the backend yet. Completed matches are already synced when they finished.
+  Future<void> bootstrap() async {
+    await pushCatalog();
+    final matches = await _repo.getMatches(limit: 25);
+    for (final m in matches) {
+      if (m.status == MatchStatus.completed) continue;
+      await push(m.id);
+    }
+  }
+
   Future<void> _pushOnce(String matchId) async {
     final match = await _repo.getMatch(matchId);
     if (match == null) return;
@@ -57,45 +97,53 @@ class MatchSync {
       },
       'teams': teams
           .where((t) => teamIds.contains(t.id))
-          .map((t) => {
-                'id': t.id,
-                'name': t.name,
-                'shortName': t.shortName,
-                'color': t.colorValue,
-              })
+          .map(
+            (t) => {
+              'id': t.id,
+              'name': t.name,
+              'shortName': t.shortName,
+              'color': t.colorValue,
+            },
+          )
           .toList(),
       'players': players
           .where((p) => p.teamId != null && teamIds.contains(p.teamId))
-          .map((p) => {
-                'id': p.id,
-                'name': p.name,
-                'teamId': p.teamId,
-                'role': p.role.name,
-              })
+          .map(
+            (p) => {
+              'id': p.id,
+              'name': p.name,
+              'teamId': p.teamId,
+              'role': p.role.name,
+            },
+          )
           .toList(),
       'innings': innings
-          .map((i) => {
-                'id': i.id,
-                'number': i.number,
-                'battingTeamId': i.battingTeamId,
-                'bowlingTeamId': i.bowlingTeamId,
-                'target': i.target,
-              })
+          .map(
+            (i) => {
+              'id': i.id,
+              'number': i.number,
+              'battingTeamId': i.battingTeamId,
+              'bowlingTeamId': i.bowlingTeamId,
+              'target': i.target,
+            },
+          )
           .toList(),
       'events': events
-          .map((e) => {
-                'id': e.id,
-                'inningsId': e.inningsId,
-                'seq': e.seq,
-                'batterId': e.batterId,
-                'nonStrikerId': e.nonStrikerId,
-                'bowlerId': e.bowlerId,
-                'runsBat': e.runsBat,
-                'extraRuns': e.extraRuns,
-                'extraType': e.extraType.name,
-                'isWicket': e.isWicket,
-                'wicketType': e.wicketType?.name,
-              })
+          .map(
+            (e) => {
+              'id': e.id,
+              'inningsId': e.inningsId,
+              'seq': e.seq,
+              'batterId': e.batterId,
+              'nonStrikerId': e.nonStrikerId,
+              'bowlerId': e.bowlerId,
+              'runsBat': e.runsBat,
+              'extraRuns': e.extraRuns,
+              'extraType': e.extraType.name,
+              'isWicket': e.isWicket,
+              'wicketType': e.wicketType?.name,
+            },
+          )
           .toList(),
     };
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
+import '../data/match_sync.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import 'scoring_screen.dart';
@@ -100,6 +101,10 @@ class _MatchSetupScreenState extends State<MatchSetupScreen> {
       }
     }
     await repo.setMatchPlayers(match.id, players);
+
+    // Upload the new match/teams immediately so it appears on the backend
+    // before the first ball is scored.
+    MatchSync(repo).push(match.id);
 
     if (!mounted) return;
     Navigator.of(context).pushReplacement(

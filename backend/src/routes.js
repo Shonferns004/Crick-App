@@ -420,6 +420,55 @@ api.post('/sync/match', h(async (req, res) => {
   res.json(view);
 }));
 
+/**
+ * Push teams + players only. Lets the app upload its local catalogue as soon as
+ * it starts, without waiting for a match to be scored.
+ */
+api.post('/sync/catalog', h(async (req, res) => {
+  const key = req.headers['x-sync-key'] || req.query.key;
+  if (key !== (process.env.SYNC_KEY || 'cricket')) {
+    return res.status(401).json({ error: 'invalid sync key' });
+  }
+
+  const { teams = [], players = [] } = req.body || {};
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    for (const t of teams) {
+      if (!t?.id || !t?.name) continue;
+      await client.query(
+        `INSERT INTO teams (id, name, short_name, color, created_at)
+         VALUES ($1,$2,$3,$4,$5)
+         ON CONFLICT (id) DO UPDATE SET
+           name = EXCLUDED.name,
+           short_name = EXCLUDED.short_name,
+           color = EXCLUDED.color`,
+        [t.id, t.name, t.shortName ?? t.name.slice(0, 3), Number(t.color ?? 0x0b6b3a), now()],
+      );
+    }
+    for (const p of players) {
+      if (!p?.id || !p?.name) continue;
+      await client.query(
+        `INSERT INTO players (id, name, team_id, role, created_at)
+         VALUES ($1,$2,$3,$4,$5)
+         ON CONFLICT (id) DO UPDATE SET
+           name = EXCLUDED.name,
+           team_id = EXCLUDED.team_id,
+           role = EXCLUDED.role`,
+        [p.id, p.name, p.teamId ?? null, p.role ?? 'batter', now()],
+      );
+    }
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  res.json({ ok: true, teams: teams.length, players: players.length });
+}));
+
 /* ----------------------------------------------------------------------- posts */
 
 api.get('/posts', h(async (req, res) => {

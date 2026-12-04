@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
+import '../data/match_sync.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import 'skeletons.dart';
@@ -173,6 +174,7 @@ class _TeamEditorScreenState extends State<TeamEditorScreen> {
       createdAt: widget.team?.createdAt ?? DateTime.now(),
     );
     await AppScope.of(context).repository.upsertTeam(team);
+    MatchSync(AppScope.of(context).repository).pushCatalog();
     if (mounted) Navigator.of(context).pop(team);
   }
 
@@ -280,7 +282,9 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
       builder: (_) => PlayerEditorSheet(teamId: widget.team.id),
     );
     if (player != null) {
-      await AppScope.of(context).repository.upsertPlayer(player);
+      final repo = AppScope.of(context).repository;
+      await repo.upsertPlayer(player);
+      MatchSync(repo).pushCatalog();
       if (mounted) _load();
     }
   }
