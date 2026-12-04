@@ -6,6 +6,7 @@ import '../data/models.dart';
 import '../state/app_state.dart';
 import 'scoring_screen.dart';
 import 'skeletons.dart';
+import 'teams_screen.dart';
 import 'widgets.dart';
 
 const _uuid = Uuid();
@@ -147,6 +148,47 @@ class _MatchSetupScreenState extends State<MatchSetupScreen> {
                   exclude: _teamA?.id,
                   onChanged: (t) => setState(() => _teamB = t),
                 ),
+                if (_squadASize < 2 || _squadBSize < 2) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.info_outline_rounded,
+                          color: scheme.primary,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Each team needs at least 2 players before a match can start.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.35,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () async {
+                            await Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const TeamsScreen(),
+                              ),
+                            );
+                            if (mounted) _load();
+                          },
+                          child: const Text('Add'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 22),
                 const SectionHeader(title: 'Format'),
                 Card(

@@ -465,20 +465,53 @@
 
   /* ------------------------------------------------------------------ poll */
 
+  function applyMatch(match) {
+    lastMatch = match;
+    renderBar(match);
+    if (graphic?.type === 'summary') renderSummary(match, graphic.config);
+    if (graphic?.type === 'custom') renderCustom(match, graphic.config);
+  }
+
+  let liveSource = null;
+  let liveSourceId = null;
+
+  function subscribeLive(matchId) {
+    if (!matchId || liveSourceId === matchId) return;
+    if (liveSource) {
+      liveSource.close();
+      liveSource = null;
+    }
+    liveSourceId = matchId;
+    const es = new EventSource(`/api/matches/${encodeURIComponent(matchId)}/stream`);
+    liveSource = es;
+    es.addEventListener('hello', (ev) => {
+      try {
+        applyMatch(JSON.parse(ev.data));
+      } catch {}
+    });
+    es.addEventListener('ball', (ev) => {
+      try {
+        applyMatch(JSON.parse(ev.data));
+      } catch {}
+    });
+    es.onerror = () => {
+      // The browser reconnects automatically; polling below is the fallback.
+    };
+  }
+
   async function refreshLive() {
     if (PREVIEW) return;
     let match = null;
     if (MATCH_ID) {
       // Pinned: always show this exact match (?match=<id>), whatever else is live.
+      subscribeLive(MATCH_ID);
       match = await getJSON(`/api/live/${encodeURIComponent(MATCH_ID)}`);
     } else {
       const data = await getJSON('/api/live');
       match = Array.isArray(data) && data.length ? data[0] : null;
+      subscribeLive(match?.matchId);
     }
-    lastMatch = match;
-    renderBar(match);
-    if (graphic?.type === 'summary') renderSummary(match, graphic.config);
-    if (graphic?.type === 'custom') renderCustom(match, graphic.config);
+    applyMatch(match);
   }
 
   async function refreshTickers() {
