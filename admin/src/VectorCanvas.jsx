@@ -108,6 +108,10 @@ function ObjectNode({ object, selected, onSelect, onStart, onPathHandle, ctx, de
     select(e);
     if (!preview && !o.locked) onStart(e, o, 'move');
   };
+  const animation =
+    o.animation?.in && o.animation.in !== 'none'
+      ? `${o.animation.in} ${Number(o.animation.duration) || 420}ms ${o.animation.easing || 'ease-out'} ${Number(o.animation.delay) || 0}ms both`
+      : undefined;
   const content = (() => {
     if (o.type === 'ellipse') return <ellipse cx={o.w / 2} cy={o.h / 2} rx={o.w / 2} ry={o.h / 2} {...common} onPointerDown={start} />;
     if (o.type === 'line') return <line x1="0" y1={o.h / 2} x2={o.w} y2={o.h / 2} stroke={o.stroke?.color || fill} strokeWidth={Math.max(1, Number(o.stroke?.width) || 2)} opacity={common.opacity} filter={filter} onPointerDown={start} />;
@@ -177,7 +181,7 @@ function ObjectNode({ object, selected, onSelect, onStart, onPathHandle, ctx, de
 
   return (
     <g transform={transform} opacity={o.hidden ? 0 : 1} data-object={o.id}>
-      {content}
+      <g style={{ animation }}>{content}</g>
       {selected && !preview && o.type === 'path' && (o.pathPoints || []).length > 0 && (
         <g>
           <path d={pathFromPoints(o.pathPoints, o.closed)} fill="none" stroke="#22d3ee" strokeWidth="1.5" strokeDasharray="4 4" pointerEvents="none" />
@@ -220,6 +224,7 @@ export default function VectorCanvas({
   const [guides, setGuides] = useState({ x: [], y: [] });
   const [pen, setPen] = useState(null);
   const [penHover, setPenHover] = useState(null);
+  const [freehand, setFreehand] = useState(null);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [space, setSpace] = useState(false);
 
@@ -386,6 +391,10 @@ export default function VectorCanvas({
       setTool?.('select');
       return;
     }
+    if (tool === 'pencil') {
+      setFreehand([point]);
+      return;
+    }
     if (tool === 'text') {
       const object = newObject('text', snapValue(point.x), snapValue(point.y), {
         w: 420,
@@ -406,6 +415,30 @@ export default function VectorCanvas({
       setSelectedIds([object.id]);
       setTool?.('select');
     }
+  };
+
+  const finishFreehand = () => {
+    if (!freehand || freehand.length < 2) { setFreehand(null); return; }
+    const minX = Math.min(...freehand.map((p) => p.x));
+    const minY = Math.min(...freehand.map((p) => p.y));
+    const maxX = Math.max(...freehand.map((p) => p.x));
+    const maxY = Math.max(...freehand.map((p) => p.y));
+    const points = freehand.map((p) => ({ x: p.x - minX, y: p.y - minY }));
+    const object = newObject('path', minX, minY, {
+      w: Math.max(10, maxX - minX),
+      h: Math.max(10, maxY - minY),
+      pathPoints: points,
+      closed: false,
+      name: 'Freehand',
+      fill: { type: 'solid', color: 'transparent' },
+      stroke: { color: '#22d3ee', width: 3, align: 'center' },
+      animation: { in: 'none', out: 'none', duration: 0, delay: 0, easing: 'linear' },
+    });
+    onHistory?.();
+    setObjects((prev) => [...prev, object]);
+    setSelectedIds([object.id]);
+    setFreehand(null);
+    setTool?.('select');
   };
 
   const selectionBox = selected.length === 1 ? selected[0] : null;
@@ -438,7 +471,15 @@ export default function VectorCanvas({
           viewBox={`0 0 ${w} ${h}`}
           onPointerDown={onCanvasDown}
           onPointerMove={(e) => {
-            if (drag?.mode === 'pen') {
+            if (tool === 'pencil' && freehand) {
+              const point = toCanvas(e);
+              setFreehand((prev) => {
+                if (!prev) return prev;
+                const last = prev[prev.length - 1];
+                if (Math.hypot(point.x - last.x, point.y - last.y) < 3) return prev;
+                return [...prev, point];
+              });
+            } else if (drag?.mode === 'pen') {
               const point = toCanvas(e);
               setPen((prev) => (prev || []).map((p, i) => i === drag.index ? { ...p, outX: point.x, outY: point.y, inX: 2 * p.x - point.x, inY: 2 * p.y - point.y } : p));
             } else if (tool === 'pen' && pen) {
@@ -446,7 +487,8 @@ export default function VectorCanvas({
             }
           }}
           onDoubleClick={() => { if (tool === 'pen') addPath(false); }}
-          style={{ cursor: space ? 'grab' : tool === 'pen' ? 'crosshair' : tool && tool !== 'select' ? 'crosshair' : 'default', background: 'transparent' }}
+          onPointerUp={() => { if (tool === 'pencil' && freehand) finishFreehand(); }}
+          style={{ cursor: space ? 'grab' : tool === 'pen' || tool === 'pencil' ? 'crosshair' : tool && tool !== 'select' ? 'crosshair' : 'default', background: 'transparent' }}
         >
           <defs>
             <pattern id="editor-grid" width={grid ? 20 : 0} height={grid ? 20 : 0} patternUnits="userSpaceOnUse">
@@ -494,6 +536,9 @@ export default function VectorCanvas({
               preview={preview}
             />
           ))}
+          {freehand && (
+            <polyline points={freehand.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="#22d3ee" strokeWidth="2" pointerEvents="none" />
+          )}
           {pen && (
             <g pointerEvents="none">
               <path d={pathFromPoints(pen, false)} fill="rgba(34,211,238,.12)" stroke="#22d3ee" strokeWidth="2" />

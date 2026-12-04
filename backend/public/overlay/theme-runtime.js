@@ -391,7 +391,7 @@
           frame.property === 'rotation' ? `transform:rotate(${value}deg)` :
           frame.property === 'opacity' ? `opacity:${value / 100}` :
           `filter:blur(${value}px)`;
-        return `${time}%{${rule}}`;
+        return `${time}%{${rule};animation-timing-function:${frame.easing || 'ease-out'}}`;
       }).join('');
       css.push(`@keyframes ${name}{${frames}}`);
       return `animation:${name} ${Number(o.animation?.duration) || 420}ms ${o.animation?.easing || 'ease-out'} ${Number(o.animation?.delay) || 0}ms both;`;
@@ -414,10 +414,10 @@
     const transform = `translate(${Number(o.x) || 0} ${Number(o.y) || 0}) rotate(${Number(o.rotation) || 0} ${(Number(o.w) || 0) / 2} ${(Number(o.h) || 0) / 2})`;
     const common = `fill="${fill}" stroke="${vAttr(o.stroke?.color || 'transparent')}" stroke-width="${Number(o.stroke?.width) || 0}" opacity="${Number(o.opacity ?? 1)}" ${filter ? `filter="${filter}"` : ''} style="mix-blend-mode:${vAttr(o.blend || 'normal')};${vAnimation(o, css)}"`;
     const children = () => (o.children || []).map((child) => vObject(child, ctx, defs, css)).join('');
-    if (o.type === 'group') return `<g transform="${transform}">${children()}</g>`;
+    if (o.type === 'group') return `<g transform="${transform}"><g style="${vAnimation(o, css)}">${children()}</g></g>`;
     if (o.type === 'text') {
       if (!vCondition(o, ctx)) return '';
-      return `<g transform="${transform}" opacity="${Number(o.opacity ?? 1)}" style="mix-blend-mode:${vAttr(o.blend || 'normal')};${vAnimation(o, css)}"><foreignObject x="0" y="0" width="${o.w}" height="${o.h}"><div xmlns="http://www.w3.org/1999/xhtml" style="width:100%;height:100%;display:flex;align-items:flex-start;justify-content:${o.text?.align === 'center' ? 'center' : o.text?.align === 'right' ? 'flex-end' : 'flex-start'};color:${vAttr(o.text?.color || '#fff')};font-family:${vAttr(o.text?.fontFamily || 'inherit')};font-size:${Number(o.text?.fontSize) || 32}px;font-weight:${Number(o.text?.weight) || 800};line-height:${Number(o.text?.lineHeight) || 1.1};letter-spacing:${Number(o.text?.letterSpacing) || 0}px;text-align:${vAttr(o.text?.align || 'left')};text-transform:${o.text?.transform === 'uppercase' ? 'uppercase' : o.text?.transform === 'lowercase' ? 'lowercase' : 'none'};white-space:pre-wrap;overflow:hidden;${filter ? `filter:${filter};` : ''}">${vEsc(vContent(o.text, ctx))}</div></foreignObject></g>`;
+      return `<g transform="${transform}" opacity="${Number(o.opacity ?? 1)}" style="mix-blend-mode:${vAttr(o.blend || 'normal')}"><g style="${vAnimation(o, css)}"><foreignObject x="0" y="0" width="${o.w}" height="${o.h}"><div xmlns="http://www.w3.org/1999/xhtml" style="width:100%;height:100%;display:flex;align-items:flex-start;justify-content:${o.text?.align === 'center' ? 'center' : o.text?.align === 'right' ? 'flex-end' : 'flex-start'};color:${vAttr(o.text?.color || '#fff')};font-family:${vAttr(o.text?.fontFamily || 'inherit')};font-size:${Number(o.text?.fontSize) || 32}px;font-weight:${Number(o.text?.weight) || 800};line-height:${Number(o.text?.lineHeight) || 1.1};letter-spacing:${Number(o.text?.letterSpacing) || 0}px;text-align:${vAttr(o.text?.align || 'left')};text-transform:${o.text?.transform === 'uppercase' ? 'uppercase' : o.text?.transform === 'lowercase' ? 'lowercase' : 'none'};white-space:pre-wrap;overflow:hidden;${filter ? `filter:${filter};` : ''}">${vEsc(vContent(o.text, ctx))}</div></foreignObject></g></g>`;
     }
     if (o.type === 'image') {
       const clip = `vc-${o.id}`;

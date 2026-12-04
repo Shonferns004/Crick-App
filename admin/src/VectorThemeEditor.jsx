@@ -22,6 +22,7 @@ const TOOLS = [
   ['polygon', 'Polygon', '⬡'],
   ['star', 'Star', '★'],
   ['pen', 'Pen', 'P'],
+  ['pencil', 'Pencil', '✎'],
   ['text', 'Text', 'T'],
   ['image', 'Image', '▣'],
 ];
@@ -100,6 +101,7 @@ function ObjectInspector({ object, objects, setObjects, component, setComponent,
 
       {tab === 'design' && (
         <div className="v-fields">
+          <label className="v-field"><span>Layer name</span><input value={object.name} onChange={(e) => update({ name: e.target.value })} /></label>
           <div className="v-grid4">
             <Num label="X" value={object.x} onChange={(v) => update({ x: v })} />
             <Num label="Y" value={object.y} onChange={(v) => update({ y: v })} />
@@ -255,6 +257,19 @@ function ObjectInspector({ object, objects, setObjects, component, setComponent,
             <label className="v-field"><span>Easing</span><select value={object.animation?.easing || 'ease-out'} onChange={(e) => updateAnimation({ easing: e.target.value })}>{EASINGS.map((e) => <option key={e}>{e}</option>)}</select></label>
           </div>
           <label className="v-field"><span>Custom cubic-bezier</span><input placeholder="cubic-bezier(.22,1,.36,1)" value={object.animation?.easing?.startsWith('cubic-bezier') ? object.animation.easing : ''} onChange={(e) => updateAnimation({ easing: e.target.value })} /></label>
+          <div className="v-grid4">
+            {(() => {
+              const match = String(object.animation?.easing || '').match(/cubic-bezier\(([^)]+)\)/);
+              const values = match ? match[1].split(',').map(Number) : [0.22, 1, 0.36, 1];
+              return ['x1', 'y1', 'x2', 'y2'].map((label, index) => (
+                <Num key={label} label={label} value={values[index]} step={0.01} onChange={(v) => {
+                  const next = [...values];
+                  next[index] = v;
+                  updateAnimation({ easing: `cubic-bezier(${next.join(',')})` });
+                }} />
+              ));
+            })()}
+          </div>
           <label className="v-field"><span>Event trigger</span><select value={object.trigger || ''} onChange={(e) => update({ trigger: e.target.value })}><option value="">None</option>{['four', 'six', 'wicket', 'newBatter', 'newBowler', 'partnership', 'fifty', 'hundred', 'inningsBreak', 'matchResult'].map((v) => <option key={v}>{v}</option>)}</select></label>
           <button onClick={() => onPreviewMotion(object)}>Preview animation</button>
 
@@ -309,6 +324,9 @@ export default function VectorThemeEditor({ base, theme, onBack, notify }) {
   const future = useRef([]);
   const dirty = useRef(false);
   const saveTimer = useRef(null);
+  const savingRef = useRef(false);
+  const componentsRef = useRef(components);
+  useEffect(() => { componentsRef.current = components; }, [components]);
 
   const selectedComponent = components.find((c) => c.key === selectedKey) || null;
   const objects = selectedComponent?.config?.objects || [];
@@ -375,6 +393,18 @@ export default function VectorThemeEditor({ base, theme, onBack, notify }) {
     setSelectedIds([]);
   };
 
+  const moveLayer = (id, direction) => {
+    pushHistory();
+    setObjects((prev) => {
+      const index = prev.findIndex((o) => o.id === id);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  };
+
   const groupObjects = () => {
     if (selectedIds.length < 2) return;
     const kids = objects.filter((o) => selectedIds.includes(o.id));
@@ -411,29 +441,36 @@ export default function VectorThemeEditor({ base, theme, onBack, notify }) {
   };
 
   const save = useCallback(async () => {
-    if (!selectedComponent && components.length) return;
+    if (savingRef.current) {
+      dirty.current = true;
+      return;
+    }
+    savingRef.current = true;
     setSaving(true);
+    dirty.current = false;
     try {
+      const payload = componentsRef.current;
       await api(base, `/admin/themes/${theme.id}/components`, {
         method: 'PUT',
         body: JSON.stringify({
-          components: components.map((c, i) => ({ key: c.key, name: c.name, type: c.type, config: c.config, sortOrder: i })),
+          components: payload.map((c, i) => ({ key: c.key, name: c.name, type: c.type, config: c.config, sortOrder: i })),
         }),
       });
       await api(base, `/admin/themes/${theme.id}`, {
         method: 'PATCH',
         body: JSON.stringify({ name, tokens, canvas }),
       });
-      const fresh = await api(base, `/admin/themes/${theme.id}`);
-      setComponents(fresh.components || []);
-      dirty.current = false;
       notify('Theme saved');
     } catch (err) {
       notify(err.message);
     } finally {
+      savingRef.current = false;
       setSaving(false);
+      if (dirty.current) {
+        saveTimer.current = setTimeout(() => save(), 700);
+      }
     }
-  }, [base, theme.id, components, name, tokens, canvas, notify, selectedComponent]);
+  }, [base, theme.id, name, tokens, canvas, notify]);
 
   useEffect(() => {
     if (!dirty.current) return;
@@ -532,7 +569,7 @@ export default function VectorThemeEditor({ base, theme, onBack, notify }) {
           <button onClick={previewLive}>Live data</button>
           <button onClick={() => setPreview({ vector: true })}>Preview</button>
           <button onClick={async () => { try { setVersions(await api(base, `/admin/themes/${theme.id}/versions`)); } catch (err) { notify(err.message); } }}>Versions</button>
-          <button onClick={async () => { try { await save(); await api(base, `/admin/themes/${theme.id}/publish`, { method: 'POST' }); notify('Published'); onBack(); } catch (err) { notify(err.message); } }} className="primary">Publish</button>
+          <button onClick={async () => { try { await save(); await api(base, `/admin/themes/${theme.id}/publish`, { method: 'POST' }); notify('Published'); onBack(); } catch (err) { notify(err.message); } }} className="primary" disabled={saving}>Publish</button>
           <button onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
         </div>
       </div>
@@ -577,8 +614,17 @@ export default function VectorThemeEditor({ base, theme, onBack, notify }) {
               {objects.slice().reverse().map((o) => (
                 <div key={o.id} className={`v-layer ${selectedIds.includes(o.id) ? 'active' : ''}`} onClick={(e) => setSelectedIds(e.shiftKey ? [...new Set([...selectedIds, o.id])] : [o.id])}>
                   <button onClick={(e) => { e.stopPropagation(); setObjects((prev) => prev.map((x) => x.id === o.id ? { ...x, hidden: !x.hidden } : x)); }}>{o.hidden ? '◌' : '◉'}</button>
-                  <span>{o.name}</span>
+                  <span
+                    title="Double-click to rename"
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      const name = window.prompt('Layer name', o.name);
+                      if (name) setObjects((prev) => prev.map((x) => x.id === o.id ? { ...x, name } : x));
+                    }}
+                  >{o.name}</span>
                   <small>{o.type}</small>
+                  <button title="Bring forward" onClick={(e) => { e.stopPropagation(); moveLayer(o.id, 1); }}>↑</button>
+                  <button title="Send backward" onClick={(e) => { e.stopPropagation(); moveLayer(o.id, -1); }}>↓</button>
                   <button onClick={(e) => { e.stopPropagation(); setObjects((prev) => prev.map((x) => x.id === o.id ? { ...x, locked: !x.locked } : x)); }}>{o.locked ? '🔒' : '🔓'}</button>
                 </div>
               ))}
