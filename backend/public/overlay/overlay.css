@@ -537,5 +537,6 @@ html, body {
 /* theme runtime replaces the legacy scorebar/ticker when a theme is assigned */
 .theme-root { position: absolute; inset: 0; transform-origin: top left; overflow: hidden; }
 .theme-root.hidden { display: none; }
-body.theme-active #scorebar, body.theme-active #ticker { display: none !important; }
+body.theme-active #scorebar { display: none !important; }
+body.theme-active.theme-has-ticker #ticker { display: none !important; }
 

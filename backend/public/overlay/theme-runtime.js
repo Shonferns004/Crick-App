@@ -595,6 +595,11 @@
     manualShown = new Set();
     ensureRoot();
     document.body.classList.add('theme-active');
+    const hasThemeTicker = (theme.components || []).some(
+      (c) => c.type === 'ticker' && c.config?.visible !== false,
+    );
+    document.body.classList.toggle('theme-has-ticker', hasThemeTicker);
+    document.body.classList.toggle('theme-keep-legacy-ticker', !hasThemeTicker);
     setTokens();
     scale();
     render();
@@ -611,6 +616,8 @@
       source = null;
     }
     document.body.classList.remove('theme-active');
+    document.body.classList.remove('theme-has-ticker');
+    document.body.classList.remove('theme-keep-legacy-ticker');
     if (root) {
       root.classList.add('hidden');
       root.innerHTML = '';
