@@ -13,8 +13,8 @@ const List<String> kApiCandidates = <String>[
     _apiOverride,
   ] else ...[
     'https://crikapp-api.onrender.com', // hosted API
-    'http://192.168.0.139:5000', // local backend on Wi-Fi
-    'http://127.0.0.1:5000', // adb reverse over USB
+    // 'http://192.168.0.139:5000', // local backend on Wi-Fi
+    // 'http://127.0.0.1:5000', // adb reverse over USB
   ],
 ];
 

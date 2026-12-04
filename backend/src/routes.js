@@ -460,11 +460,45 @@ api.post('/posts/:id/like', h(async (req, res) => {
 /* --------------------------------------------------------------------- tickers */
 
 api.get('/tickers', h(async (_req, res) => {
-  res.json(
-    await many(
-      'SELECT id, text, kind, sort_order AS "sortOrder" FROM tickers WHERE active = 1 ORDER BY sort_order, created_at',
-    ),
+  const rows = await many(
+    'SELECT id, text, kind, sort_order AS "sortOrder" FROM tickers WHERE active = 1 ORDER BY sort_order, created_at',
   );
+
+  // Put the match being scored right now at the front of the ticker, so the
+  // overlay and the app show the live score even when no admin ticker exists.
+  const liveRows = await many(
+    "SELECT * FROM matches WHERE status = 'live' ORDER BY COALESCE(updated_at, created_at) DESC LIMIT 3",
+  );
+  const liveItems = [];
+  for (const match of liveRows) {
+    const view = await liveView(match);
+    if (!view) continue;
+    const a = view.teamA || {};
+    const b = view.teamB || {};
+    const batting = view.battingTeamId === a.id ? a : b;
+    const bowling = view.battingTeamId === a.id ? b : a;
+    const score = view.score || {};
+    const short = (team) => String(team.shortName || team.name || '—').toUpperCase();
+    let text =
+      `${short(batting)} ${score.runs ?? 0}/${score.wickets ?? 0} ` +
+      `(${score.overs ?? '0.0'}) vs ${short(bowling)}`;
+    if (view.target) {
+      const ballsLeft = Math.max(
+        0,
+        Number(match.overs || 0) * 6 - Number(score.legalBalls || 0),
+      );
+      const need = Math.max(0, Number(view.target) - Number(score.runs || 0));
+      if (ballsLeft > 0) text += ` · need ${need} off ${ballsLeft}`;
+    }
+    liveItems.push({
+      id: `live:${view.matchId}`,
+      text,
+      kind: 'score',
+      sortOrder: -1000,
+    });
+  }
+
+  res.json([...liveItems, ...rows]);
 }));
 
 /* ---------------------------------------------------------------- graphics */

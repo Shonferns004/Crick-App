@@ -549,6 +549,6 @@
     refreshLive();
     refreshTickers();
     setInterval(refreshLive, 3000);
-    setInterval(refreshTickers, 10000);
+    setInterval(refreshTickers, 5000);
   }
 })();
