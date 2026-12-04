@@ -28,6 +28,14 @@ app.use(
   }),
 );
 
+// Dedicated broadcast outputs. Both use the same renderer and broadcast state.
+app.get('/output/:mode/:matchId', (req, res, next) => {
+  const { mode, matchId } = req.params;
+  if (mode !== 'obs' && mode !== 'live') return next();
+  const query = new URLSearchParams({ match: matchId, output: mode }).toString();
+  res.redirect(302, `/overlay/?${query}`);
+});
+
 app.get('/', (_req, res) => {
   res.json({
     service: 'crikapp-backend',

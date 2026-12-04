@@ -703,6 +703,30 @@
         }, Number(payload.duration || 5000));
       } catch {}
     });
+    source.addEventListener('broadcast:take', (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+        if (!payload?.key) return;
+        hiddenKeys.delete(payload.key);
+        manualShown.add(payload.key);
+        render();
+      } catch {}
+    });
+    source.addEventListener('broadcast:take-out', (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+        if (payload?.key) {
+          manualShown.delete(payload.key);
+          hiddenKeys.add(payload.key);
+        }
+        render();
+      } catch {}
+    });
+    source.addEventListener('broadcast:clear', () => {
+      manualShown.clear();
+      hiddenKeys.clear();
+      render();
+    });
     source.onerror = () => {
       // EventSource reconnects automatically; keep the last valid theme visible.
     };
@@ -725,6 +749,16 @@
       }
       applyTheme(data);
       subscribe(id);
+      try {
+        const state = await fetch(`/api/broadcast/${encodeURIComponent(id)}/state`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null));
+        if (state?.programKey) {
+          manualShown.add(state.programKey);
+          hiddenKeys.delete(state.programKey);
+          render();
+        }
+      } catch {
+        // The live theme still renders with its default visible graphics.
+      }
       return true;
     } catch (err) {
       // Keep the previous theme/graphics on network failure.

@@ -54,6 +54,16 @@ CREATE TABLE IF NOT EXISTS match_theme_assignments (
   updated_at BIGINT NOT NULL
 );
 
+-- Authoritative broadcast control state (preview/program).
+CREATE TABLE IF NOT EXISTS broadcast_state (
+  match_id TEXT PRIMARY KEY,
+  theme_id TEXT,
+  program_key TEXT,
+  preview_key TEXT,
+  sequence BIGINT NOT NULL DEFAULT 0,
+  updated_at BIGINT NOT NULL
+);
+
 CREATE UNIQUE INDEX IF NOT EXISTS uq_match_theme_active
   ON match_theme_assignments(match_id)
   WHERE active = TRUE;

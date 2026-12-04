@@ -1149,6 +1149,99 @@ api.post('/matches/:id/graphics/:key/:action', requireScorerOrAdmin, h(async (re
   res.json({ ok: true, event: GRAPHIC_EVENTS[action] });
 }));
 
+/* -------------------------------------------------------- broadcast control */
+
+const broadcastState = (matchId) =>
+  one('SELECT * FROM broadcast_state WHERE match_id = $1', [matchId]);
+
+const broadcastView = (matchId, row) => ({
+  matchId,
+  themeId: row?.theme_id ?? null,
+  programKey: row?.program_key ?? null,
+  previewKey: row?.preview_key ?? null,
+  sequence: Number(row?.sequence ?? 0),
+  updatedAt: Number(row?.updated_at ?? 0),
+});
+
+const saveBroadcastState = async (matchId, themeId, patch) => {
+  const current = await broadcastState(matchId);
+  const next = {
+    themeId: themeId ?? current?.theme_id ?? null,
+    programKey: patch.programKey !== undefined ? patch.programKey : current?.program_key ?? null,
+    previewKey: patch.previewKey !== undefined ? patch.previewKey : current?.preview_key ?? null,
+    sequence: Number(current?.sequence ?? 0) + 1,
+    updatedAt: now(),
+  };
+  await q(
+    `INSERT INTO broadcast_state (match_id, theme_id, program_key, preview_key, sequence, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6)
+     ON CONFLICT (match_id) DO UPDATE SET
+       theme_id = EXCLUDED.theme_id,
+       program_key = EXCLUDED.program_key,
+       preview_key = EXCLUDED.preview_key,
+       sequence = EXCLUDED.sequence,
+       updated_at = EXCLUDED.updated_at`,
+    [matchId, next.themeId, next.programKey, next.previewKey, next.sequence, next.updatedAt],
+  );
+  return broadcastState(matchId);
+};
+
+const componentForBroadcast = async (matchId, key) => {
+  const assignment = await assignmentFor(matchId);
+  if (!assignment) return { assignment: null, component: null };
+  const component = (assignment.snapshot?.components || []).find((c) => c.key === key) ?? null;
+  return { assignment, component };
+};
+
+api.get('/broadcast/:id/state', h(async (req, res) => {
+  res.json(broadcastView(req.params.id, await broadcastState(req.params.id)));
+}));
+
+api.post('/broadcast/:id/preview', requireScorerOrAdmin, h(async (req, res) => {
+  const key = String(req.body?.key || '');
+  const { assignment, component } = await componentForBroadcast(req.params.id, key);
+  if (!assignment) return res.status(404).json({ error: 'match has no theme' });
+  if (!component) return res.status(404).json({ error: 'component not in theme' });
+  const state = await saveBroadcastState(req.params.id, assignment.theme_id, { previewKey: key });
+  res.json(broadcastView(req.params.id, state));
+}));
+
+api.post('/broadcast/:id/take', requireScorerOrAdmin, h(async (req, res) => {
+  const key = String(req.body?.key || '');
+  const { assignment, component } = await componentForBroadcast(req.params.id, key);
+  if (!assignment) return res.status(404).json({ error: 'match has no theme' });
+  if (!component) return res.status(404).json({ error: 'component not in theme' });
+  const state = await saveBroadcastState(req.params.id, assignment.theme_id, { programKey: key });
+  const payload = {
+    ...broadcastView(req.params.id, state),
+    key,
+    duration: Number(component.config?.duration ?? 0),
+  };
+  broadcast(req.params.id, payload, 'broadcast:take');
+  res.json(payload);
+}));
+
+api.post('/broadcast/:id/take-out', requireScorerOrAdmin, h(async (req, res) => {
+  const { assignment } = await componentForBroadcast(req.params.id, '');
+  if (!assignment) return res.status(404).json({ error: 'match has no theme' });
+  const state = await saveBroadcastState(req.params.id, assignment.theme_id, { programKey: null });
+  const payload = { ...broadcastView(req.params.id, state), key: null };
+  broadcast(req.params.id, payload, 'broadcast:take-out');
+  res.json(payload);
+}));
+
+api.post('/broadcast/:id/clear', requireScorerOrAdmin, h(async (req, res) => {
+  const assignment = await assignmentFor(req.params.id);
+  const state = await saveBroadcastState(
+    req.params.id,
+    assignment?.theme_id ?? null,
+    { programKey: null, previewKey: null },
+  );
+  const payload = broadcastView(req.params.id, state);
+  broadcast(req.params.id, payload, 'broadcast:clear');
+  res.json(payload);
+}));
+
 /* ---------------------------------------------------------- admin themes */
 
 api.get('/admin/themes', requireAdmin, h(async (req, res) => {
