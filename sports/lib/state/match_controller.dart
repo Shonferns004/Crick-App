@@ -230,10 +230,10 @@ class MatchController extends ChangeNotifier {
     _scheduleSync();
   }
 
-  /// Debounced push of the match snapshot to the backend for the OBS overlay.
+  /// Push the score to the backend immediately after each ball.
   void _scheduleSync() {
     _syncTimer?.cancel();
-    _syncTimer = Timer(const Duration(milliseconds: 350), () {
+    _syncTimer = Timer(Duration.zero, () {
       _api.push(matchId);
     });
   }

@@ -29,6 +29,47 @@ const playerNames = async () => {
   return new Map(rows.map((p) => [p.id, p.name]));
 };
 
+/** Build the overlay payload straight from the app's snapshot, before DB I/O. */
+function snapshotView({ match, teams = [], players = [], innings = [], events = [] }) {
+  const current = innings.at(-1);
+  if (!current) return null;
+  const names = new Map(players.map((p) => [p.id, p.name]));
+  const rows = events
+    .filter((e) => e.inningsId === current.id)
+    .sort((a, b) => Number(a.seq) - Number(b.seq))
+    .map((e) => ({
+      ...e,
+      runs_bat: Number(e.runsBat ?? 0),
+      extra_runs: Number(e.extraRuns ?? 0),
+      extra_type: e.extraType ?? 'none',
+      is_wicket: e.isWicket ? 1 : 0,
+      batter_id: e.batterId,
+      non_striker_id: e.nonStrikerId,
+      bowler_id: e.bowlerId,
+    }));
+  const score = computeInnings(rows, Number(match.overs ?? 20), current.target ?? null);
+  const bar = buildOverlayStats(rows, (id) => names.get(id) ?? 'Player');
+  const a = teams.find((t) => t.id === match.teamAId) ?? {};
+  const b = teams.find((t) => t.id === match.teamBId) ?? {};
+  return {
+    matchId: match.id,
+    status: match.status,
+    overs: Number(match.overs ?? 20),
+    venue: match.venue ?? '',
+    teamA: { id: a.id, name: a.name, shortName: a.shortName, color: a.color },
+    teamB: { id: b.id, name: b.name, shortName: b.shortName, color: b.color },
+    battingTeamId: current.battingTeamId,
+    inningsNumber: current.number,
+    target: current.target ?? null,
+    score: { ...score, ...bar.score },
+    batters: bar.batters,
+    bowler: bar.bowler,
+    thisOver: bar.thisOver,
+    partnership: bar.partnership,
+    sixes: bar.sixes,
+  };
+}
+
 /** Shape a match + current innings into what the app and overlay need. */
 async function liveView(match) {
   const innings = await inningsOf(match.id);
@@ -391,25 +432,55 @@ api.post('/match', h(async (req, res) => {
     return res.status(400).json({ error: 'match snapshot required' });
   }
 
+  // Fire the overlay update immediately from the snapshot; the DB write below
+  // is only for persistence and can finish a moment later.
+  const quickView = snapshotView({ match, teams, players, innings, events });
+  if (quickView) broadcast(match.id, quickView);
+
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
 
-    for (const t of teams) {
+    // The first push creates the match and its catalogue. Later pushes only
+    // write the score delta, so a ball never re-inserts the whole match.
+    const existing = await client.query('SELECT 1 FROM matches WHERE id = $1', [match.id]);
+    const isNew = existing.rowCount === 0;
+
+    if (isNew && teams.length) {
+      const rows = teams.map((t) => ({
+        id: t.id,
+        name: t.name,
+        short_name: t.shortName ?? t.name?.slice(0, 3) ?? '—',
+        color: Number(t.color ?? 0x0b6b3a),
+        created_at: now(),
+      }));
       await client.query(
         `INSERT INTO teams (id, name, short_name, color, created_at)
-         VALUES ($1,$2,$3,$4,$5)
-         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, short_name = EXCLUDED.short_name, color = EXCLUDED.color`,
-        [t.id, t.name, t.shortName ?? t.name?.slice(0, 3) ?? '—', Number(t.color ?? 0x0b6b3a), now()],
+         SELECT id, name, short_name, color, created_at
+         FROM jsonb_to_recordset($1::jsonb)
+           AS x(id text, name text, short_name text, color bigint, created_at bigint)
+         ON CONFLICT (id) DO UPDATE SET
+           name = EXCLUDED.name, short_name = EXCLUDED.short_name, color = EXCLUDED.color`,
+        [JSON.stringify(rows)],
       );
     }
 
-    for (const p of players) {
+    if (isNew && players.length) {
+      const rows = players.map((p) => ({
+        id: p.id,
+        name: p.name,
+        team_id: p.teamId ?? null,
+        role: p.role ?? 'batter',
+        created_at: now(),
+      }));
       await client.query(
         `INSERT INTO players (id, name, team_id, role, created_at)
-         VALUES ($1,$2,$3,$4,$5)
-         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, team_id = EXCLUDED.team_id`,
-        [p.id, p.name, p.teamId ?? null, p.role ?? 'batter', now()],
+         SELECT id, name, team_id, role, created_at
+         FROM jsonb_to_recordset($1::jsonb)
+           AS x(id text, name text, team_id text, role text, created_at bigint)
+         ON CONFLICT (id) DO UPDATE SET
+           name = EXCLUDED.name, team_id = EXCLUDED.team_id, role = EXCLUDED.role`,
+        [JSON.stringify(rows)],
       );
     }
 
@@ -428,36 +499,55 @@ api.post('/match', h(async (req, res) => {
       ],
     );
 
-    for (const i of innings) {
-      await client.query(
-        `INSERT INTO innings (id, match_id, number, batting_team_id, bowling_team_id, target)
-         VALUES ($1,$2,$3,$4,$5,$6)
-         ON CONFLICT (id) DO UPDATE SET
-           batting_team_id = EXCLUDED.batting_team_id,
-           bowling_team_id = EXCLUDED.bowling_team_id,
-           target = EXCLUDED.target`,
-        [i.id, match.id, Number(i.number ?? 1), i.battingTeamId, i.bowlingTeamId, i.target ?? null],
-      );
+    if (innings.length) {
+      const known = await client.query('SELECT id FROM innings WHERE match_id = $1', [match.id]);
+      const knownIds = new Set(known.rows.map((r) => r.id));
+      for (const i of innings) {
+        if (knownIds.has(i.id)) continue;
+        await client.query(
+          `INSERT INTO innings (id, match_id, number, batting_team_id, bowling_team_id, target)
+           VALUES ($1,$2,$3,$4,$5,$6)
+           ON CONFLICT (id) DO NOTHING`,
+          [i.id, match.id, Number(i.number ?? 1), i.battingTeamId, i.bowlingTeamId, i.target ?? null],
+        );
+      }
     }
 
-    // Replace the match's deliveries so undo works (the snapshot is the truth).
+    // One round-trip upsert instead of one INSERT per delivery. Undo still works
+    // because rows no longer in the snapshot are removed afterwards.
+    const eventRows = events.map((e) => ({
+      id: e.id,
+      innings_id: e.inningsId,
+      seq: Number(e.seq ?? 0),
+      batter_id: e.batterId,
+      non_striker_id: e.nonStrikerId ?? null,
+      bowler_id: e.bowlerId,
+      runs_bat: Number(e.runsBat ?? 0),
+      extra_runs: Number(e.extraRuns ?? 0),
+      extra_type: String(e.extraType ?? 'none'),
+      is_wicket: e.isWicket ? 1 : 0,
+      wicket_type: e.wicketType ?? null,
+      created_at: now(),
+    }));
     await client.query(
-      `DELETE FROM ball_events WHERE innings_id IN (SELECT id FROM innings WHERE match_id = $1)`,
-      [match.id],
+      `INSERT INTO ball_events
+         (id, innings_id, seq, batter_id, non_striker_id, bowler_id, runs_bat, extra_runs, extra_type, is_wicket, wicket_type, created_at)
+       SELECT id, innings_id, seq, batter_id, non_striker_id, bowler_id, runs_bat, extra_runs, extra_type, is_wicket, wicket_type, created_at
+       FROM jsonb_to_recordset($1::jsonb)
+         AS x(id text, innings_id text, seq int, batter_id text, non_striker_id text, bowler_id text,
+              runs_bat int, extra_runs int, extra_type text, is_wicket int, wicket_type text, created_at bigint)
+       ON CONFLICT (id) DO UPDATE SET
+         seq = EXCLUDED.seq, batter_id = EXCLUDED.batter_id, non_striker_id = EXCLUDED.non_striker_id,
+         bowler_id = EXCLUDED.bowler_id, runs_bat = EXCLUDED.runs_bat, extra_runs = EXCLUDED.extra_runs,
+         extra_type = EXCLUDED.extra_type, is_wicket = EXCLUDED.is_wicket, wicket_type = EXCLUDED.wicket_type`,
+      [JSON.stringify(eventRows)],
     );
-
-    for (const e of events) {
-      await client.query(
-        `INSERT INTO ball_events
-          (id, innings_id, seq, batter_id, non_striker_id, bowler_id, runs_bat, extra_runs, extra_type, is_wicket, wicket_type, created_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-        [
-          e.id, e.inningsId, Number(e.seq ?? 0), e.batterId, e.nonStrikerId ?? null, e.bowlerId,
-          Number(e.runsBat ?? 0), Number(e.extraRuns ?? 0), String(e.extraType ?? 'none'),
-          e.isWicket ? 1 : 0, e.wicketType ?? null, now(),
-        ],
-      );
-    }
+    await client.query(
+      `DELETE FROM ball_events
+       WHERE innings_id IN (SELECT id FROM innings WHERE match_id = $1)
+         AND NOT (id = ANY($2::text[]))`,
+      [match.id, eventRows.map((e) => e.id)],
+    );
 
     await client.query('COMMIT');
   } catch (err) {
