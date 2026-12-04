@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/social_store.dart';
 import '../state/app_state.dart';
 import 'community_screen.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
 class LookingScreen extends StatefulWidget {
@@ -53,7 +54,9 @@ class _LookingScreenState extends State<LookingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _filter == null ? _posts : _posts.where((p) => p.tag == _filter).toList();
+    final filtered = _filter == null
+        ? _posts
+        : _posts.where((p) => p.tag == _filter).toList();
     return Scaffold(
       appBar: AppBar(
         title: const Text('Looking For'),
@@ -72,10 +75,12 @@ class _LookingScreenState extends State<LookingScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     children: [
                       _chip('All', null),
-                      ...LookingTag.values.map((t) => Padding(
-                            padding: const EdgeInsets.only(left: 8),
-                            child: _chip(t.name, t),
-                          )),
+                      ...LookingTag.values.map(
+                        (t) => Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: _chip(t.name, t),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -90,9 +95,15 @@ class _LookingScreenState extends State<LookingScreen> {
                       : RefreshIndicator(
                           onRefresh: _load,
                           child: ListView.separated(
-                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                            padding: const EdgeInsets.fromLTRB(
+                              16,
+                              8,
+                              16,
+                              AppLayout.navClearance,
+                            ),
                             itemCount: filtered.length,
-                            separatorBuilder: (_, __) => const SizedBox(height: 10),
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 10),
                             itemBuilder: (context, i) => PostCard(
                               post: filtered[i],
                               onLike: () async {
@@ -105,12 +116,15 @@ class _LookingScreenState extends State<LookingScreen> {
                 ),
               ],
             ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _compose,
-        backgroundColor: Theme.of(context).colorScheme.secondary,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Post'),
+      floatingActionButton: Padding(
+        padding: const EdgeInsets.only(bottom: 96),
+        child: FloatingActionButton.extended(
+          onPressed: _compose,
+          backgroundColor: Theme.of(context).colorScheme.secondary,
+          foregroundColor: Colors.white,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Post'),
+        ),
       ),
     );
   }

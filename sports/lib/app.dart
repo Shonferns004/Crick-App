@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'state/app_state.dart';
 import 'ui/home_shell.dart';
@@ -15,9 +16,25 @@ class CricketApp extends StatelessWidget {
       builder: (context, _) => MaterialApp(
         title: 'Cricket Scorer',
         debugShowCheckedModeBanner: false,
-        theme: AppTheme.build(state.themeVariant, Brightness.light),
-        darkTheme: AppTheme.build(state.themeVariant, Brightness.dark),
-        themeMode: state.themeMode,
+        theme: AppTheme.build(),
+        builder: (context, child) {
+          final theme = Theme.of(context);
+          final light = theme.scaffoldBackgroundColor.computeLuminance() > 0.5;
+          return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: SystemUiOverlayStyle(
+              statusBarColor: Colors.transparent,
+              statusBarIconBrightness: light
+                  ? Brightness.dark
+                  : Brightness.light,
+              statusBarBrightness: light ? Brightness.light : Brightness.dark,
+              systemNavigationBarColor: theme.scaffoldBackgroundColor,
+              systemNavigationBarIconBrightness: light
+                  ? Brightness.dark
+                  : Brightness.light,
+            ),
+            child: child ?? const SizedBox.shrink(),
+          );
+        },
         home: const HomeShell(),
       ),
     );

@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 import 'community_screen.dart';
 import 'cricket_screen.dart';
 import 'home_screen.dart';
-import 'looking_screen.dart';
 import 'store_screen.dart';
+import 'staggered.dart';
+import 'watch_screen.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -15,111 +16,156 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
-  int _generation = 0;
-  bool _floating = false;
+  final ValueNotifier<bool> _navCompact = ValueNotifier(false);
 
-  void _select(int i) {
-    if (i == _index) {
-      setState(() => _generation++);
-      return;
-    }
-    setState(() {
-      _index = i;
-      _generation++;
-      _floating = false;
-    });
+  @override
+  void dispose() {
+    _navCompact.dispose();
+    super.dispose();
   }
 
-  bool _onScroll(ScrollNotification n) {
-    if (n.metrics.axis != Axis.vertical) return false;
-    final floating = n.metrics.pixels > 12;
-    if (floating != _floating) {
-      setState(() => _floating = floating);
-    }
+  void _select(int i) {
+    if (i == _index) return;
+    setState(() => _index = i);
+    _navCompact.value = false;
+  }
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    _navCompact.value = notification.metrics.pixels > 24;
     return false;
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
-    final pages = [
-      HomeScreen(key: ValueKey('home$_generation')),
-      LookingScreen(key: ValueKey('looking$_generation')),
-      CricketScreen(key: ValueKey('cricket$_generation')),
-      CommunityScreen(key: ValueKey('community$_generation')),
-      StoreScreen(key: ValueKey('store$_generation')),
+    const pages = <Widget>[
+      HomeScreen(),
+      WatchScreen(),
+      CricketScreen(),
+      CommunityScreen(),
+      StoreScreen(),
     ];
     return Scaffold(
-      body: NotificationListener<ScrollNotification>(
-        onNotification: _onScroll,
-        child: IndexedStack(index: _index, children: pages),
-      ),
-      bottomNavigationBar: AnimatedContainer(
-        duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOutCubic,
-        margin: EdgeInsets.fromLTRB(
-          _floating ? 16 : 0,
-          0,
-          _floating ? 16 : 0,
-          _floating ? 10 + bottomInset : 0,
-        ),
-        padding: EdgeInsets.only(bottom: _floating ? 0 : bottomInset),
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(_floating ? 24 : 0),
-          border: Border.all(
-            color: _floating ? scheme.outlineVariant.withValues(alpha: 0.9) : Colors.transparent,
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _onScroll,
+              child: IndexedStack(
+                index: _index,
+                children: [
+                  for (var i = 0; i < pages.length; i++)
+                    // Pause pulses/tickers in tabs that are not visible.
+                    TickerMode(
+                      enabled: i == _index,
+                      child: RepaintBoundary(child: pages[i]),
+                    ),
+                ],
+              ),
+            ),
           ),
-          boxShadow: _floating
-              ? [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.16),
-                    blurRadius: 28,
-                    offset: const Offset(0, 12),
-                  ),
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 4,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
-              : const [],
-        ),
-        child: MediaQuery.removePadding(
-          context: context,
-          removeBottom: true,
-          child: NavigationBar(
-            height: 66,
-            backgroundColor: Colors.transparent,
-            surfaceTintColor: Colors.transparent,
-            elevation: 0,
-            selectedIndex: _index,
-            onDestinationSelected: _select,
-            destinations: [
-              const NavigationDestination(
-                  icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Home'),
-              const NavigationDestination(
-                  icon: Icon(Icons.person_search_outlined),
-                  selectedIcon: Icon(Icons.person_search_rounded),
-                  label: 'Looking'),
-              const NavigationDestination(
-                  icon: Icon(Icons.sports_cricket_outlined),
-                  selectedIcon: Icon(Icons.sports_cricket_rounded),
-                  label: 'Cricket'),
-              const NavigationDestination(
-                  icon: Icon(Icons.people_outline_rounded),
-                  selectedIcon: Icon(Icons.people_rounded),
-                  label: 'Community'),
-              const NavigationDestination(
-                  icon: Icon(Icons.storefront_outlined),
-                  selectedIcon: Icon(Icons.storefront_rounded),
-                  label: 'Store'),
-            ],
-          ),
-        ),
+          _buildFloatingNav(),
+        ],
       ),
+    );
+  }
+
+  /// Solid black floating pill, matching the Movie-Booking admin bar.
+  Widget _buildFloatingNav() {
+    return ValueListenableBuilder<bool>(
+      valueListenable: _navCompact,
+      builder: (context, compact, _) {
+        const barColor = Color(0xFF080A0D);
+        const activeColor = Color(0xFFC8FF1F);
+        const inactiveColor = Color(0xFFB5AFA6);
+
+        final width = MediaQuery.sizeOf(context).width;
+        final baseHorizontal = width >= 700 ? 64.0 : 30.0;
+        final horizontal = baseHorizontal + (compact ? 22.0 : 0.0);
+        final barHeight = compact ? 50.0 : 54.0;
+        // Taller phones get a little more breathing room under the bar.
+        final screenHeight = MediaQuery.sizeOf(context).height;
+        final baseBottom = screenHeight >= 800 ? 30.0 : 22.0;
+        final bottomMargin = baseBottom + (compact ? -4.0 : 0.0);
+
+        Widget item(IconData icon, String label, int index) {
+          final active = _index == index;
+          return Expanded(
+            child: Tooltip(
+              message: label,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(24),
+                onTap: () => _select(index),
+                child: Center(
+                  child: Icon(
+                    icon,
+                    size: active ? 24 : 22,
+                    color: active ? activeColor : inactiveColor,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        return Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: SafeArea(
+            top: false,
+            minimum: const EdgeInsets.only(bottom: 10),
+            child: Theme(
+              data: Theme.of(context).copyWith(
+                splashFactory: NoSplash.splashFactory,
+                highlightColor: Colors.transparent,
+              ),
+              child: AnimatedPadding(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                padding: EdgeInsets.fromLTRB(
+                  horizontal,
+                  0,
+                  horizontal,
+                  bottomMargin,
+                ),
+                child: StaggeredEntrance(
+                  index: 0,
+                  offset: 24,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    height: barHeight,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    decoration: BoxDecoration(
+                      color: barColor,
+                      borderRadius: BorderRadius.circular(barHeight / 2),
+                      border: Border.all(color: const Color(0xFF262C33)),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x66000000),
+                          blurRadius: 18,
+                          offset: Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: [
+                        item(Icons.home_outlined, 'Home', 0),
+                        item(Icons.play_circle_outline_rounded, 'Watch', 1),
+                        item(Icons.sports_cricket_outlined, 'Cricket', 2),
+                        item(Icons.groups_outlined, 'Community', 3),
+                        item(Icons.storefront_outlined, 'Store', 4),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

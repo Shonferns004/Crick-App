@@ -68,6 +68,7 @@ class MatchController extends ChangeNotifier {
       currentInnings = inningsList.last;
     }
     await _loadInnings();
+    if (match?.status == MatchStatus.live) _scheduleSync();
   }
 
   Future<void> _createFirstInnings() async {

@@ -3,6 +3,8 @@ import 'package:uuid/uuid.dart';
 
 import '../data/models.dart';
 import '../state/app_state.dart';
+import 'skeletons.dart';
+import 'staggered.dart';
 import 'widgets.dart';
 
 const _uuid = Uuid();
@@ -65,41 +67,55 @@ class _TeamsScreenState extends State<TeamsScreen> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const TeamListSkeleton()
           : _teams.isEmpty
-              ? EmptyState(
-                  icon: Icons.groups_outlined,
-                  title: 'No teams yet',
-                  body: 'A team holds your players. Create one for each side you play for.',
-                  action: FilledButton.icon(
-                    onPressed: () => _open(const TeamEditorScreen()),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Create team'),
-                  ),
-                )
-              : RefreshIndicator(
-                  onRefresh: _load,
-                  child: ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
-                    itemCount: _teams.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
-                    itemBuilder: (context, i) {
-                      final team = _teams[i];
-                      final count = _playerCounts[team.id] ?? 0;
-                      return Card(
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          leading: TeamBadge(team: team, size: 46),
-                          title: Text(team.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                          subtitle: Text('$count player${count == 1 ? '' : 's'}  ·  ${team.shortName}',
-                              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () => _open(TeamDetailScreen(team: team)),
+          ? EmptyState(
+              icon: Icons.groups_outlined,
+              title: 'No teams yet',
+              body: 'A team holds your players. Create one for each side you play for.',
+              action: FilledButton.icon(
+                onPressed: () => _open(const TeamEditorScreen()),
+                icon: const Icon(Icons.add),
+                label: const Text('Create team'),
+              ),
+            )
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+                itemCount: _teams.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                itemBuilder: (context, i) {
+                  final team = _teams[i];
+                  final count = _playerCounts[team.id] ?? 0;
+                  return StaggeredEntrance(
+                    index: i,
+                    child: Card(
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
                         ),
-                      );
-                    },
-                  ),
-                ),
+                        leading: TeamBadge(team: team, size: 46),
+                        title: Text(
+                          team.name,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          '$count player${count == 1 ? '' : 's'}  ·  ${team.shortName}',
+                          style: TextStyle(
+                            color: scheme.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => _open(TeamDetailScreen(team: team)),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
       floatingActionButton: _teams.isEmpty
           ? null
           : FloatingActionButton.extended(
@@ -121,8 +137,12 @@ class TeamEditorScreen extends StatefulWidget {
 }
 
 class _TeamEditorScreenState extends State<TeamEditorScreen> {
-  late final TextEditingController _name = TextEditingController(text: widget.team?.name ?? '');
-  late final TextEditingController _short = TextEditingController(text: widget.team?.shortName ?? '');
+  late final TextEditingController _name = TextEditingController(
+    text: widget.team?.name ?? '',
+  );
+  late final TextEditingController _short = TextEditingController(
+    text: widget.team?.shortName ?? '',
+  );
   late int _color = widget.team?.colorValue ?? 0xFF0B6B3A;
   bool _saving = false;
 
@@ -144,8 +164,11 @@ class _TeamEditorScreenState extends State<TeamEditorScreen> {
     final team = Team(
       id: widget.team?.id ?? _uuid.v4(),
       name: name,
-      shortName: (_short.text.trim().isEmpty ? name.substring(0, name.length >= 3 ? 3 : name.length) : _short.text.trim())
-          .toUpperCase(),
+      shortName:
+          (_short.text.trim().isEmpty
+                  ? name.substring(0, name.length >= 3 ? 3 : name.length)
+                  : _short.text.trim())
+              .toUpperCase(),
       colorValue: _color,
       createdAt: widget.team?.createdAt ?? DateTime.now(),
     );
@@ -156,14 +179,19 @@ class _TeamEditorScreenState extends State<TeamEditorScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.team == null ? 'New team' : 'Edit team')),
+      appBar: AppBar(
+        title: Text(widget.team == null ? 'New team' : 'Edit team'),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
           TextField(
             controller: _name,
             textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(labelText: 'Team name', hintText: 'e.g. Riverside XI'),
+            decoration: const InputDecoration(
+              labelText: 'Team name',
+              hintText: 'e.g. Riverside XI',
+            ),
             onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: 14),
@@ -171,7 +199,10 @@ class _TeamEditorScreenState extends State<TeamEditorScreen> {
             controller: _short,
             textCapitalization: TextCapitalization.characters,
             maxLength: 4,
-            decoration: const InputDecoration(labelText: 'Short name', hintText: 'RXI'),
+            decoration: const InputDecoration(
+              labelText: 'Short name',
+              hintText: 'RXI',
+            ),
           ),
           const SizedBox(height: 8),
           Text('Colour', style: Theme.of(context).textTheme.labelLarge),
@@ -189,9 +220,10 @@ class _TeamEditorScreenState extends State<TeamEditorScreen> {
                   decoration: BoxDecoration(
                     color: Color(c),
                     shape: BoxShape.circle,
-                    border: selected ? Border.all(color: Theme.of(context).colorScheme.onSurface, width: 3) : null,
                   ),
-                  child: selected ? const Icon(Icons.check, color: Colors.white, size: 20) : null,
+                  child: selected
+                      ? const Icon(Icons.check, color: Colors.white, size: 20)
+                      : null,
                 ),
               );
             }).toList(),
@@ -258,10 +290,18 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete team?'),
-        content: const Text('Players stay in your list but are removed from this team.'),
+        content: const Text(
+          'Players stay in your list but are removed from this team.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
         ],
       ),
     );
@@ -282,7 +322,11 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
             onSelected: (v) async {
               if (v == 'delete') await _deleteTeam();
               if (v == 'edit' && mounted) {
-                await Navigator.of(context).push(MaterialPageRoute(builder: (_) => TeamEditorScreen(team: widget.team)));
+                await Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => TeamEditorScreen(team: widget.team),
+                  ),
+                );
                 if (mounted) _load();
               }
             },
@@ -311,11 +355,19 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(widget.team.name,
-                          style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                      Text(
+                        widget.team.name,
+                        style: Theme.of(context).textTheme.titleLarge
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
                       const SizedBox(height: 2),
-                      Text('${_players.length} in squad',
-                          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
+                      Text(
+                        '${_players.length} in squad',
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -327,46 +379,61 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
             child: Row(
               children: [
                 const Expanded(child: SectionHeader(title: 'Squad')),
-                TextButton.icon(onPressed: _addPlayer, icon: const Icon(Icons.person_add, size: 18), label: const Text('Add')),
+                TextButton.icon(
+                  onPressed: _addPlayer,
+                  icon: const Icon(Icons.person_add, size: 18),
+                  label: const Text('Add'),
+                ),
               ],
             ),
           ),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const TeamListSkeleton()
                 : _players.isEmpty
-                    ? EmptyState(
-                        icon: Icons.person_add_alt,
-                        title: 'Empty squad',
-                        body: 'Add at least two players to play a match.',
-                        action: FilledButton.icon(
-                          onPressed: _addPlayer,
-                          icon: const Icon(Icons.add),
-                          label: const Text('Add player'),
-                        ),
-                      )
-                    : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                        itemCount: _players.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 8),
-                        itemBuilder: (context, i) {
-                          final p = _players[i];
-                          return Card(
-                            child: ListTile(
-                              title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                              subtitle: Text('${p.role.label} · ${p.battingStyle.short}',
-                                  style: const TextStyle(fontSize: 12)),
-                              trailing: IconButton(
-                                icon: const Icon(Icons.delete_outline),
-                                onPressed: () async {
-                                  await AppScope.of(context).repository.deletePlayer(p.id);
-                                  if (mounted) _load();
-                                },
+                ? EmptyState(
+                    icon: Icons.person_add_alt,
+                    title: 'Empty squad',
+                    body: 'Add at least two players to play a match.',
+                    action: FilledButton.icon(
+                      onPressed: _addPlayer,
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add player'),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                    itemCount: _players.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (context, i) {
+                      final p = _players[i];
+                      return StaggeredEntrance(
+                        index: i,
+                        child: Card(
+                          child: ListTile(
+                            title: Text(
+                              p.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                          );
-                        },
-                      ),
+                            subtitle: Text(
+                              '${p.role.label} · ${p.battingStyle.short}',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: () async {
+                                await AppScope.of(context).repository
+                                    .deletePlayer(p.id);
+                                if (mounted) _load();
+                              },
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
           ),
         ],
       ),
@@ -385,9 +452,12 @@ class PlayerEditorSheet extends StatefulWidget {
 }
 
 class _PlayerEditorSheetState extends State<PlayerEditorSheet> {
-  late final TextEditingController _name = TextEditingController(text: widget.player?.name ?? '');
+  late final TextEditingController _name = TextEditingController(
+    text: widget.player?.name ?? '',
+  );
   late PlayerRole _role = widget.player?.role ?? PlayerRole.batter;
-  late BattingStyle _batting = widget.player?.battingStyle ?? BattingStyle.rightHanded;
+  late BattingStyle _batting =
+      widget.player?.battingStyle ?? BattingStyle.rightHanded;
   late BowlingStyle _bowling = widget.player?.bowlingStyle ?? BowlingStyle.none;
 
   @override
@@ -403,8 +473,11 @@ class _PlayerEditorSheetState extends State<PlayerEditorSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(widget.player == null ? 'Add player' : 'Edit player',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+          Text(
+            widget.player == null ? 'Add player' : 'Edit player',
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.w800),
+          ),
           const SizedBox(height: 16),
           TextField(
             controller: _name,
@@ -416,28 +489,35 @@ class _PlayerEditorSheetState extends State<PlayerEditorSheet> {
           DropdownButtonFormField<PlayerRole>(
             initialValue: _role,
             decoration: const InputDecoration(labelText: 'Role'),
-            items: PlayerRole.values.map((e) => DropdownMenuItem(value: e, child: Text(e.label))).toList(),
+            items: PlayerRole.values
+                .map((e) => DropdownMenuItem(value: e, child: Text(e.label)))
+                .toList(),
             onChanged: (v) => setState(() => _role = v ?? _role),
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<BattingStyle>(
             initialValue: _batting,
             decoration: const InputDecoration(labelText: 'Batting'),
-            items: BattingStyle.values.map((e) => DropdownMenuItem(value: e, child: Text(e.label))).toList(),
+            items: BattingStyle.values
+                .map((e) => DropdownMenuItem(value: e, child: Text(e.label)))
+                .toList(),
             onChanged: (v) => setState(() => _batting = v ?? _batting),
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<BowlingStyle>(
             initialValue: _bowling,
             decoration: const InputDecoration(labelText: 'Bowling'),
-            items: BowlingStyle.values.map((e) => DropdownMenuItem(value: e, child: Text(e.label))).toList(),
+            items: BowlingStyle.values
+                .map((e) => DropdownMenuItem(value: e, child: Text(e.label)))
+                .toList(),
             onChanged: (v) => setState(() => _bowling = v ?? _bowling),
           ),
           const SizedBox(height: 20),
           FilledButton(
             onPressed: _name.text.trim().isEmpty
                 ? null
-                : () => Navigator.of(context).pop(Player(
+                : () => Navigator.of(context).pop(
+                    Player(
                       id: widget.player?.id ?? _uuid.v4(),
                       name: _name.text.trim(),
                       role: _role,
@@ -445,7 +525,8 @@ class _PlayerEditorSheetState extends State<PlayerEditorSheet> {
                       bowlingStyle: _bowling,
                       teamId: widget.teamId,
                       createdAt: widget.player?.createdAt ?? DateTime.now(),
-                    )),
+                    ),
+                  ),
             child: Text(widget.player == null ? 'Add to squad' : 'Save'),
           ),
         ],

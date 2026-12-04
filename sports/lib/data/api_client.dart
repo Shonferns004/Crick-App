@@ -136,20 +136,33 @@ class ApiClient {
   }
 
   /// Push a full match snapshot (device is the source of truth while scoring).
+  /// Tries the resolved base first, then every https candidate — a sleeping
+  /// Render instance can take longer than a normal probe.
   Future<bool> syncMatch(Map<String, dynamic> payload, {required String key}) async {
-    final base = await baseUrl();
-    if (base == null) return false;
-    try {
-      final res = await http
-          .post(
-            Uri.parse('$base/api/sync/match'),
-            headers: {'Content-Type': 'application/json', 'x-sync-key': key},
-            body: jsonEncode(payload),
-          )
-          .timeout(const Duration(seconds: 10));
-      return res.statusCode >= 200 && res.statusCode < 300;
-    } catch (_) {
-      return false;
+    final bases = <String>[];
+    final resolved = await baseUrl();
+    if (resolved != null) bases.add(resolved);
+    for (final candidate in kApiCandidates) {
+      if (candidate.startsWith('https') && !bases.contains(candidate)) bases.add(candidate);
     }
+    if (bases.isEmpty) bases.addAll(kApiCandidates);
+
+    for (final base in bases) {
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          final res = await http
+              .post(
+                Uri.parse('$base/api/sync/match'),
+                headers: {'Content-Type': 'application/json', 'x-sync-key': key},
+                body: jsonEncode(payload),
+              )
+              .timeout(const Duration(seconds: 25));
+          if (res.statusCode >= 200 && res.statusCode < 300) return true;
+        } catch (_) {
+          // retry once, then move to the next candidate
+        }
+      }
+    }
+    return false;
   }
 }

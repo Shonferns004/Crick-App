@@ -67,93 +67,127 @@ class _LiveStripState extends State<LiveStrip> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(2, 0, 2, 8),
-          child: Row(
-            children: [
-              const PulseDot(),
-              const SizedBox(width: 6),
-              Text('LIVE NOW',
+          Padding(
+            padding: const EdgeInsets.fromLTRB(2, 0, 2, 8),
+            child: Row(
+              children: [
+                const PulseDot(),
+                const SizedBox(width: 6),
+                Text(
+                  'LIVE NOW',
                   style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.7,
-                      color: scheme.onSurfaceVariant)),
-              const Spacer(),
-              Text('${_matches.length} match${_matches.length == 1 ? '' : 'es'}',
-                  style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
-            ],
-          ),
-        ),
-        SizedBox(
-          height: 74,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: _matches.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (context, i) {
-              final m = _matches[i];
-              return InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () {
-                  if (widget.onTap != null) {
-                    widget.onTap!(m);
-                  } else {
-                    showModalBottomSheet<void>(
-                      context: context,
-                      showDragHandle: true,
-                      builder: (_) => _RemoteMatchSheet(match: m),
-                    );
-                  }
-                },
-                child: Container(
-                  width: 216,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: scheme.outlineVariant),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: const BoxDecoration(color: AppColors.red, shape: BoxShape.circle),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text('${m.teamA} v ${m.teamB}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-                          ),
-                        ],
-                      ),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(m.score,
-                              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, height: 1)),
-                          const SizedBox(width: 6),
-                          Text('(${m.overs})',
-                              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
-                          const Spacer(),
-                          Text('RR ${m.runRate.toStringAsFixed(1)}',
-                              style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
-                        ],
-                      ),
-                    ],
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.7,
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
-              );
-            },
+                const Spacer(),
+                Text(
+                  '${_matches.length} match${_matches.length == 1 ? '' : 'es'}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
+          SizedBox(
+            height: 74,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: _matches.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, i) {
+                final m = _matches[i];
+                return InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () {
+                    if (widget.onTap != null) {
+                      widget.onTap!(m);
+                    } else {
+                      showModalBottomSheet<void>(
+                        context: context,
+                        showDragHandle: true,
+                        builder: (_) => _RemoteMatchSheet(match: m),
+                      );
+                    }
+                  },
+                  child: Container(
+                    width: 216,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: const BoxDecoration(
+                                color: AppColors.red,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                '${m.teamA} v ${m.teamB}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              m.score,
+                              style: const TextStyle(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w900,
+                                height: 1,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '(${m.overs})',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              'RR ${m.runRate.toStringAsFixed(1)}',
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
         ],
       ),
     );
@@ -173,26 +207,46 @@ class _RemoteMatchSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('${match.teamA} v ${match.teamB}',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          Text(
+            '${match.teamA} v ${match.teamB}',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          ),
           const SizedBox(height: 4),
-          Text('Live from the backend',
-              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+          Text(
+            'Live from the backend',
+            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+          ),
           const SizedBox(height: 18),
           Row(
             children: [
-              Text(match.score, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
+              Text(
+                match.score,
+                style: const TextStyle(
+                  fontSize: 34,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
               const SizedBox(width: 8),
-              Text('(${match.overs} ov)',
-                  style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant)),
+              Text(
+                '(${match.overs} ov)',
+                style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+              ),
             ],
           ),
           const SizedBox(height: 10),
-          Text('Run rate ${match.runRate.toStringAsFixed(2)}',
-              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+          Text(
+            'Run rate ${match.runRate.toStringAsFixed(2)}',
+            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+          ),
           const SizedBox(height: 18),
-          Text('This score is computed by the backend from the ball log. Open the app’s Cricket tab to score locally.',
-              style: TextStyle(fontSize: 12, height: 1.4, color: scheme.onSurfaceVariant)),
+          Text(
+            'This score is computed by the backend from the ball log. Open the app’s Cricket tab to score locally.',
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.4,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
         ],
       ),
     );

@@ -79,16 +79,25 @@ class _TickerStripState extends State<TickerStrip> {
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: scheme.outlineVariant),
       ),
       child: Row(
         children: [
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(color: accent.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(5)),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(5),
+            ),
             child: Text(
-              item.kind == 'score' ? 'SCORE' : (item.kind == 'promo' ? 'OFFER' : 'NEWS'),
-              style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w900, letterSpacing: 0.6, color: accent),
+              item.kind == 'score'
+                  ? 'SCORE'
+                  : (item.kind == 'promo' ? 'OFFER' : 'NEWS'),
+              style: TextStyle(
+                fontSize: 8.5,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 0.6,
+                color: accent,
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -100,7 +109,10 @@ class _TickerStripState extends State<TickerStrip> {
               transitionBuilder: (child, animation) => FadeTransition(
                 opacity: animation,
                 child: SlideTransition(
-                  position: Tween<Offset>(begin: const Offset(0.08, 0), end: Offset.zero).animate(animation),
+                  position: Tween<Offset>(
+                    begin: const Offset(0.08, 0),
+                    end: Offset.zero,
+                  ).animate(animation),
                   child: child,
                 ),
               ),
@@ -109,13 +121,19 @@ class _TickerStripState extends State<TickerStrip> {
                 key: ValueKey(item.id),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: scheme.onSurface),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurface,
+                ),
               ),
             ),
           ),
           if (_items.length > 1)
-            Text('${_index + 1}/${_items.length}',
-                style: TextStyle(fontSize: 9.5, color: scheme.onSurfaceVariant)),
+            Text(
+              '${_index + 1}/${_items.length}',
+              style: TextStyle(fontSize: 9.5, color: scheme.onSurfaceVariant),
+            ),
         ],
       ),
     );

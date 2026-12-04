@@ -10,6 +10,8 @@ import 'match_setup_screen.dart';
 import 'matches_screen.dart';
 import 'scoring_screen.dart';
 import 'scorecard_screen.dart';
+import 'skeletons.dart';
+import 'staggered.dart';
 import 'stats_screen.dart';
 import 'theme.dart';
 import 'ticker_strip.dart';
@@ -86,20 +88,23 @@ class _CricketScreenState extends State<CricketScreen> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const CricketSkeleton()
           : Column(
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                  child: SegmentedButton<int>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: 0, label: Text('Live')),
-                      ButtonSegment(value: 1, label: Text('Matches')),
-                      ButtonSegment(value: 2, label: Text('Board')),
-                    ],
-                    selected: {_tab},
-                    onSelectionChanged: (s) => setState(() => _tab = s.first),
+                StaggeredEntrance(
+                  index: 0,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    child: SegmentedButton<int>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: 0, label: Text('Live')),
+                        ButtonSegment(value: 1, label: Text('Matches')),
+                        ButtonSegment(value: 2, label: Text('Board')),
+                      ],
+                      selected: {_tab},
+                      onSelectionChanged: (s) => setState(() => _tab = s.first),
+                    ),
                   ),
                 ),
                 Expanded(
@@ -120,64 +125,88 @@ class _CricketScreenState extends State<CricketScreen> {
   Widget _liveTab(BuildContext context) {
     final live = _matches.where((m) => m.status == MatchStatus.live).toList();
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, AppLayout.navClearance),
       children: [
-        const TickerStrip(),
-        const LiveStrip(),
-        _goLiveCard(context),
-        const SizedBox(height: 20),
-        SectionHeader(
-          title: 'Live matches',
-          action: TextButton(
-            onPressed: () => _open(const MatchesScreen()),
-            child: const Text('All matches'),
+        StaggeredEntrance(index: 0, child: const TickerStrip()),
+        StaggeredEntrance(index: 0, child: const LiveStrip()),
+        StaggeredEntrance(index: 1, child: _goLiveCard(context)),
+        const SizedBox(height: 14),
+        StaggeredEntrance(
+          index: 2,
+          child: SectionHeader(
+            title: 'Live matches',
+            action: TextButton(
+              onPressed: () => _open(const MatchesScreen()),
+              child: const Text('All matches'),
+            ),
           ),
         ),
         if (live.isEmpty)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                children: [
-                  Icon(Icons.sports_cricket_outlined, size: 34, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                  const SizedBox(height: 10),
-                  const Text('No match in progress', style: TextStyle(fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 4),
-                  Text('Start a match and it will appear here for everyone following.',
+          StaggeredEntrance(
+            index: 3,
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.sports_cricket_outlined,
+                      size: 34,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'No match in progress',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Start a match and it will appear here for everyone following.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                  const SizedBox(height: 14),
-                  FilledButton.icon(
-                    onPressed: () => _open(const MatchSetupScreen()),
-                    icon: const Icon(Icons.play_arrow_rounded),
-                    label: const Text('Start a match'),
-                  ),
-                ],
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed: () => _open(const MatchSetupScreen()),
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: const Text('Start a match'),
+                    ),
+                  ],
+                ),
               ),
             ),
           )
         else
-          ...live.map((m) => Padding(
+          ...live.asMap().entries.map(
+            (entry) => StaggeredEntrance(
+              index: 3 + entry.key,
+              child: Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: MatchCard(
-                  match: m,
-                  teamA: _team(m.teamAId),
-                  teamB: _team(m.teamBId),
-                  score: _scores[m.id],
-                  onTap: () => _open(ScoringScreen(matchId: m.id)),
+                  match: entry.value,
+                  teamA: _team(entry.value.teamAId),
+                  teamB: _team(entry.value.teamBId),
+                  score: _scores[entry.value.id],
+                  onTap: () => _open(ScoringScreen(matchId: entry.value.id)),
                 ),
-              )),
+              ),
+            ),
+          ),
       ],
     );
   }
 
   Widget _goLiveCard(BuildContext context) {
     final isPro = AppScope.of(context).isPro;
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
         borderRadius: BorderRadius.circular(16),
-        gradient: const LinearGradient(colors: [Color(0xFF191919), Color(0xFF2B0F12)]),
       ),
       child: Row(
         children: [
@@ -188,23 +217,43 @@ class _CricketScreenState extends State<CricketScreen> {
               color: AppColors.red.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Icon(Icons.podcasts_rounded, color: AppColors.red, size: 26),
+            child: const Icon(
+              Icons.podcasts_rounded,
+              color: AppColors.red,
+              size: 26,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(children: [
-                  const Text('Go Live',
-                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
-                  const SizedBox(width: 8),
-                  Pill(text: isPro ? 'PRO' : 'LOCKED', color: isPro ? AppColors.amber : AppColors.grey2),
-                ]),
+                Row(
+                  children: [
+                    Text(
+                      'Go Live',
+                      style: TextStyle(
+                        color: scheme.onSurface,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Pill(
+                      text: isPro ? 'PRO' : 'LOCKED',
+                      color: isPro ? AppColors.amber : AppColors.grey2,
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 3),
                 Text(
-                  isPro ? 'Stream your match to your followers.' : 'Premium: stream matches and earn from highlights.',
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.65), fontSize: 11.5),
+                  isPro
+                      ? 'Stream your match to your followers.'
+                      : 'Premium: stream matches and earn from highlights.',
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 11.5,
+                  ),
                 ),
               ],
             ),
@@ -213,11 +262,13 @@ class _CricketScreenState extends State<CricketScreen> {
           FilledButton(
             style: FilledButton.styleFrom(
               minimumSize: const Size(64, 38),
-              backgroundColor: AppColors.red,
               padding: const EdgeInsets.symmetric(horizontal: 14),
             ),
             onPressed: () => _open(const GoLiveScreen()),
-            child: Text(isPro ? 'Open' : 'Unlock', style: const TextStyle(fontSize: 12)),
+            child: Text(
+              isPro ? 'Open' : 'Unlock',
+              style: const TextStyle(fontSize: 12),
+            ),
           ),
         ],
       ),
@@ -233,18 +284,23 @@ class _CricketScreenState extends State<CricketScreen> {
       );
     }
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, AppLayout.navClearance),
       itemCount: _matches.length,
       separatorBuilder: (_, __) => const SizedBox(height: 10),
       itemBuilder: (context, i) {
         final m = _matches[i];
-        return MatchCard(
-          match: m,
-          teamA: _team(m.teamAId),
-          teamB: _team(m.teamBId),
-          onTap: () => _open(m.status == MatchStatus.live
-              ? ScoringScreen(matchId: m.id)
-              : ScorecardScreen(matchId: m.id)),
+        return StaggeredEntrance(
+          index: i,
+          child: MatchCard(
+            match: m,
+            teamA: _team(m.teamAId),
+            teamB: _team(m.teamBId),
+            onTap: () => _open(
+              m.status == MatchStatus.live
+                  ? ScoringScreen(matchId: m.id)
+                  : ScorecardScreen(matchId: m.id),
+            ),
+          ),
         );
       },
     );
@@ -255,29 +311,57 @@ class _CricketScreenState extends State<CricketScreen> {
       return const EmptyState(
         icon: Icons.leaderboard_outlined,
         title: 'Leaderboard empty',
-        body: 'Score a match and the board builds itself from ball-by-ball data.',
+        body:
+            'Score a match and the board builds itself from ball-by-ball data.',
       );
     }
     final scheme = Theme.of(context).colorScheme;
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, AppLayout.navClearance),
       itemCount: _board.length,
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (context, i) {
         final r = _board[i];
-        return Card(
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-            leading: CircleAvatar(
-              radius: 16,
-              backgroundColor: i == 0 ? AppColors.amber.withValues(alpha: 0.2) : scheme.surfaceContainerHighest,
-              child: Text('${i + 1}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+        return StaggeredEntrance(
+          index: i,
+          child: Card(
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 4,
+              ),
+              leading: CircleAvatar(
+                radius: 16,
+                backgroundColor: i == 0
+                    ? AppColors.amber.withValues(alpha: 0.2)
+                    : scheme.surfaceContainerHighest,
+                child: Text(
+                  '${i + 1}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+              title: Text(
+                r.name,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13.5,
+                ),
+              ),
+              subtitle: Text(
+                '${r.runs} runs · ${r.wickets} wkts',
+                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+              ),
+              trailing: Text(
+                '${r.runs}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 15,
+                ),
+              ),
             ),
-            title: Text(r.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
-            subtitle: Text('${r.runs} runs · ${r.wickets} wkts',
-                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
-            trailing: Text('${r.runs}',
-                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
           ),
         );
       },

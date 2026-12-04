@@ -22,7 +22,20 @@ class LiveScoreReader {
   Future<LiveScore?> of(Match match) async {
     final innings = await _repo.getInnings(match.id);
     if (innings.isEmpty) return null;
-    final current = innings.last;
+    return _score(match, innings.last);
+  }
+
+  /// Every innings of the match, oldest first, so a card can show both sides.
+  Future<List<LiveScore>> all(Match match) async {
+    final innings = await _repo.getInnings(match.id);
+    final scores = <LiveScore>[];
+    for (final current in innings) {
+      scores.add(await _score(match, current));
+    }
+    return scores;
+  }
+
+  Future<LiveScore> _score(Match match, Innings current) async {
     final squad = await _repo.getMatchPlayers(match.id, teamId: current.battingTeamId);
     final events = await _repo.getEvents(current.id);
     if (events.isEmpty) {

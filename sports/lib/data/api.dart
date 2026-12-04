@@ -8,7 +8,8 @@ const String _apiOverride = String.fromEnvironment('API_BASE');
 /// first one that answers `/api/health`.
 const List<String> kApiCandidates = <String>[
   if (_apiOverride != '') _apiOverride,
-  'http://192.168.0.139:5000', // PC on home Wi-Fi
+  'https://crikapp-api.onrender.com', // hosted API
+  'http://192.168.0.139:5000', // local backend on Wi-Fi
   'http://127.0.0.1:5000', // adb reverse over USB
 ];
 
@@ -28,7 +29,7 @@ class ApiPaths {
 /// Live streaming runs inside the backend process (MediaMTX child).
 /// Override at build time: --dart-define=LIVE_HOST=100.x.x.x
 const String _liveHostOverride = String.fromEnvironment('LIVE_HOST');
-const String kServerHost = _liveHostOverride != '' ? _liveHostOverride : '192.168.0.139';
+const String kServerHost = _liveHostOverride != '' ? _liveHostOverride : '192.168.1.170';
 const int kRtmpPort = int.fromEnvironment('LIVE_RTMP_PORT', defaultValue: 1935);
 const int kHlsPort = int.fromEnvironment('LIVE_HLS_PORT', defaultValue: 8888);
 const int kWebrtcPort = int.fromEnvironment('LIVE_WEBRTC_PORT', defaultValue: 8889);
