@@ -5,6 +5,7 @@ import { many, newId, now, one, pool, q } from './db.js';
 import { requireAdmin, requireAuth, signUser, ADMIN_KEY } from './auth.js';
 import { computeInnings } from './score.js';
 import { buildOverlayStats } from './overlaystats.js';
+import { packageApi } from './packages.js';
 import {
   componentsOf,
   createTheme,
@@ -17,6 +18,9 @@ import {
 } from './theme_service.js';
 
 export const api = Router();
+
+// Standalone HTML/CSS/JS graphics packages (independent from the theme overlays).
+api.use(packageApi);
 
 /** Express 4 does not forward async rejections; wrap every handler. */
 const h = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);

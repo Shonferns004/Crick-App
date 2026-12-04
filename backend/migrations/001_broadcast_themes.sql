@@ -64,6 +64,43 @@ CREATE TABLE IF NOT EXISTS broadcast_state (
   updated_at BIGINT NOT NULL
 );
 
+-- Standalone HTML/CSS/JS graphics packages (the broadcast runtime format).
+CREATE TABLE IF NOT EXISTS graphics_packages (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  slug TEXT NOT NULL UNIQUE,
+  version TEXT NOT NULL DEFAULT '1.0.0',
+  description TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'archived')),
+  manifest JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS package_files (
+  package_id TEXT NOT NULL REFERENCES graphics_packages(id) ON DELETE CASCADE,
+  path TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'text',
+  content TEXT NOT NULL DEFAULT '',
+  updated_at BIGINT NOT NULL,
+  PRIMARY KEY (package_id, path)
+);
+
+CREATE TABLE IF NOT EXISTS package_assets (
+  id TEXT PRIMARY KEY,
+  package_id TEXT NOT NULL REFERENCES graphics_packages(id) ON DELETE CASCADE,
+  path TEXT NOT NULL,
+  name TEXT NOT NULL,
+  mime TEXT NOT NULL DEFAULT 'image/png',
+  data_url TEXT NOT NULL,
+  size INTEGER NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL,
+  UNIQUE (package_id, path)
+);
+
+CREATE INDEX IF NOT EXISTS idx_package_files_pkg ON package_files(package_id);
+CREATE INDEX IF NOT EXISTS idx_package_assets_pkg ON package_assets(package_id);
+
 CREATE UNIQUE INDEX IF NOT EXISTS uq_match_theme_active
   ON match_theme_assignments(match_id)
   WHERE active = TRUE;

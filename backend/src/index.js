@@ -4,6 +4,7 @@ import cors from 'cors';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { api, startRealtime } from './routes.js';
+import { packageBySlug, packageFile, packageAsset, contentTypeFor } from './packages.js';
 import { startStreaming } from './streaming.js';
 import { initDb, pool } from './db.js';
 
@@ -17,6 +18,79 @@ app.use('/api', api);
 
 // React admin (Vite build output). Run `npm run build` in admin/ first.
 app.use('/admin', express.static(join(__dirname, '..', '..', 'admin', 'dist')));
+
+// Runtime for standalone HTML/CSS/JS packages.
+app.get('/package-runtime.js', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.sendFile(join(__dirname, '..', 'public', 'package-runtime.js'));
+});
+
+// Serve package files and binary assets from the database.
+app.get('/package-files/:slug/*', async (req, res, next) => {
+  try {
+    const pkg = await packageBySlug(req.params.slug);
+    if (!pkg) return res.status(404).send('package not found');
+    const path = req.params[0];
+    res.set('Cache-Control', 'no-store');
+
+    const file = await packageFile(pkg.id, path);
+    if (file) {
+      if (path.toLowerCase().endsWith('.html') || path.toLowerCase().endsWith('.htm')) {
+        let html = file.content;
+        const runtime = '<script src="/package-runtime.js"></script>';
+        if (!html.includes('/package-runtime.js')) {
+          if (/<\/head>/i.test(html)) html = html.replace(/<\/head>/i, `${runtime}</head>`);
+          else if (/<head[^>]*>/i.test(html)) html = html.replace(/<head[^>]*>/i, (m) => `${m}${runtime}`);
+          else html = `${runtime}${html}`;
+        }
+        res.type('html').send(html);
+        return;
+      }
+      res.type(contentTypeFor(path)).send(file.content);
+      return;
+    }
+
+    const asset = await packageAsset(pkg.id, path);
+    if (asset) {
+      const comma = asset.data_url.indexOf(',');
+      const meta = asset.data_url.slice(0, comma);
+      const payload = asset.data_url.slice(comma + 1);
+      const buffer = /;base64/i.test(meta)
+        ? Buffer.from(payload, 'base64')
+        : Buffer.from(decodeURIComponent(payload), 'utf8');
+      res.type(asset.mime).send(buffer);
+      return;
+    }
+
+    return res.status(404).send('file not found');
+  } catch (err) {
+    next(err);
+  }
+});
+
+// OBS / browser output for a package graphic.
+const packageOutput = async (req, res, next) => {
+  try {
+    const pkg = await packageBySlug(req.params.slug);
+    if (!pkg) return res.status(404).send('package not found');
+    const manifest = pkg.manifest || {};
+    const graphics = Array.isArray(manifest.graphics) ? manifest.graphics : [];
+    const graphic = req.params.graphic
+      ? graphics.find((g) => g.key === req.params.graphic)
+      : graphics[0];
+    if (!graphic) return res.status(404).send('graphic not found');
+    const query = new URLSearchParams();
+    if (req.query.match) query.set('match', String(req.query.match));
+    query.set('graphic', graphic.key);
+    query.set('output', String(req.query.output || 'obs'));
+    res.redirect(302, `/package-files/${encodeURIComponent(pkg.slug)}/${graphic.file}?${query.toString()}`);
+  } catch (err) {
+    next(err);
+  }
+};
+
+app.get('/output/package/:slug/:graphic', packageOutput);
+app.get('/output/package/:slug', packageOutput);
 
 // OBS browser-source overlay: transparent score bug + animated ticker.
 // no-store so a stale overlay.js never blanks a custom graphic after a deploy.

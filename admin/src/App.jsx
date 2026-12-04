@@ -3,6 +3,7 @@ import { adminLogin, api, clearSession, defaultBase, fmtDate, persist, savedKey 
 import Designer from './Designer.jsx';
 import ThemeStudio from './ThemeStudio.jsx';
 import ControlRoom from './ControlRoom.jsx';
+import Packages from './Packages.jsx';
 
 /* ------------------------------------------------------------------ login */
 
@@ -638,6 +639,7 @@ const TABS = [
   ['graphics', 'Graphics'],
   ['themes', 'Themes'],
   ['control', 'Control Room'],
+  ['packages', 'Packages'],
   ['designer', 'Designer'],
   ['matches', 'Matches'],
   ['users', 'Users'],
@@ -660,7 +662,7 @@ export default function App() {
 
   const load = useCallback(async () => {
     if (!authed) return;
-    if (tab === 'designer' || tab === 'themes' || tab === 'control') {
+    if (tab === 'designer' || tab === 'themes' || tab === 'control' || tab === 'packages') {
       setData([]);
       setLoading(false);
       return;
@@ -764,6 +766,7 @@ export default function App() {
         {data && tab === 'graphics' && <Graphics rows={data} onChanged={load} notify={notify} base={base} />}
         {data && tab === 'themes' && <ThemeStudio base={base} notify={notify} />}
         {data && tab === 'control' && <ControlRoom base={base} notify={notify} />}
+        {data && tab === 'packages' && <Packages base={base} notify={notify} />}
         {data && tab === 'designer' && <Designer base={base} notify={notify} onSaved={load} />}
         {data && tab === 'matches' && <Matches rows={data} onChanged={load} notify={notify} base={base} />}
         {data && tab === 'users' && <Users rows={data} />}

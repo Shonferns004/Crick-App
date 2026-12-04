@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { initDb, many, newId, now, one, pool, q } from './db.js';
 import { seedDefaultThemes } from './theme_service.js';
+import { seedStarterPackage } from './packages.js';
 
 await initDb();
 
@@ -153,6 +154,7 @@ if (!(await one('SELECT id FROM graphics LIMIT 1'))) {
 }
 
 await seedDefaultThemes();
+await seedStarterPackage();
 
 console.log('seed complete');
 await pool.end();
