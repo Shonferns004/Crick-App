@@ -65,7 +65,8 @@ export async function initDb() {
       venue TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'setup',
       result_text TEXT NOT NULL DEFAULT '',
-      created_at BIGINT NOT NULL
+      created_at BIGINT NOT NULL,
+      updated_at BIGINT
     );
 
     CREATE TABLE IF NOT EXISTS innings (
@@ -141,5 +142,8 @@ export async function initDb() {
     CREATE INDEX IF NOT EXISTS idx_events_innings ON ball_events(innings_id, seq);
     CREATE INDEX IF NOT EXISTS idx_matches_status ON matches(status);
     CREATE INDEX IF NOT EXISTS idx_posts_kind ON posts(kind);
+
+    -- Added later: lets the overlay follow the match that was scored last.
+    ALTER TABLE matches ADD COLUMN IF NOT EXISTS updated_at BIGINT;
   `);
 }

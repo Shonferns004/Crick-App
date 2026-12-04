@@ -10,6 +10,7 @@
   const SHOW_TICKER = params.get('ticker') !== '0';
   const ACCENT = params.get('accent');
   const GRAPHIC_ID = params.get('graphic') || '';
+  const MATCH_ID = (params.get('match') || '').trim();
 
   const $ = (id) => document.getElementById(id);
 
@@ -466,8 +467,14 @@
 
   async function refreshLive() {
     if (PREVIEW) return;
-    const data = await getJSON('/api/live');
-    const match = Array.isArray(data) && data.length ? data[0] : null;
+    let match = null;
+    if (MATCH_ID) {
+      // Pinned: always show this exact match (?match=<id>), whatever else is live.
+      match = await getJSON(`/api/live/${encodeURIComponent(MATCH_ID)}`);
+    } else {
+      const data = await getJSON('/api/live');
+      match = Array.isArray(data) && data.length ? data[0] : null;
+    }
     lastMatch = match;
     renderBar(match);
     if (graphic?.type === 'summary') renderSummary(match, graphic.config);

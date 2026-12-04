@@ -54,6 +54,13 @@
         </label>
         <p class="hint" style="margin:-2px 0 8px">Pick any overlay you built in the admin panel.</p>
 
+        <label>Match
+          <select id="opt-match">
+            <option value="">Auto — most recently scored</option>
+          </select>
+        </label>
+        <p class="hint" style="margin:-2px 0 8px">Pick the exact match if more than one is live.</p>
+
         <label>Ticker <input id="opt-ticker" type="checkbox" checked /></label>
         <label>Position
           <select id="opt-pos">
@@ -78,7 +85,7 @@
           <button class="primary" id="copy">Copy</button>
           <button id="reload" title="Reload preview">↻</button>
         </div>
-        <p class="hint">Add this as an OBS <b>Browser</b> source: 1920×1080, transparent. The overlay reads your live match and admin tickers automatically.</p>
+        <p class="hint">Add this as an OBS <b>Browser</b> source: 1920×1080, transparent. Leave <b>Match</b> on Auto to follow the match being scored, or pick a match to pin this overlay to it.</p>
       </div>
 
       <div class="card" style="margin-top:16px">
@@ -90,7 +97,7 @@
           <li>Check <b>Shutdown source when not visible</b> off</li>
           <li>Tick <b>Refresh browser when scene becomes active</b></li>
         </ol>
-        <p class="hint">Manage overlays in the admin panel → <b>Graphics</b> / <b>Designer</b> · ticker lines → <b>Tickers</b>. The score bug follows the active live match.</p>
+        <p class="hint">Manage overlays in the admin panel → <b>Graphics</b> / <b>Designer</b> · ticker lines → <b>Tickers</b>. Auto follows the most recently scored live match; picking a match pins the URL with <code>&amp;match=&lt;id&gt;</code>.</p>
       </div>
     </section>
 
@@ -112,6 +119,8 @@
       const q = new URLSearchParams();
       const graphic = $('opt-graphic').value;
       if (graphic) q.set('graphic', graphic);
+      const match = $('opt-match').value;
+      if (match) q.set('match', match);
       if (!$('opt-ticker').checked) q.set('ticker', '0');
       if (!$('opt-bug').checked) q.set('bug', '0');
       if ($('opt-pos').value === 'top') q.set('tickerPos', 'top');
@@ -145,7 +154,7 @@
       window.__fitTimer = setTimeout(refresh, 150);
     });
 
-    ['opt-graphic', 'opt-ticker', 'opt-bug', 'opt-theme', 'opt-pos', 'opt-preview', 'opt-speed', 'opt-scale'].forEach((id) => {
+    ['opt-graphic', 'opt-match', 'opt-ticker', 'opt-bug', 'opt-theme', 'opt-pos', 'opt-preview', 'opt-speed', 'opt-scale'].forEach((id) => {
       $(id).addEventListener('input', refresh);
     });
     $('opt-accent').addEventListener('change', refresh);
@@ -172,7 +181,31 @@
       }
     }
 
+    async function loadMatches() {
+      try {
+        const res = await fetch('/api/live', { cache: 'no-store' });
+        const list = await res.json();
+        const select = $('opt-match');
+        const current = select.value;
+        select.length = 1; // keep the "Auto" option
+        for (const m of Array.isArray(list) ? list : []) {
+          const opt = document.createElement('option');
+          opt.value = m.matchId;
+          const a = m.teamA?.shortName || m.teamA?.name || 'Team A';
+          const b = m.teamB?.shortName || m.teamB?.name || 'Team B';
+          const score = m.score ? ` ${m.score.runs}/${m.score.wickets} (${m.score.overs})` : '';
+          opt.textContent = `${a} vs ${b}${score}`;
+          select.appendChild(opt);
+        }
+        if ([...select.options].some((o) => o.value === current)) select.value = current;
+      } catch (_) {
+        /* backend offline: leave the Auto option */
+      }
+    }
+
     loadGraphics();
+    loadMatches();
+    setInterval(loadMatches, 10000);
 
     fetch('/api/health')
       .then((r) => r.json())

@@ -1,0 +1,17 @@
+[Unit]
+Description=MediaMTX (RTMP ingest :1935 + HLS :8888 for CrikApp)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=crikapp
+Group=crikapp
+ExecStart=/usr/local/bin/mediamtx /etc/crikapp-mediamtx.yml
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

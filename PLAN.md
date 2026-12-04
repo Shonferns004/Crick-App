@@ -174,7 +174,8 @@ RTMP cannot go through the tunnel. If the OBS PC is not on this LAN, use Tailsca
 **Overlay**
 
 - Sources → + → Browser
-- URL `https://api.yourdomain.com/overlay/`
+- URL `https://api.yourdomain.com/overlay/` (or open `/overlay/setup` to pick a
+  specific match and copy a `?match=<id>` URL when several matches are live)
 - 1920 × 1080
 - Refresh when scene becomes active: on
 - Shutdown when not visible: off
@@ -235,11 +236,20 @@ Compare with the router's WAN IP.
 
 ## Alternative B — VPS (when you want public RTMP and 24/7)
 
+Ready-to-run files live in **`backend/deploy/`** (see `backend/deploy/DEPLOY.md`):
+
+- `install.sh` — one-shot Ubuntu 22.04/24.04 installer
+- `Caddyfile` — one HTTPS origin: `/live/*` → 8888, everything else → 5000
+- `mediamtx.yml` — RTMP `:1935` public, HLS bound to `127.0.0.1:8888`
+- `crikapp-backend.service` + `crikapp-mediamtx.service`
+
+Summary:
+
 - KVM 2 (2 vCPU / 8 GB), Ubuntu 24.04, Mumbai
-- `A api → VPS IP`
-- Node backend + MediaMTX + Caddy on 443 (`/live/*` → 8888, rest → 5000)
-- Open 80, 443, 1935
-- OBS: `rtmp://api.yourdomain.com:1935/live`
+- `A api → VPS IP`, **DNS only** (Cloudflare's proxy cannot carry RTMP `:1935`)
+- Open 80, 443, 1935 (and 8889/8189 for WebRTC)
+- `sudo bash backend/deploy/install.sh api.acticosinfotech.com`
+- OBS: `rtmp://api.acticosinfotech.com:1935/live`
 - App: same defines as Phase 6
 
 This removes the dependency on your PC being on.

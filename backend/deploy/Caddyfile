@@ -1,0 +1,20 @@
+# Caddyfile for CrikApp on the VPS.
+#
+# One HTTPS origin serves everything:
+#   /live/*   -> MediaMTX HLS (127.0.0.1:8888)
+#   everything -> Node backend   (127.0.0.1:5000)  /api /admin /overlay /
+#
+# TLS is automatic (Let's Encrypt) once the A record points at this VPS and
+# ports 80 + 443 are open. install.sh rewrites the hostname if you pass one.
+
+api.acticosinfotech.com {
+	# HLS playlists and segments. handle preserves the /live/... path.
+	handle /live/* {
+		reverse_proxy 127.0.0.1:8888
+	}
+
+	# API, admin panel, OBS overlay, health check.
+	handle {
+		reverse_proxy 127.0.0.1:5000
+	}
+}
