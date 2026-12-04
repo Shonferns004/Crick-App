@@ -197,6 +197,37 @@ export default function ControlRoom({ base, notify }) {
       .catch((err) => notify(err.message));
   };
 
+  const score = async (payload) => {
+    if (!matchId) return;
+    setBusy(true);
+    try {
+      await api(base, `/broadcast/${matchId}/score`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      notify('Score updated');
+      loadMatch();
+    } catch (err) {
+      notify(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const undoBall = async () => {
+    if (!matchId) return;
+    setBusy(true);
+    try {
+      await api(base, `/broadcast/${matchId}/undo`, { method: 'POST' });
+      notify('Last ball undone');
+      loadMatch();
+    } catch (err) {
+      notify(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const programUrl = matchId ? `${base}/overlay/?match=${matchId}&v=${tick}` : '';
   const outputObs = matchId ? `${base}/output/obs/${matchId}` : '';
   const outputLive = matchId ? `${base}/output/live/${matchId}` : '';
@@ -276,6 +307,32 @@ export default function ControlRoom({ base, notify }) {
         </div>
 
         <div className="control-side">
+          <div className="control-panel">
+            <strong>Score control</strong>
+            <div className="control-batters">
+              <div><span>Striker</span><b>{live?.batters?.[0]?.name ?? '—'} {live?.batters?.[0] ? `${live.batters[0].runs} (${live.batters[0].balls})` : ''}</b></div>
+              <div><span>Non-striker</span><b>{live?.batters?.[1]?.name ?? '—'} {live?.batters?.[1] ? `${live.batters[1].runs} (${live.batters[1].balls})` : ''}</b></div>
+              <div><span>Bowler</span><b>{live?.bowler?.name ?? '—'} {live?.bowler ? `${live.bowler.overs}-${live.bowler.runs}-${live.bowler.wickets}` : ''}</b></div>
+            </div>
+            <div className="control-quick">
+              {[0, 1, 2, 3, 4, 6].map((n) => (
+                <button key={n} onClick={() => score({ runsBat: n })} disabled={busy}>{n}</button>
+              ))}
+            </div>
+            <div className="control-quick">
+              <button onClick={() => score({ extraType: 'wide' })} disabled={busy}>WD</button>
+              <button onClick={() => score({ extraType: 'noBall' })} disabled={busy}>NB</button>
+              <button onClick={() => score({ extraType: 'bye', extraRuns: 1 })} disabled={busy}>B</button>
+              <button onClick={() => score({ extraType: 'legBye', extraRuns: 1 })} disabled={busy}>LB</button>
+            </div>
+            <div className="control-quick">
+              {['bowled', 'caught', 'lbw', 'runOut', 'stumped'].map((type) => (
+                <button key={type} onClick={() => score({ isWicket: true, wicketType: type })} disabled={busy}>W · {type}</button>
+              ))}
+            </div>
+            <button className="danger" onClick={undoBall} disabled={busy || !live}>Undo last ball</button>
+            <p className="muted small">Backend stays authoritative; every ball broadcasts the updated score and triggers the matching graphics.</p>
+          </div>
           <div className="control-panel">
             <strong>Quick triggers</strong>
             <div className="control-quick">

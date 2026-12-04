@@ -1242,6 +1242,152 @@ api.post('/broadcast/:id/clear', requireScorerOrAdmin, h(async (req, res) => {
   res.json(payload);
 }));
 
+/* ---------------------------------------------------- manual match scoring */
+
+const fail = (message, status = 400) => Object.assign(new Error(message), { status });
+
+const battingSquad = async (matchId, teamId) => {
+  const rows = await many(
+    'SELECT player_id FROM match_players WHERE match_id = $1 AND team_id = $2 ORDER BY batting_order',
+    [matchId, teamId],
+  );
+  if (rows.length) return rows.map((r) => r.player_id);
+  const players = await many('SELECT id FROM players WHERE team_id = $1 ORDER BY name', [teamId]);
+  return players.map((r) => r.id);
+};
+
+async function manualScore(matchId, body = {}) {
+  const match = await matchRow(matchId);
+  if (!match) throw fail('match not found', 404);
+  const inningsList = await inningsOf(match.id);
+  const innings = inningsList.at(-1);
+  if (!innings) throw fail('match has no innings', 409);
+
+  const events = await eventsOf(innings.id);
+  const score = computeInnings(events, match.overs, innings.target);
+  const last = events.at(-1);
+  const squad = await battingSquad(match.id, innings.batting_team_id);
+  const bowlingSquad = await battingSquad(match.id, innings.bowling_team_id);
+  const dismissed = new Set(events.filter((e) => e.is_wicket).map((e) => e.dismissed_player_id || e.batter_id));
+
+  let strikerId = body.batterId ? String(body.batterId) : null;
+  let nonStrikerId = body.nonStrikerId ? String(body.nonStrikerId) : null;
+  let bowlerId = body.bowlerId ? String(body.bowlerId) : last?.bowler_id ?? bowlingSquad[0] ?? null;
+
+  if (!strikerId) {
+    if (!last) {
+      strikerId = squad[0] ?? null;
+      nonStrikerId = nonStrikerId ?? squad[1] ?? null;
+    } else if (last.is_wicket) {
+      nonStrikerId = last.non_striker_id;
+      strikerId = squad.find((id) => id !== nonStrikerId && !dismissed.has(id)) ?? nonStrikerId;
+    } else {
+      const total = Number(last.runs_bat || 0) + Number(last.extra_runs || 0);
+      const overEnd = score.legalBalls > 0 && score.legalBalls % 6 === 0;
+      if (overEnd || total % 2 === 1) {
+        strikerId = last.non_striker_id;
+        nonStrikerId = last.batter_id;
+      } else {
+        strikerId = last.batter_id;
+        nonStrikerId = last.non_striker_id;
+      }
+    }
+  }
+  if (!strikerId) throw fail('no striker available', 409);
+  if (!bowlerId) throw fail('no bowler available', 409);
+
+  const extraType = String(body.extraType || 'none');
+  const isWicket = Boolean(body.isWicket);
+  const runsBat = Math.max(0, Number(body.runsBat ?? body.runs ?? 0));
+  const extraRuns = Math.max(
+    0,
+    Number(body.extraRuns ?? (extraType === 'wide' || extraType === 'noBall' || extraType === 'bye' || extraType === 'legBye' ? 1 : 0)),
+  );
+  const wicketType = isWicket ? String(body.wicketType || 'bowled') : null;
+  const seq = Number(last?.seq ?? 0) + 1;
+
+  await q(
+    `INSERT INTO ball_events
+       (id, innings_id, seq, batter_id, non_striker_id, bowler_id, runs_bat, extra_runs, extra_type,
+        is_wicket, wicket_type, dismissed_player_id, fielder_id, created_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NULL,$13)`,
+    [
+      newId('e_'), innings.id, seq, strikerId, nonStrikerId ?? null, bowlerId,
+      runsBat, extraRuns, extraType, isWicket ? 1 : 0, wicketType,
+      isWicket ? strikerId : null, now(),
+    ],
+  );
+  await q('UPDATE matches SET updated_at = $1 WHERE id = $2', [now(), match.id]);
+
+  const nextScore = computeInnings(await eventsOf(innings.id), match.overs, innings.target);
+  if (nextScore.complete) {
+    if (innings.number === 1) {
+      await q(
+        `INSERT INTO innings (id, match_id, number, batting_team_id, bowling_team_id, target)
+         VALUES ($1, $2, 2, $3, $4, $5)`,
+        [`${match.id}_i2`, match.id, innings.bowling_team_id, innings.batting_team_id, nextScore.runs + 1],
+      );
+    } else {
+      const first = (await inningsOf(match.id))[0];
+      const firstScore = computeInnings(await eventsOf(first.id), match.overs, first.target);
+      const result =
+        nextScore.runs >= (nextScore.target ?? 0)
+          ? `${(await teamById(innings.batting_team_id))?.shortName ?? 'Chasing side'} won`
+          : `${(await teamById(first.batting_team_id))?.shortName ?? 'Batting side'} won by ${(nextScore.target ?? 1) - 1 - nextScore.runs} runs`;
+      await q("UPDATE matches SET status = 'completed', result_text = $1 WHERE id = $2", [result, match.id]);
+    }
+  }
+
+  const view = await liveView(await matchRow(match.id));
+  broadcast(match.id, view);
+  return view;
+}
+
+async function undoManualBall(matchId) {
+  const match = await matchRow(matchId);
+  if (!match) throw fail('match not found', 404);
+  let inningsList = await inningsOf(match.id);
+  let innings = inningsList.at(-1);
+  if (!innings) throw fail('match has no innings', 409);
+
+  let events = await eventsOf(innings.id);
+  if (!events.length && innings.number === 2) {
+    await q('DELETE FROM innings WHERE id = $1', [innings.id]);
+    inningsList = await inningsOf(match.id);
+    innings = inningsList.at(-1);
+    if (!innings) throw fail('nothing to undo', 409);
+  }
+  const last = await one(
+    'SELECT id FROM ball_events WHERE innings_id = $1 ORDER BY seq DESC LIMIT 1',
+    [innings.id],
+  );
+  if (!last) throw fail('nothing to undo', 409);
+  await q('DELETE FROM ball_events WHERE id = $1', [last.id]);
+  await q("UPDATE matches SET status = 'live', result_text = '', updated_at = $1 WHERE id = $2", [
+    now(),
+    match.id,
+  ]);
+  const view = await liveView(await matchRow(match.id));
+  broadcast(match.id, view);
+  return view;
+}
+
+api.post('/broadcast/:id/score', requireScorerOrAdmin, h(async (req, res) => {
+  try {
+    res.json(await manualScore(req.params.id, req.body || {}));
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+}));
+
+api.post('/broadcast/:id/undo', requireScorerOrAdmin, h(async (req, res) => {
+  try {
+    res.json(await undoManualBall(req.params.id));
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+}));
+
 /* ---------------------------------------------------------- admin themes */
 
 api.get('/admin/themes', requireAdmin, h(async (req, res) => {
