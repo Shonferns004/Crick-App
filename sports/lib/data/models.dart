@@ -217,8 +217,9 @@ class Match {
     id: m['id'] as String,
     teamAId: m['team_a_id'] as String,
     teamBId: m['team_b_id'] as String,
-    overs: m['overs'] as int,
-    tossWinnerId: m['toss_winner_id'] as String,
+    overs: (m['overs'] as num?)?.toInt() ?? 20,
+    tossWinnerId:
+        (m['toss_winner_id'] as String?) ?? (m['team_a_id'] as String? ?? ''),
     tossDecision: TossDecision.values.firstWhere(
       (e) => e.name == m['toss_decision'],
       orElse: () => TossDecision.bat,
@@ -379,7 +380,7 @@ class BallEvent {
     inningsId: m['innings_id'] as String,
     seq: m['seq'] as int,
     batterId: m['batter_id'] as String,
-    nonStrikerId: m['non_striker_id'] as String,
+    nonStrikerId: (m['non_striker_id'] as String?) ?? '',
     bowlerId: m['bowler_id'] as String,
     runsBat: (m['runs_bat'] as int?) ?? 0,
     extraRuns: (m['extra_runs'] as int?) ?? 0,
