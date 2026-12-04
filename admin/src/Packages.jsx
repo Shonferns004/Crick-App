@@ -46,8 +46,21 @@ function PackageEditor({ base, pkg, onBack, notify }) {
   const [matchId, setMatchId] = useState('');
   const [previewKey, setPreviewKey] = useState('');
   const [previewTick, setPreviewTick] = useState(0);
+  const [previewScale, setPreviewScale] = useState(0.22);
+  const [largePreview, setLargePreview] = useState(false);
   const [saving, setSaving] = useState(false);
   const dirty = useRef(false);
+  const previewRef = useRef(null);
+
+  useEffect(() => {
+    const el = previewRef.current;
+    if (!el) return;
+    const measure = () => setPreviewScale(Math.max(0.05, el.clientWidth / 1920));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const graphics = useMemo(() => {
     try {
@@ -210,8 +223,12 @@ function PackageEditor({ base, pkg, onBack, notify }) {
     }
   };
 
-  const previewUrl = matchId && previewKey
-    ? `${base}/output/package/${encodeURIComponent(slug)}/${encodeURIComponent(previewKey)}?match=${encodeURIComponent(matchId)}&v=${previewTick}`
+  const previewUrl = previewKey
+    ? `${base}/output/package/${encodeURIComponent(slug)}/${encodeURIComponent(previewKey)}${
+        matchId
+          ? `?match=${encodeURIComponent(matchId)}&v=${previewTick}`
+          : `?v=${previewTick}`
+      }`
     : '';
 
   return (
@@ -269,12 +286,28 @@ function PackageEditor({ base, pkg, onBack, notify }) {
             <select value={previewKey} onChange={(e) => setPreviewKey(e.target.value)}>
               {graphics.map((g) => <option key={g.key} value={g.key}>{g.name || g.key}</option>)}
             </select>
+            <button onClick={() => setLargePreview(true)} disabled={!previewUrl}>Open</button>
           </div>
           <select value={matchId} onChange={(e) => setMatchId(e.target.value)}>
             {matches.map((m) => <option key={m.matchId || m.id} value={m.matchId || m.id}>{m.teamA?.shortName} v {m.teamB?.shortName} · {m.status}</option>)}
           </select>
-          <div className="pkg-preview">
-            {previewUrl ? <iframe title="Package preview" src={previewUrl} /> : <p className="muted small">Add a graphic to the manifest and select a match.</p>}
+          <div className="pkg-preview" ref={previewRef}>
+            {previewUrl ? (
+              <iframe
+                key={previewUrl}
+                title="Package preview"
+                src={previewUrl}
+                style={{
+                  width: 1920,
+                  height: 1080,
+                  border: 0,
+                  transform: `scale(${previewScale})`,
+                  transformOrigin: 'top left',
+                }}
+              />
+            ) : (
+              <p className="muted small">Add a graphic to the manifest and select a match.</p>
+            )}
           </div>
           <div className="pkg-manifest">
             <strong>Manifest</strong>
@@ -282,6 +315,24 @@ function PackageEditor({ base, pkg, onBack, notify }) {
           </div>
         </aside>
       </div>
+
+      {largePreview && previewUrl && (
+        <div className="v-modal" onClick={() => setLargePreview(false)}>
+          <div className="v-preview" onClick={(e) => e.stopPropagation()}>
+            <div className="v-preview-head">
+              <strong>{graphics.find((g) => g.key === previewKey)?.name || previewKey}</strong>
+              <button onClick={() => setLargePreview(false)}>Close</button>
+            </div>
+            <div style={{ width: 960, height: 540, overflow: 'hidden', background: '#060807', borderRadius: 10 }}>
+              <iframe
+                title="Large package preview"
+                src={previewUrl}
+                style={{ width: 1920, height: 1080, border: 0, transform: 'scale(0.5)', transformOrigin: 'top left' }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

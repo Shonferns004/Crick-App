@@ -100,6 +100,8 @@
     }
     api.ready = true;
     api.emit('ready', { matchId, graphic: api.graphic });
+    // Show the package's default/static state even before live data arrives.
+    try { apply({}); } catch {}
     if (!matchId) return;
 
     const source = new EventSource(`/api/matches/${encodeURIComponent(matchId)}/stream`);
