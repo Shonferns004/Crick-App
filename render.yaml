@@ -15,7 +15,7 @@ services:
       # Render only exposes HTTP; RTMP/HLS cannot be reached from outside.
       - key: STREAMING
         value: "0"
-      - key: JWT_SECRET
+      - key: SUPABASE_URL\n        value: "https://cikgutmxtqlnofyybkoh.supabase.co"\n      - key: SUPABASE_SERVICE_ROLE_KEY\n        sync: false\n      - key: JWT_SECRET
         generateValue: true
       - key: ADMIN_KEY
         value: admin123

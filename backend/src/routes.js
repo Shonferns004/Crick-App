@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
+import { createClient } from '@supabase/supabase-js';
 import { many, newId, now, one, pool, q } from './db.js';
 import { requireAdmin, requireAuth, signUser, ADMIN_KEY } from './auth.js';
 import { computeInnings } from './score.js';
@@ -268,6 +269,57 @@ function broadcast(matchId, payload) {
   const set = streams.get(matchId);
   if (!set) return;
   for (const res of set) res.write(`event: ball\ndata: ${JSON.stringify(payload)}\n\n`);
+}
+
+/**
+ * Supabase Realtime → overlay. The app writes through this backend, so the
+ * direct broadcast above is already fast; this also catches writes made
+ * elsewhere (admin panel, SQL editor) and forwards them to the OBS overlay.
+ */
+export function startRealtime() {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) {
+    console.log('Realtime disabled (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY missing)');
+    return null;
+  }
+
+  const supabase = createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  const emit = async (matchId) => {
+    if (!matchId) return;
+    const match = await matchRow(matchId);
+    if (!match) return;
+    broadcast(matchId, await liveView(match));
+  };
+
+  const channel = supabase
+    .channel('crikapp-overlay')
+    .on(
+      'postgres_changes',
+      { event: 'UPDATE', schema: 'public', table: 'matches' },
+      (payload) => emit(payload.new?.id),
+    )
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'matches' },
+      (payload) => emit(payload.new?.id),
+    )
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'ball_events' },
+      async (payload) => {
+        const row = await one('SELECT match_id FROM innings WHERE id = $1', [
+          payload.new?.innings_id,
+        ]);
+        emit(row?.match_id);
+      },
+    )
+    .subscribe((status) => console.log('Realtime', status));
+
+  return channel;
 }
 
 api.post('/matches/:id/balls', requireAuth, h(async (req, res) => {

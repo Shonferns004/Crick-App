@@ -3,7 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { api } from './routes.js';
+import { api, startRealtime } from './routes.js';
 import { startStreaming } from './streaming.js';
 import { initDb, pool } from './db.js';
 
@@ -56,5 +56,6 @@ app.listen(port, () => {
   console.log(`API      http://localhost:${port}/api`);
   console.log(`Admin    http://localhost:${port}/admin`);
   console.log(`Overlay  http://localhost:${port}/overlay/`);
+  startRealtime();
   startStreaming(console.log);
 });
