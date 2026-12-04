@@ -152,6 +152,8 @@ export async function initDb() {
     -- Supabase Realtime (Postgres Changes) needs the tables in the publication.
     ALTER TABLE matches REPLICA IDENTITY FULL;
     ALTER TABLE ball_events REPLICA IDENTITY FULL;
+    GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+    GRANT SELECT ON ALL TABLES IN SCHEMA public TO anon, authenticated, service_role;
     DO $$
     BEGIN
       IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
