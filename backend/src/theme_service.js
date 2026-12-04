@@ -1,5 +1,6 @@
 import { many, newId, now, one, pool, q } from './db.js';
 import { COMPONENT_LIBRARY, THEME_PRESETS, componentConfig } from './theme_templates.js';
+import { WORLD_CUP_THEME } from './world_cup_theme.js';
 
 export const exposeTheme = (row) => ({
   id: row.id,
@@ -145,20 +146,40 @@ export async function duplicateTheme(themeId, createdBy) {
 }
 
 export async function seedDefaultThemes() {
-  if (await one('SELECT id FROM broadcast_themes LIMIT 1')) return;
-  for (const preset of THEME_PRESETS) {
+  if (!(await one('SELECT id FROM broadcast_themes LIMIT 1'))) {
+    for (const preset of THEME_PRESETS) {
+      const theme = await createTheme(
+        {
+          name: preset.name,
+          description: preset.description,
+          category: preset.category,
+          tokens: preset.tokens,
+          background: preset.background,
+          components: COMPONENT_LIBRARY,
+        },
+        null,
+      );
+      await publishTheme(theme.id, null);
+      console.log('theme   ', preset.name);
+    }
+  }
+
+  const existingWorldCup = await one('SELECT id FROM broadcast_themes WHERE name = $1', [
+    WORLD_CUP_THEME.name,
+  ]);
+  if (!existingWorldCup) {
     const theme = await createTheme(
       {
-        name: preset.name,
-        description: preset.description,
-        category: preset.category,
-        tokens: preset.tokens,
-        background: preset.background,
-        components: COMPONENT_LIBRARY,
+        name: WORLD_CUP_THEME.name,
+        description: WORLD_CUP_THEME.description,
+        category: WORLD_CUP_THEME.category,
+        tokens: WORLD_CUP_THEME.tokens,
+        background: WORLD_CUP_THEME.background,
+        components: WORLD_CUP_THEME.components,
       },
       null,
     );
     await publishTheme(theme.id, null);
-    console.log('theme   ', preset.name);
+    console.log('theme   ', WORLD_CUP_THEME.name);
   }
 }

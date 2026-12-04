@@ -219,6 +219,84 @@ function themeData(match, events, current, teams, names, matchPlayers = [], allP
     ? `${tossWinner.name} won the toss and chose to ${match.toss_decision === 'bowl' ? 'bowl' : 'bat'}`
     : '';
 
+  const ballDisplay = (e) => {
+    let label = '•';
+    let kind = 'dot';
+    if (e.extra_type === 'wide') {
+      label = Number(e.extra_runs) > 1 ? `${e.extra_runs}wd` : 'wd';
+      kind = 'extra';
+    } else if (e.extra_type === 'noBall') {
+      label = Number(e.runs_bat) ? `${e.runs_bat}nb` : 'nb';
+      kind = 'extra';
+    } else if (e.extra_type === 'bye') {
+      label = `${e.extra_runs}b`;
+      kind = 'extra';
+    } else if (e.extra_type === 'legBye') {
+      label = `${e.extra_runs}lb`;
+      kind = 'extra';
+    } else if (Number(e.runs_bat) > 0) {
+      label = String(e.runs_bat);
+      kind = Number(e.runs_bat) >= 6 ? 'six' : Number(e.runs_bat) >= 4 ? 'four' : 'run';
+    }
+    if (e.is_wicket) {
+      label = 'W';
+      kind = 'wicket';
+    }
+    return { label, kind };
+  };
+  const lastSix = events.slice(-6).map(ballDisplay);
+  const lastSixHtml = lastSix
+    .map((b) => `<span class="tr-ball ${b.kind}">${he(b.label)}</span>`)
+    .join('');
+
+  const partnerships = [];
+  let pRuns = 0;
+  let pBalls = 0;
+  for (const e of events) {
+    const batRuns = e.extra_type === 'none' || e.extra_type === 'noBall' ? Number(e.runs_bat || 0) : 0;
+    const total = batRuns + Number(e.extra_runs || 0);
+    pRuns += total;
+    if (e.extra_type !== 'wide' && e.extra_type !== 'noBall') pBalls += 1;
+    if (e.is_wicket) {
+      partnerships.push({ runs: pRuns, balls: pBalls });
+      pRuns = 0;
+      pBalls = 0;
+    }
+  }
+  if (pRuns || pBalls) partnerships.push({ runs: pRuns, balls: pBalls });
+
+  const powerplayOvers = overs.filter(Boolean).filter((o) => o.over <= 6);
+  const powerplay = powerplayOvers.reduce(
+    (acc, o) => ({ runs: acc.runs + o.runs, wickets: acc.wickets + o.wickets }),
+    { runs: 0, wickets: 0 },
+  );
+  powerplay.overs = Math.min(6, powerplayOvers.length);
+  powerplay.runRate = powerplay.overs ? Number((powerplay.runs / powerplay.overs).toFixed(2)) : 0;
+
+  const boundaries = battingRows.reduce((n, b) => n + b.fours + b.sixes, 0);
+  const bestBatter = [...battingRows].sort((a, b) => b.runs - a.runs)[0] ?? null;
+  const bestBowler = [...bowlingRows].sort((a, b) => b.wickets - a.wickets || a.runs - b.runs)[0] ?? null;
+  const projected = legal ? Math.round((runs / (legal / 6)) * Number(match.overs || 20)) : 0;
+  const matchDate = new Date(Number(match.created_at || Date.now()))
+    .toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+    .toUpperCase();
+  extras.detail =
+    [
+      extras.wides ? `${extras.wides} wides` : '',
+      extras.noBalls ? `${extras.noBalls} no-balls` : '',
+      extras.byes ? `${extras.byes} byes` : '',
+      extras.legByes ? `${extras.legByes} leg-byes` : '',
+      extras.penalty ? `${extras.penalty} penalty` : '',
+    ]
+      .filter(Boolean)
+      .join(', ') || '0 extras';
+
+  let cumulative = 0;
+  const runRateSeries = overs.filter(Boolean).map((o) => {
+    cumulative += o.runs;
+    return { over: o.over, runs: cumulative, rate: Number((cumulative / o.over).toFixed(2)) };
+  });
+
   return {
     extras,
     oversRuns: overs.filter(Boolean),
@@ -231,7 +309,38 @@ function themeData(match, events, current, teams, names, matchPlayers = [], allP
     squadAHtml,
     squadBHtml,
     toss,
+    tossWinner: tossWinner?.name ?? '',
+    tossDecisionText: match.toss_decision === 'bowl' ? 'BOWL FIRST' : 'BAT FIRST',
     resultText: match.result_text || '',
+    matchDate,
+    matchNumber: '',
+    tournament: { name: 'T20 WORLD CUP', short: 'T20 WC' },
+    inningsLabel: `${current.number === 1 ? '1ST' : '2ND'} INNINGS`,
+    lastSix,
+    lastSixHtml,
+    lastWicket: fow.length ? fow[fow.length - 1] : { batter: '—', score: 0, wicket: 0, over: '0.0' },
+    partnerships,
+    powerplay,
+    boundaries,
+    bestBatter,
+    bestBowler,
+    playerOfMatch: bestBatter,
+    projected,
+    wicketsLeft: Math.max(0, 10 - wickets),
+    runRateSeries,
+    battingStats: battingRows,
+    bowlingStats: bowlingRows,
+    comparison: {
+      first: null,
+      second: {
+        runs,
+        wickets,
+        overs: legal ? `${Math.floor(legal / 6)}.${legal % 6}` : '0.0',
+        runRate: legal ? Number((runs / (legal / 6)).toFixed(2)) : 0,
+        boundaries,
+        extras: extras.total,
+      },
+    },
   };
 }
 
@@ -254,6 +363,29 @@ async function liveView(match) {
     ]),
   ]);
   const extra = themeData(match, events, current, [teamA, teamB], names, matchPlayers, allPlayers);
+
+  if (innings.length > 1) {
+    const first = innings[0];
+    const firstEvents = await eventsOf(first.id);
+    const firstScore = computeInnings(firstEvents, match.overs, first.target);
+    let boundaries = 0;
+    let extrasTotal = 0;
+    for (const e of firstEvents) {
+      const bat = e.extra_type === 'none' || e.extra_type === 'noBall' ? Number(e.runs_bat || 0) : 0;
+      if (bat === 4 || bat === 6) boundaries += 1;
+      if (e.extra_type === 'wide') extrasTotal += 1 + Number(e.extra_runs || 0);
+      else extrasTotal += Number(e.extra_runs || 0);
+    }
+    extra.comparison.first = {
+      ...firstScore,
+      boundaries,
+      extras: extrasTotal,
+      teamName: (await teamById(first.batting_team_id))?.name ?? '',
+    };
+    extra.comparison.second.teamName = (await teamById(current.batting_team_id))?.name ?? '';
+  } else {
+    extra.comparison.second.teamName = (await teamById(current.batting_team_id))?.name ?? '';
+  }
 
   return {
     matchId: match.id,

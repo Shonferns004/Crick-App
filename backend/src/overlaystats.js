@@ -28,9 +28,11 @@ export function buildOverlayStats(events, playerName) {
 
     if (e.extra_type !== 'penalty') runs += total;
 
-    const bat = batters.get(e.batter_id) ?? { runs: 0, balls: 0 };
+    const bat = batters.get(e.batter_id) ?? { runs: 0, balls: 0, fours: 0, sixes: 0 };
     bat.runs += batRuns;
     if (!isWide) bat.balls += 1;
+    if (batRuns === 4) bat.fours += 1;
+    if (batRuns === 6) bat.sixes += 1;
     batters.set(e.batter_id, bat);
 
     const bowl = bowlers.get(e.bowler_id) ?? { balls: 0, runs: 0, wickets: 0 };
@@ -68,8 +70,17 @@ export function buildOverlayStats(events, playerName) {
 
   const batterRow = (id, onStrike) => {
     if (!id) return null;
-    const s = batters.get(id) ?? { runs: 0, balls: 0 };
-    return { id, name: playerName(id), runs: s.runs, balls: s.balls, onStrike };
+    const s = batters.get(id) ?? { runs: 0, balls: 0, fours: 0, sixes: 0 };
+    return {
+      id,
+      name: playerName(id),
+      runs: s.runs,
+      balls: s.balls,
+      fours: s.fours ?? 0,
+      sixes: s.sixes ?? 0,
+      strikeRate: s.balls ? Number(((s.runs / s.balls) * 100).toFixed(1)) : 0,
+      onStrike,
+    };
   };
 
   const bowlerRow = () => {

@@ -14,6 +14,23 @@ Color _hex(String? value, Color fallback) {
   return Color(raw.length == 6 ? 0xFF000000 | parsed : parsed);
 }
 
+const _quickGraphics = {
+  'four',
+  'six',
+  'wicket',
+  'fifty',
+  'hundred',
+  'five_wicket',
+  'maiden',
+  'scorecard',
+  'playing_xi',
+  'player_profile',
+  'team_comparison',
+  'fall_of_wickets',
+  'match_summary',
+  'match_result',
+};
+
 class BroadcastScreen extends StatefulWidget {
   const BroadcastScreen({super.key, required this.matchId});
 
@@ -134,6 +151,28 @@ class _BroadcastScreenState extends State<BroadcastScreen> {
     });
   }
 
+  Future<void> _trigger(String key) async {
+    final ok = await _api.graphic(widget.matchId, key, 'trigger');
+    if (!mounted) return;
+    if (!ok) {
+      _toast('Could not trigger the graphic.');
+      return;
+    }
+    setState(() => _hidden.remove(key));
+    _toast('Graphic triggered on the broadcast');
+  }
+
+  Future<void> _dismissAll() async {
+    final components = _assignment?.components ?? const [];
+    for (final component in components) {
+      final key = component['key'] as String? ?? '';
+      if (key.isEmpty) continue;
+      await _api.graphic(widget.matchId, key, 'hide');
+      if (mounted) setState(() => _hidden.add(key));
+    }
+    if (mounted) _toast('Broadcast graphics dismissed');
+  }
+
   void _toast(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -236,6 +275,32 @@ class _BroadcastScreenState extends State<BroadcastScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final component in assignment.components.where(
+                          (c) => _quickGraphics.contains(c['key']),
+                        ))
+                          ActionChip(
+                            avatar: const Icon(
+                              Icons.play_arrow_rounded,
+                              size: 16,
+                            ),
+                            label: Text(
+                              component['name'] as String? ?? 'Graphic',
+                            ),
+                            onPressed: () =>
+                                _trigger(component['key'] as String? ?? ''),
+                          ),
+                        ActionChip(
+                          avatar: const Icon(Icons.close_rounded, size: 16),
+                          label: const Text('Dismiss all'),
+                          onPressed: _dismissAll,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
                     for (final component in assignment.components)
                       _GraphicTile(
                         name: component['name'] as String? ?? 'Graphic',

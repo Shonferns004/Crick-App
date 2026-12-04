@@ -3,6 +3,15 @@
 (() => {
   const THEME_ROOT_ID = 'theme-root';
   const STYLE_ID = 'theme-component-styles';
+  const CHART_TYPES = [
+    'wagon_wheel',
+    'manhattan',
+    'worm',
+    'run_rate',
+    'partnership_chart',
+    'bowling_chart',
+    'pitch_map',
+  ];
 
   let root = null;
   let matchId = null;
@@ -88,8 +97,37 @@
       strikeRate: batter1.balls ? ((batter1.runs / batter1.balls) * 100).toFixed(1) : '0.0',
       out: batter1.out || 'not out',
     };
+    focus.initials = String(focus.name || '')
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((part) => part[0])
+      .slice(0, 2)
+      .join('')
+      .toUpperCase();
+    const initialsOf = (name) =>
+      String(name || '')
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((part) => part[0])
+        .slice(0, 2)
+        .join('')
+        .toUpperCase();
+    const targetLine = target
+      ? `NEED ${need} OFF ${ballsLeft}`
+      : `PARTNERSHIP ${(match.partnership?.runs ?? 0)} (${(match.partnership?.balls ?? 0)})`;
     return {
       ...match,
+      match: { ...match },
+      tournament: match.tournament || { name: 'T20 WORLD CUP', short: 'T20 WC' },
+      matchDate: match.matchDate || '',
+      matchNumber: match.matchNumber || '',
+      inningsLabel: match.inningsLabel || `${match.inningsNumber === 1 ? '1ST' : '2ND'} INNINGS`,
+      projected: match.projected ?? 0,
+      wicketsLeft: match.wicketsLeft ?? Math.max(0, 10 - Number(score.wickets || 0)),
+      targetLine,
+      playerOfMatch: match.playerOfMatch
+        ? { ...match.playerOfMatch, initials: initialsOf(match.playerOfMatch.name) }
+        : match.playerOfMatch,
       teamA: match.teamA || {},
       teamB: match.teamB || {},
       battingTeam: battingTeam || {},
@@ -125,8 +163,10 @@
     const styles = cfg.styles || {};
     const key = component.key;
     const visible =
-      cfg.visible !== false && !hiddenKeys.has(key) && conditionsPass(component, context);
-    const isFull = ['team_page', 'player_detail', 'team_detail', 'playing_xi', 'scorecard', 'batting_stats', 'bowling_stats', 'match_summary', 'toss', 'match_result', 'wagon_wheel', 'manhattan', 'worm'].includes(component.type);
+      (cfg.visible !== false || manualShown.has(key)) &&
+      !hiddenKeys.has(key) &&
+      conditionsPass(component, context);
+    const isFull = ['team_page', 'player_detail', 'team_detail', 'playing_xi', 'scorecard', 'batting_stats', 'bowling_stats', 'match_summary', 'toss', 'match_result', ...CHART_TYPES].includes(component.type);
     wrap.style.position = 'absolute';
     wrap.style.left = `${Number(cfg.x ?? 0)}px`;
     wrap.style.top = `${Number(cfg.y ?? 0)}px`;
@@ -159,8 +199,46 @@
     const h = Math.max(220, Number(cfg.h || 600) - 90);
     const w = Math.max(400, Number(cfg.w || 1200) - 70);
     const series = context?.oversRuns || [];
-    if (!series.length) return '<div class="tr-chart-empty">No chart data yet</div>';
     const max = Math.max(...series.map((s) => s.runs), 1);
+    if (key === 'run_rate') {
+      const rr = context?.runRateSeries || [];
+      if (!rr.length) return '<div class="tr-chart-empty">No run-rate data yet</div>';
+      const maxRate = Math.max(...rr.map((x) => Number(x.rate) || 0), 1);
+      const points = rr
+        .map((x, i) => `${(i / Math.max(1, rr.length - 1)) * w},${h - (Number(x.rate) / maxRate) * (h - 40)}`)
+        .join(' ');
+      return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%"><polyline fill="none" stroke="var(--tr-primary)" stroke-width="6" stroke-linecap="round" points="${points}"/><line x1="0" y1="${h}" x2="${w}" y2="${h}" stroke="var(--tr-border)"/></svg>`;
+    }
+    if (key === 'partnership_chart') {
+      const list = context?.partnerships || [];
+      if (!list.length) return '<div class="tr-chart-empty">No partnerships yet</div>';
+      const maxP = Math.max(...list.map((p) => Number(p.runs) || 0), 1);
+      const bw = w / list.length;
+      const bars = list
+        .map((p, i) => {
+          const bh = (Number(p.runs) / maxP) * (h - 40);
+          return `<rect x="${i * bw + 8}" y="${h - bh}" width="${Math.max(6, bw - 16)}" height="${bh}" rx="4" fill="var(--tr-accent)" opacity=".9"/><text x="${i * bw + bw / 2}" y="${h + 16}" text-anchor="middle" fill="var(--tr-muted)" font-size="12">P${i + 1}</text>`;
+        })
+        .join('');
+      return `<svg viewBox="0 0 ${w} ${h + 26}" width="100%" height="100%">${bars}</svg>`;
+    }
+    if (key === 'bowling_chart') {
+      const list = context?.bowlingStats || [];
+      if (!list.length) return '<div class="tr-chart-empty">No bowling data yet</div>';
+      const maxRuns = Math.max(...list.map((b) => Number(b.runs) || 0), 1);
+      const rowH = h / Math.max(1, list.length);
+      const bars = list
+        .map((b, i) => {
+          const bw = (Number(b.runs) / maxRuns) * (w - 260);
+          return `<text x="0" y="${i * rowH + rowH / 2}" fill="var(--tr-text)" font-size="15" font-weight="700">${esc(b.name)}</text><rect x="180" y="${i * rowH + rowH / 2 - 9}" width="${Math.max(4, bw)}" height="18" rx="4" fill="var(--tr-primary)" opacity=".85"/><text x="${180 + Math.max(4, bw) + 10}" y="${i * rowH + rowH / 2 + 5}" fill="var(--tr-muted)" font-size="13">${b.runs} runs · ${b.wickets}w</text>`;
+        })
+        .join('');
+      return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%">${bars}</svg>`;
+    }
+    if (key === 'pitch_map') {
+      return '<div class="tr-chart-empty">Pitch map requires ball-tracking data</div>';
+    }
+    if (!series.length) return '<div class="tr-chart-empty">No chart data yet</div>';
     if (key === 'manhattan') {
       const bw = w / series.length;
       const bars = series
@@ -229,7 +307,6 @@
 
   const render = () => {
     if (!root || !theme) return;
-    root.innerHTML = '';
     root.style.background = 'transparent';
     const style = document.getElementById(STYLE_ID);
     if (style) style.remove();
@@ -240,6 +317,12 @@
       '.theme-root{position:absolute;left:0;top:0;transform-origin:top left;overflow:hidden}' +
       '.theme-root.hidden{display:none}' +
       '.theme-root .tr-component{box-sizing:border-box;overflow:hidden}' +
+      '.theme-root .tr-table{width:100%;border-collapse:collapse;font-size:15px}' +
+      '.theme-root .tr-table th{text-align:left;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--tr-muted);padding:9px 10px;border-bottom:1px solid color-mix(in srgb, var(--tr-border) 55%, transparent)}' +
+      '.theme-root .tr-table td{padding:9px 10px;border-bottom:1px solid color-mix(in srgb, var(--tr-border) 35%, transparent)}' +
+      '.theme-root .tr-table td:last-child,.theme-root .tr-table th:last-child{text-align:right}' +
+      '.theme-root .tr-muted{color:var(--tr-muted)}' +
+      '.theme-root .tr-card{height:100%;box-sizing:border-box}' +
       '.theme-root .tr-chart-empty{height:100%;display:flex;align-items:center;justify-content:center;color:var(--tr-muted);font:600 18px var(--tr-font)}' +
       '@keyframes fade-up{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}' +
       '@keyframes fade-out{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-18px)}}' +
@@ -250,28 +333,55 @@
       (theme.components || []).map((c) => c.config?.css || '').join('\n');
     document.head.appendChild(styleEl);
 
+    const existing = new Map(
+      [...root.children]
+        .filter((el) => el.dataset?.key)
+        .map((el) => [el.dataset.key, el]),
+    );
+    const keep = new Set();
+
+    const paint = (wrap, component) => {
+      const cfg = component.config || {};
+      if (component.type === 'custom') {
+        renderCustom(wrap, component);
+      } else if (CHART_TYPES.includes(component.type)) {
+        wrap.innerHTML = resolve(cfg.html || '', context);
+        const chart = wrap.querySelector('.tr-chart');
+        if (chart) chart.innerHTML = chartSvg(component);
+      } else {
+        wrap.innerHTML = resolve(cfg.html || '', context);
+      }
+    };
+
     for (const component of theme.components || []) {
       const cfg = component.config || {};
       if (cfg.visible === false && !manualShown.has(component.key)) continue;
       if (!conditionsPass(component, context)) continue;
+      const persistent =
+        cfg.persistent === true || ['scorebar', 'ticker', 'top_banner'].includes(component.type);
+      const previous = existing.get(component.key);
+      if (persistent && previous) {
+        wrapperStyle(previous, component);
+        paint(previous, component);
+        keep.add(component.key);
+        continue;
+      }
+      if (previous) previous.remove();
       const wrap = document.createElement('div');
       wrap.className = 'tr-component';
       wrap.dataset.key = component.key;
       wrapperStyle(wrap, component);
-      if (component.type === 'custom') {
-        renderCustom(wrap, component);
-      } else if (['wagon_wheel', 'manhattan', 'worm'].includes(component.type)) {
-        wrap.innerHTML = `<div class="tr-card tr-panel" style="height:100%;box-sizing:border-box;padding:26px 30px;"><div class="tr-kicker">${esc(component.name)}</div><div style="height:calc(100% - 28px)">${chartSvg(component)}</div></div>`;
-      } else {
-        wrap.innerHTML = resolve(cfg.html || '', context);
-      }
+      paint(wrap, component);
       root.appendChild(wrap);
+      keep.add(component.key);
       if (cfg.animation?.in) {
         wrap.style.animation = `${cfg.animation.in} ${Number(cfg.animation.duration || 380)}ms cubic-bezier(.22,1,.36,1) both`;
       }
     }
-    // keep the last valid graphics visible if the new theme fails to render
-    if (!(theme.components || []).length) return;
+
+    for (const [key, el] of existing) {
+      if (!keep.has(key)) el.remove();
+    }
   };
 
   const setTokens = () => {
@@ -354,7 +464,9 @@
         context = deriveContext(match);
         if (theme) render();
         else window.overlayLegacyUpdate?.(match);
-      } catch {}
+      } catch (err) {
+        console.error('theme hello failed', err);
+      }
     });
     source.addEventListener('theme', (event) => {
       try {
@@ -436,8 +548,9 @@
       applyTheme(data);
       subscribe(id);
       return true;
-    } catch {
+    } catch (err) {
       // Keep the previous theme/graphics on network failure.
+      console.error('ThemeRuntime load failed', err);
       return loaded;
     }
   };
@@ -459,6 +572,9 @@
     },
     get matchId() {
       return matchId;
+    },
+    get context() {
+      return context;
     },
   };
 })();

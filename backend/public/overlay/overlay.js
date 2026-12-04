@@ -467,6 +467,7 @@
 
   function applyMatch(match) {
     lastMatch = match;
+    if (window.ThemeRuntime) window.ThemeRuntime.updateLive(match);
     renderBar(match);
     if (graphic?.type === 'summary') renderSummary(match, graphic.config);
     if (graphic?.type === 'custom') renderCustom(match, graphic.config);
