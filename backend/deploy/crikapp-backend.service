@@ -1,0 +1,22 @@
+[Unit]
+Description=CrikApp backend (Express API, admin, overlay)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=crikapp
+Group=crikapp
+WorkingDirectory=/opt/crikapp/backend
+EnvironmentFile=-/opt/crikapp/backend/.env
+Environment=NODE_ENV=production
+# MediaMTX runs as its own service (crikapp-mediamtx); do not spawn it here too.
+Environment=STREAMING=0
+ExecStart=/usr/bin/node --no-warnings src/index.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

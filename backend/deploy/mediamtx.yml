@@ -1,0 +1,43 @@
+# MediaMTX on the VPS: public RTMP ingest (OBS / phone), HLS out behind Caddy.
+#
+#   OBS  --rtmp://api.acticosinfotech.com:1935/live-->  MediaMTX
+#   app  --https://api.acticosinfotech.com/live/<key>/index.m3u8-->  Caddy --> :8888
+#
+# HLS is bound to loopback only: Caddy is the only public HTTP entry point, so
+# the playlist is served over the same HTTPS origin as the API (no mixed content
+# and no extra port to open).
+
+logLevel: info
+logDestinations: [stdout]
+
+# ---- ingest -----------------------------------------------------------------
+rtmp: true
+rtmpAddress: :1935
+rtmpEncryption: "no"
+
+# ---- playback ---------------------------------------------------------------
+hls: true
+hlsAddress: 127.0.0.1:8888
+hlsAlwaysRemux: true
+hlsVariant: lowLatency
+hlsSegmentDuration: 1s
+hlsPartDuration: 200ms
+hlsAllowOrigins: ["*"]
+
+# Phone "Go live from camera" uses WHIP. Needs 8889/tcp and 8189/udp open.
+# If the VPS has a private IP behind NAT, uncomment and set the public IPv4:
+# webrtcAdditionalHosts: [203.0.113.10]
+webrtc: true
+webrtcAddress: :8889
+webrtcAllowOrigins: ["*"]
+
+# SRT is not used by the app; turn it on only if an encoder needs it.
+srt: false
+
+# Local status endpoint (ssh in and curl it). Not exposed publicly.
+api: true
+apiAddress: 127.0.0.1:9997
+metrics: false
+
+paths:
+  all_others:

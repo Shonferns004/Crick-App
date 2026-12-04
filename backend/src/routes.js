@@ -162,13 +162,26 @@ api.get('/matches', h(async (_req, res) => {
 }));
 
 api.get('/live', h(async (_req, res) => {
-  const rows = await many("SELECT * FROM matches WHERE status = 'live' ORDER BY created_at DESC");
+  // Most recently scored match first, so the overlay follows the game in play
+  // instead of whichever match happened to be created last.
+  const rows = await many(
+    "SELECT * FROM matches WHERE status = 'live' ORDER BY COALESCE(updated_at, created_at) DESC",
+  );
   const views = [];
   for (const m of rows) {
     const view = await liveView(m);
     if (view) views.push(view);
   }
   res.json(views);
+}));
+
+/** One specific match, for an overlay pinned with ?match=<id>. */
+api.get('/live/:id', h(async (req, res) => {
+  const match = await matchRow(req.params.id);
+  if (!match) return res.status(404).json({ error: 'match not found' });
+  const view = await liveView(match);
+  if (!view) return res.status(409).json({ error: 'match has no innings yet' });
+  res.json(view);
 }));
 
 api.get('/matches/:id', h(async (req, res) => {
@@ -205,12 +218,16 @@ api.post('/matches', requireAuth, h(async (req, res) => {
     status: 'live',
     result_text: '',
     created_at: now(),
+    updated_at: now(),
   };
 
   await q(
-    `INSERT INTO matches (id, team_a_id, team_b_id, overs, venue, status, result_text, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    [match.id, match.team_a_id, match.team_b_id, match.overs, match.venue, match.status, match.result_text, match.created_at],
+    `INSERT INTO matches (id, team_a_id, team_b_id, overs, venue, status, result_text, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [
+      match.id, match.team_a_id, match.team_b_id, match.overs, match.venue,
+      match.status, match.result_text, match.created_at, match.updated_at,
+    ],
   );
   await q(
     `INSERT INTO innings (id, match_id, number, batting_team_id, bowling_team_id, target)
@@ -281,6 +298,7 @@ api.post('/matches/:id/balls', requireAuth, h(async (req, res) => {
   );
 
   // Roll the match forward when the innings finishes.
+  await q('UPDATE matches SET updated_at = $1 WHERE id = $2', [now(), match.id]);
   const score = computeInnings(await eventsOf(innings.id), match.overs, innings.target);
   if (score.complete) {
     if (innings.number === 1) {
@@ -344,16 +362,17 @@ api.post('/sync/match', h(async (req, res) => {
     }
 
     await client.query(
-      `INSERT INTO matches (id, team_a_id, team_b_id, overs, venue, status, result_text, created_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+      `INSERT INTO matches (id, team_a_id, team_b_id, overs, venue, status, result_text, created_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
        ON CONFLICT (id) DO UPDATE SET
          team_a_id = EXCLUDED.team_a_id, team_b_id = EXCLUDED.team_b_id,
          overs = EXCLUDED.overs, venue = EXCLUDED.venue,
-         status = EXCLUDED.status, result_text = EXCLUDED.result_text`,
+         status = EXCLUDED.status, result_text = EXCLUDED.result_text,
+         updated_at = EXCLUDED.updated_at`,
       [
         match.id, match.teamAId, match.teamBId, Number(match.overs ?? 20),
         String(match.venue ?? ''), String(match.status ?? 'live'),
-        String(match.resultText ?? ''), Number(match.createdAt ?? now()),
+        String(match.resultText ?? ''), Number(match.createdAt ?? now()), now(),
       ],
     );
 
@@ -612,7 +631,10 @@ api.patch('/admin/matches/:id', requireAdmin, h(async (req, res) => {
   if (!['setup', 'live', 'completed', 'abandoned'].includes(status)) {
     return res.status(400).json({ error: 'invalid status' });
   }
-  const updated = await one('UPDATE matches SET status = $1 WHERE id = $2 RETURNING id', [status, req.params.id]);
+  const updated = await one(
+    'UPDATE matches SET status = $1, updated_at = $2 WHERE id = $3 RETURNING id',
+    [status, now(), req.params.id],
+  );
   if (!updated) return res.status(404).json({ error: 'match not found' });
   res.json({ ok: true });
 }));
