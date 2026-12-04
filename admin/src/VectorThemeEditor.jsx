@@ -589,7 +589,7 @@ export default function VectorThemeEditor({ base, theme, onBack, notify }) {
       <div className="v-main">
         <aside className="v-left">
           <div className="v-left-tabs">
-            {['components', 'layers', 'assets'].map((t) => <button key={t} className={leftTab === t ? 'active' : ''} onClick={() => setLeftTab(t)}>{t}</button>)}
+            {['components', 'layers', 'assets', 'tokens'].map((t) => <button key={t} className={leftTab === t ? 'active' : ''} onClick={() => setLeftTab(t)}>{t}</button>)}
           </div>
 
           {leftTab === 'components' && (
@@ -660,6 +660,28 @@ export default function VectorThemeEditor({ base, theme, onBack, notify }) {
                 </button>
               ))}
               {!assets.length && <p className="muted small">Upload PNG, JPG, WebP or SVG up to 2 MB.</p>}
+            </div>
+          )}
+
+          {leftTab === 'tokens' && (
+            <div className="v-list">
+              <p className="muted small">Global tokens inherit into HTML components and can be referenced as <code>var(--tr-primary)</code>.</p>
+              {[
+                ['primary', 'Primary'], ['secondary', 'Secondary'], ['accent', 'Accent'],
+                ['text', 'Text'], ['muted', 'Muted'], ['panel', 'Panel'], ['border', 'Border'],
+              ].map(([key, label]) => (
+                <label className="v-field" key={key}>
+                  <span>{label}</span>
+                  <div className="v-token">
+                    <input type="color" value={/^#([0-9a-f]{6})$/i.test(tokens[key] || '') ? tokens[key] : '#22d3ee'} onChange={(e) => { dirty.current = true; setTokens({ ...tokens, [key]: e.target.value }); }} />
+                    <input value={tokens[key] || ''} onChange={(e) => { dirty.current = true; setTokens({ ...tokens, [key]: e.target.value }); }} />
+                  </div>
+                </label>
+              ))}
+              <Num label="Radius" value={tokens.radius ?? 12} onChange={(v) => { dirty.current = true; setTokens({ ...tokens, radius: v }); }} />
+              <label className="v-field"><span>Font family</span><input value={tokens.font || ''} onChange={(e) => { dirty.current = true; setTokens({ ...tokens, font: e.target.value }); }} /></label>
+              <label className="v-field"><span>Shadow</span><input value={tokens.shadow || ''} onChange={(e) => { dirty.current = true; setTokens({ ...tokens, shadow: e.target.value }); }} /></label>
+              <label className="v-field"><span>Spacing</span><input value={tokens.spacing || ''} onChange={(e) => { dirty.current = true; setTokens({ ...tokens, spacing: e.target.value }); }} /></label>
             </div>
           )}
         </aside>
