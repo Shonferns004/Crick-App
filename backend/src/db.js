@@ -1,5 +1,8 @@
 import './env.js';
 import pg from 'pg';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const { Pool, types } = pg;
 
@@ -172,4 +175,13 @@ export async function initDb() {
       END IF;
     END $$;
   `);
+
+  // Broadcast theme system (additive; safe to run on every start).
+  const migrationPath = join(
+    dirname(fileURLToPath(import.meta.url)),
+    '..',
+    'migrations',
+    '001_broadcast_themes.sql',
+  );
+  await pool.query(readFileSync(migrationPath, 'utf8'));
 }

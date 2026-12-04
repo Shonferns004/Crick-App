@@ -38,25 +38,36 @@ class LiveSettings {
   }
 
   /// HLS playlist the app plays and the watch page uses.
-  String get playlistUrl => '$_scheme://$_hlsAuthority/live/$streamKey/index.m3u8';
+  String get playlistUrl =>
+      '$_scheme://$_hlsAuthority/live/$streamKey/index.m3u8';
 
   /// WebRTC/WHEP endpoint MediaMTX exposes — lower latency than HLS.
   String get whepHint => '$_scheme://$_hlsAuthority/live/$streamKey';
 
-  bool get isConfigured => host.trim().isNotEmpty && streamKey.trim().isNotEmpty;
+  bool get isConfigured =>
+      host.trim().isNotEmpty && streamKey.trim().isNotEmpty;
 
-  LiveSettings copyWith({String? host, int? rtmpPort, int? hlsPort, bool? secure, String? streamKey}) => LiveSettings(
-        host: host ?? this.host,
-        rtmpPort: rtmpPort ?? this.rtmpPort,
-        hlsPort: hlsPort ?? this.hlsPort,
-        secure: secure ?? this.secure,
-        streamKey: streamKey ?? this.streamKey,
-      );
+  LiveSettings copyWith({
+    String? host,
+    int? rtmpPort,
+    int? hlsPort,
+    bool? secure,
+    String? streamKey,
+  }) => LiveSettings(
+    host: host ?? this.host,
+    rtmpPort: rtmpPort ?? this.rtmpPort,
+    hlsPort: hlsPort ?? this.hlsPort,
+    secure: secure ?? this.secure,
+    streamKey: streamKey ?? this.streamKey,
+  );
 
   static String generateKey() {
     const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
     final rand = Random.secure();
-    return List.generate(12, (_) => alphabet[rand.nextInt(alphabet.length)]).join();
+    return List.generate(
+      12,
+      (_) => alphabet[rand.nextInt(alphabet.length)],
+    ).join();
   }
 }
 

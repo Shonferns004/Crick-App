@@ -58,35 +58,52 @@ class Player {
   final String? teamId;
   final DateTime? createdAt;
 
-  Player copyWith({String? name, PlayerRole? role, BattingStyle? battingStyle, BowlingStyle? bowlingStyle, String? teamId}) => Player(
-        id: id,
-        name: name ?? this.name,
-        role: role ?? this.role,
-        battingStyle: battingStyle ?? this.battingStyle,
-        bowlingStyle: bowlingStyle ?? this.bowlingStyle,
-        teamId: teamId ?? this.teamId,
-        createdAt: createdAt,
-      );
+  Player copyWith({
+    String? name,
+    PlayerRole? role,
+    BattingStyle? battingStyle,
+    BowlingStyle? bowlingStyle,
+    String? teamId,
+  }) => Player(
+    id: id,
+    name: name ?? this.name,
+    role: role ?? this.role,
+    battingStyle: battingStyle ?? this.battingStyle,
+    bowlingStyle: bowlingStyle ?? this.bowlingStyle,
+    teamId: teamId ?? this.teamId,
+    createdAt: createdAt,
+  );
 
   Map<String, Object?> toMap() => {
-        'id': id,
-        'name': name,
-        'role': role.name,
-        'batting_style': battingStyle.name,
-        'bowling_style': bowlingStyle.name,
-        'team_id': teamId,
-        'created_at': (createdAt ?? DateTime.now()).millisecondsSinceEpoch,
-      };
+    'id': id,
+    'name': name,
+    'role': role.name,
+    'batting_style': battingStyle.name,
+    'bowling_style': bowlingStyle.name,
+    'team_id': teamId,
+    'created_at': (createdAt ?? DateTime.now()).millisecondsSinceEpoch,
+  };
 
   static Player fromMap(Map<String, Object?> m) => Player(
-        id: m['id'] as String,
-        name: m['name'] as String,
-        role: PlayerRole.values.firstWhere((e) => e.name == m['role'], orElse: () => PlayerRole.batter),
-        battingStyle: BattingStyle.values.firstWhere((e) => e.name == m['batting_style'], orElse: () => BattingStyle.rightHanded),
-        bowlingStyle: BowlingStyle.values.firstWhere((e) => e.name == m['bowling_style'], orElse: () => BowlingStyle.none),
-        teamId: m['team_id'] as String?,
-        createdAt: DateTime.fromMillisecondsSinceEpoch((m['created_at'] as int?) ?? 0),
-      );
+    id: m['id'] as String,
+    name: m['name'] as String,
+    role: PlayerRole.values.firstWhere(
+      (e) => e.name == m['role'],
+      orElse: () => PlayerRole.batter,
+    ),
+    battingStyle: BattingStyle.values.firstWhere(
+      (e) => e.name == m['batting_style'],
+      orElse: () => BattingStyle.rightHanded,
+    ),
+    bowlingStyle: BowlingStyle.values.firstWhere(
+      (e) => e.name == m['bowling_style'],
+      orElse: () => BowlingStyle.none,
+    ),
+    teamId: m['team_id'] as String?,
+    createdAt: DateTime.fromMillisecondsSinceEpoch(
+      (m['created_at'] as int?) ?? 0,
+    ),
+  );
 }
 
 class Team {
@@ -107,28 +124,30 @@ class Team {
   Color get color => Color(colorValue);
 
   Team copyWith({String? name, String? shortName, int? colorValue}) => Team(
-        id: id,
-        name: name ?? this.name,
-        shortName: shortName ?? this.shortName,
-        colorValue: colorValue ?? this.colorValue,
-        createdAt: createdAt,
-      );
+    id: id,
+    name: name ?? this.name,
+    shortName: shortName ?? this.shortName,
+    colorValue: colorValue ?? this.colorValue,
+    createdAt: createdAt,
+  );
 
   Map<String, Object?> toMap() => {
-        'id': id,
-        'name': name,
-        'short_name': shortName,
-        'color': colorValue,
-        'created_at': (createdAt ?? DateTime.now()).millisecondsSinceEpoch,
-      };
+    'id': id,
+    'name': name,
+    'short_name': shortName,
+    'color': colorValue,
+    'created_at': (createdAt ?? DateTime.now()).millisecondsSinceEpoch,
+  };
 
   static Team fromMap(Map<String, Object?> m) => Team(
-        id: m['id'] as String,
-        name: m['name'] as String,
-        shortName: m['short_name'] as String,
-        colorValue: (m['color'] as int?) ?? 0xFF1B5E20,
-        createdAt: DateTime.fromMillisecondsSinceEpoch((m['created_at'] as int?) ?? 0),
-      );
+    id: m['id'] as String,
+    name: m['name'] as String,
+    shortName: m['short_name'] as String,
+    colorValue: (m['color'] as int?) ?? 0xFF1B5E20,
+    createdAt: DateTime.fromMillisecondsSinceEpoch(
+      (m['created_at'] as int?) ?? 0,
+    ),
+  );
 }
 
 enum MatchStatus { setup, live, completed, abandoned }
@@ -162,47 +181,61 @@ class Match {
   final DateTime? completedAt;
   final String resultText;
 
-  Match copyWith({MatchStatus? status, String? resultText, DateTime? completedAt}) => Match(
-        id: id,
-        teamAId: teamAId,
-        teamBId: teamBId,
-        overs: overs,
-        tossWinnerId: tossWinnerId,
-        tossDecision: tossDecision,
-        venue: venue,
-        status: status ?? this.status,
-        createdAt: createdAt,
-        completedAt: completedAt ?? this.completedAt,
-        resultText: resultText ?? this.resultText,
-      );
+  Match copyWith({
+    MatchStatus? status,
+    String? resultText,
+    DateTime? completedAt,
+  }) => Match(
+    id: id,
+    teamAId: teamAId,
+    teamBId: teamBId,
+    overs: overs,
+    tossWinnerId: tossWinnerId,
+    tossDecision: tossDecision,
+    venue: venue,
+    status: status ?? this.status,
+    createdAt: createdAt,
+    completedAt: completedAt ?? this.completedAt,
+    resultText: resultText ?? this.resultText,
+  );
 
   Map<String, Object?> toMap() => {
-        'id': id,
-        'team_a_id': teamAId,
-        'team_b_id': teamBId,
-        'overs': overs,
-        'toss_winner_id': tossWinnerId,
-        'toss_decision': tossDecision.name,
-        'venue': venue,
-        'status': status.name,
-        'created_at': (createdAt ?? DateTime.now()).millisecondsSinceEpoch,
-        'completed_at': completedAt?.millisecondsSinceEpoch,
-        'result_text': resultText,
-      };
+    'id': id,
+    'team_a_id': teamAId,
+    'team_b_id': teamBId,
+    'overs': overs,
+    'toss_winner_id': tossWinnerId,
+    'toss_decision': tossDecision.name,
+    'venue': venue,
+    'status': status.name,
+    'created_at': (createdAt ?? DateTime.now()).millisecondsSinceEpoch,
+    'completed_at': completedAt?.millisecondsSinceEpoch,
+    'result_text': resultText,
+  };
 
   static Match fromMap(Map<String, Object?> m) => Match(
-        id: m['id'] as String,
-        teamAId: m['team_a_id'] as String,
-        teamBId: m['team_b_id'] as String,
-        overs: m['overs'] as int,
-        tossWinnerId: m['toss_winner_id'] as String,
-        tossDecision: TossDecision.values.firstWhere((e) => e.name == m['toss_decision'], orElse: () => TossDecision.bat),
-        venue: (m['venue'] as String?) ?? '',
-        status: MatchStatus.values.firstWhere((e) => e.name == m['status'], orElse: () => MatchStatus.setup),
-        createdAt: DateTime.fromMillisecondsSinceEpoch((m['created_at'] as int?) ?? 0),
-        completedAt: (m['completed_at'] as int?) == null ? null : DateTime.fromMillisecondsSinceEpoch(m['completed_at'] as int),
-        resultText: (m['result_text'] as String?) ?? '',
-      );
+    id: m['id'] as String,
+    teamAId: m['team_a_id'] as String,
+    teamBId: m['team_b_id'] as String,
+    overs: m['overs'] as int,
+    tossWinnerId: m['toss_winner_id'] as String,
+    tossDecision: TossDecision.values.firstWhere(
+      (e) => e.name == m['toss_decision'],
+      orElse: () => TossDecision.bat,
+    ),
+    venue: (m['venue'] as String?) ?? '',
+    status: MatchStatus.values.firstWhere(
+      (e) => e.name == m['status'],
+      orElse: () => MatchStatus.setup,
+    ),
+    createdAt: DateTime.fromMillisecondsSinceEpoch(
+      (m['created_at'] as int?) ?? 0,
+    ),
+    completedAt: (m['completed_at'] as int?) == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(m['completed_at'] as int),
+    resultText: (m['result_text'] as String?) ?? '',
+  );
 }
 
 /// One innings of a match. The scoring engine derives everything else.
@@ -224,27 +257,32 @@ class Innings {
   final int? target;
 
   Map<String, Object?> toMap() => {
-        'id': id,
-        'match_id': matchId,
-        'batting_team_id': battingTeamId,
-        'bowling_team_id': bowlingTeamId,
-        'number': number,
-        'target': target,
-      };
+    'id': id,
+    'match_id': matchId,
+    'batting_team_id': battingTeamId,
+    'bowling_team_id': bowlingTeamId,
+    'number': number,
+    'target': target,
+  };
 
   static Innings fromMap(Map<String, Object?> m) => Innings(
-        id: m['id'] as String,
-        matchId: m['match_id'] as String,
-        battingTeamId: m['batting_team_id'] as String,
-        bowlingTeamId: m['bowling_team_id'] as String,
-        number: m['number'] as int,
-        target: m['target'] as int?,
-      );
+    id: m['id'] as String,
+    matchId: m['match_id'] as String,
+    battingTeamId: m['batting_team_id'] as String,
+    bowlingTeamId: m['bowling_team_id'] as String,
+    number: m['number'] as int,
+    target: m['target'] as int?,
+  );
 }
 
 /// Which players are in a match, and their batting order.
 class MatchPlayer {
-  const MatchPlayer({required this.matchId, required this.teamId, required this.playerId, required this.battingOrder});
+  const MatchPlayer({
+    required this.matchId,
+    required this.teamId,
+    required this.playerId,
+    required this.battingOrder,
+  });
 
   final String matchId;
   final String teamId;
@@ -252,18 +290,18 @@ class MatchPlayer {
   final int battingOrder;
 
   Map<String, Object?> toMap() => {
-        'match_id': matchId,
-        'team_id': teamId,
-        'player_id': playerId,
-        'batting_order': battingOrder,
-      };
+    'match_id': matchId,
+    'team_id': teamId,
+    'player_id': playerId,
+    'batting_order': battingOrder,
+  };
 
   static MatchPlayer fromMap(Map<String, Object?> m) => MatchPlayer(
-        matchId: m['match_id'] as String,
-        teamId: m['team_id'] as String,
-        playerId: m['player_id'] as String,
-        battingOrder: m['batting_order'] as int,
-      );
+    matchId: m['match_id'] as String,
+    teamId: m['team_id'] as String,
+    playerId: m['player_id'] as String,
+    battingOrder: m['batting_order'] as int,
+  );
 }
 
 enum ExtraType { none, wide, noBall, bye, legBye, penalty }
@@ -317,39 +355,48 @@ class BallEvent {
   final String? fielderId;
 
   int get totalRuns => runsBat + extraRuns;
-  bool get isLegalDelivery => extraType != ExtraType.wide && extraType != ExtraType.noBall;
+  bool get isLegalDelivery =>
+      extraType != ExtraType.wide && extraType != ExtraType.noBall;
 
   Map<String, Object?> toMap() => {
-        'id': id,
-        'innings_id': inningsId,
-        'seq': seq,
-        'batter_id': batterId,
-        'non_striker_id': nonStrikerId,
-        'bowler_id': bowlerId,
-        'runs_bat': runsBat,
-        'extra_runs': extraRuns,
-        'extra_type': extraType.name,
-        'is_wicket': isWicket ? 1 : 0,
-        'wicket_type': wicketType?.name,
-        'dismissed_player_id': dismissedPlayerId,
-        'fielder_id': fielderId,
-      };
+    'id': id,
+    'innings_id': inningsId,
+    'seq': seq,
+    'batter_id': batterId,
+    'non_striker_id': nonStrikerId,
+    'bowler_id': bowlerId,
+    'runs_bat': runsBat,
+    'extra_runs': extraRuns,
+    'extra_type': extraType.name,
+    'is_wicket': isWicket ? 1 : 0,
+    'wicket_type': wicketType?.name,
+    'dismissed_player_id': dismissedPlayerId,
+    'fielder_id': fielderId,
+  };
 
   static BallEvent fromMap(Map<String, Object?> m) => BallEvent(
-        id: m['id'] as String,
-        inningsId: m['innings_id'] as String,
-        seq: m['seq'] as int,
-        batterId: m['batter_id'] as String,
-        nonStrikerId: m['non_striker_id'] as String,
-        bowlerId: m['bowler_id'] as String,
-        runsBat: (m['runs_bat'] as int?) ?? 0,
-        extraRuns: (m['extra_runs'] as int?) ?? 0,
-        extraType: ExtraType.values.firstWhere((e) => e.name == m['extra_type'], orElse: () => ExtraType.none),
-        isWicket: (m['is_wicket'] as int? ?? 0) == 1,
-        wicketType: m['wicket_type'] == null ? null : WicketType.values.firstWhere((e) => e.name == m['wicket_type'], orElse: () => WicketType.bowled),
-        dismissedPlayerId: m['dismissed_player_id'] as String?,
-        fielderId: m['fielder_id'] as String?,
-      );
+    id: m['id'] as String,
+    inningsId: m['innings_id'] as String,
+    seq: m['seq'] as int,
+    batterId: m['batter_id'] as String,
+    nonStrikerId: m['non_striker_id'] as String,
+    bowlerId: m['bowler_id'] as String,
+    runsBat: (m['runs_bat'] as int?) ?? 0,
+    extraRuns: (m['extra_runs'] as int?) ?? 0,
+    extraType: ExtraType.values.firstWhere(
+      (e) => e.name == m['extra_type'],
+      orElse: () => ExtraType.none,
+    ),
+    isWicket: (m['is_wicket'] as int? ?? 0) == 1,
+    wicketType: m['wicket_type'] == null
+        ? null
+        : WicketType.values.firstWhere(
+            (e) => e.name == m['wicket_type'],
+            orElse: () => WicketType.bowled,
+          ),
+    dismissedPlayerId: m['dismissed_player_id'] as String?,
+    fielderId: m['fielder_id'] as String?,
+  );
 
   /// Human readable, the way a scorecard margin shows it.
   String get display {

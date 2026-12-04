@@ -54,7 +54,12 @@ class BowlerStat {
 }
 
 class FallOfWicket {
-  const FallOfWicket({required this.score, required this.wicket, required this.overText, required this.playerId});
+  const FallOfWicket({
+    required this.score,
+    required this.wicket,
+    required this.overText,
+    required this.playerId,
+  });
   final int score;
   final int wicket;
   final String overText;
@@ -110,7 +115,8 @@ class InningsState {
   final int? target;
   final List<String> yetToBat;
 
-  int get extrasTotal => extrasWide + extrasNoBall + extrasBye + extrasLegBye + extrasPenalty;
+  int get extrasTotal =>
+      extrasWide + extrasNoBall + extrasBye + extrasLegBye + extrasPenalty;
 
   String get oversText => '${legalBalls ~/ 6}.${legalBalls % 6}';
 
@@ -126,10 +132,12 @@ class InningsState {
     return need / (ballsRemaining / 6);
   }
 
-  int? get runsNeeded => target == null ? null : (target! - runs).clamp(0, 9999);
+  int? get runsNeeded =>
+      target == null ? null : (target! - runs).clamp(0, 9999);
 
   BatterStat? get striker => strikerId == null ? null : batters[strikerId];
-  BatterStat? get nonStriker => nonStrikerId == null ? null : batters[nonStrikerId];
+  BatterStat? get nonStriker =>
+      nonStrikerId == null ? null : batters[nonStrikerId];
   BowlerStat? get currentBowler => bowlerId == null ? null : bowlers[bowlerId];
 }
 
@@ -146,7 +154,10 @@ class ScoringEngine {
   }) {
     final batters = <String, BatterStat>{};
     for (var i = 0; i < battingOrder.length; i++) {
-      batters[battingOrder[i]] = BatterStat(playerId: battingOrder[i], battingOrder: i);
+      batters[battingOrder[i]] = BatterStat(
+        playerId: battingOrder[i],
+        battingOrder: i,
+      );
     }
     final bowlers = <String, BowlerStat>{};
     final fow = <FallOfWicket>[];
@@ -169,7 +180,8 @@ class ScoringEngine {
     final overLegal = <int, int>{};
 
     String takeNextBatter() {
-      while (nextBatter < battingOrder.length && batters[battingOrder[nextBatter]]!.isOut) {
+      while (nextBatter < battingOrder.length &&
+          batters[battingOrder[nextBatter]]!.isOut) {
         nextBatter++;
       }
       if (nextBatter >= battingOrder.length) return '';
@@ -195,14 +207,19 @@ class ScoringEngine {
       if (striker != null) striker.atCrease = true;
       if (nonStriker != null) nonStriker.atCrease = true;
 
-      final bowler = bowlers.putIfAbsent(e.bowlerId, () => BowlerStat(playerId: e.bowlerId));
+      final bowler = bowlers.putIfAbsent(
+        e.bowlerId,
+        () => BowlerStat(playerId: e.bowlerId),
+      );
 
       final isWide = e.extraType == ExtraType.wide;
       final isNoBall = e.extraType == ExtraType.noBall;
 
       // Contract: extraRuns is the TOTAL extra awarded, penalty included.
       // A plain wide is extraRuns == 1, a plain no-ball is extraRuns == 1.
-      final batRuns = (e.extraType == ExtraType.none || isNoBall) ? e.runsBat : 0;
+      final batRuns = (e.extraType == ExtraType.none || isNoBall)
+          ? e.runsBat
+          : 0;
       final extras = e.extraRuns;
       final total = batRuns + extras;
 
@@ -262,14 +279,17 @@ class ScoringEngine {
           dismissed.isOut = true;
           dismissed.atCrease = false;
           dismissed.dismissal = _dismissalText(e);
-          fow.add(FallOfWicket(
-            score: runs,
-            wicket: wickets,
-            overText: oversOf(legalBalls),
-            playerId: dismissedId,
-          ));
+          fow.add(
+            FallOfWicket(
+              score: runs,
+              wicket: wickets,
+              overText: oversOf(legalBalls),
+              playerId: dismissedId,
+            ),
+          );
         }
-        if (e.wicketType != null && e.wicketType!.creditedToBowler) bowler.wickets += 1;
+        if (e.wicketType != null && e.wicketType!.creditedToBowler)
+          bowler.wickets += 1;
         partnershipRuns = 0;
         partnershipBalls = 0;
 
@@ -300,7 +320,9 @@ class ScoringEngine {
       }
 
       // Innings completion checks.
-      final allOut = wickets >= battingOrder.length - 1 || (strikerId == null && nonStrikerId == null);
+      final allOut =
+          wickets >= battingOrder.length - 1 ||
+          (strikerId == null && nonStrikerId == null);
       if (target != null && runs >= target) {
         isComplete = true;
         completionReason = 'target';
@@ -360,12 +382,17 @@ class ScoringEngine {
     return '$type (${e.fielderId})';
   }
 
-  static String oversOf(int legalBalls) => '${legalBalls ~/ 6}.${legalBalls % 6}';
+  static String oversOf(int legalBalls) =>
+      '${legalBalls ~/ 6}.${legalBalls % 6}';
 }
 
 /// Result of both innings, plus the margin in words.
 class MatchOutcome {
-  const MatchOutcome({required this.resultText, required this.winnerTeamId, required this.isTie});
+  const MatchOutcome({
+    required this.resultText,
+    required this.winnerTeamId,
+    required this.isTie,
+  });
   final String resultText;
   final String? winnerTeamId;
   final bool isTie;

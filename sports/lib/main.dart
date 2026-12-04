@@ -10,7 +10,8 @@ Future<void> main() async {
   final repository = CricketRepository();
   final state = AppState(repository);
   await state.load();
-  // Push local teams/matches to Neon in the background; never block startup.
+  // Supabase is the only source of truth; wait for the initial pull.
+  await repository.refresh();
   MatchApi(repository).bootstrap();
   runApp(AppScope(state: state, child: const CricketApp()));
 }

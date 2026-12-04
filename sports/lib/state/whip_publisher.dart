@@ -57,7 +57,10 @@ class WhipPublisher extends ChangeNotifier {
         await pc.addTrack(track, stream);
       }
 
-      final offer = await pc.createOffer({'offerToReceiveAudio': false, 'offerToReceiveVideo': false});
+      final offer = await pc.createOffer({
+        'offerToReceiveAudio': false,
+        'offerToReceiveVideo': false,
+      });
       await pc.setLocalDescription(offer);
       await _waitForIce(pc);
 
@@ -90,11 +93,15 @@ class WhipPublisher extends ChangeNotifier {
   Future<void> _waitForIce(RTCPeerConnection pc) {
     final completer = Completer<void>();
     pc.onIceGatheringState = (state) {
-      if (state == RTCIceGatheringState.RTCIceGatheringStateComplete && !completer.isCompleted) {
+      if (state == RTCIceGatheringState.RTCIceGatheringStateComplete &&
+          !completer.isCompleted) {
         completer.complete();
       }
     };
-    return completer.future.timeout(const Duration(seconds: 4), onTimeout: () {});
+    return completer.future.timeout(
+      const Duration(seconds: 4),
+      onTimeout: () {},
+    );
   }
 
   Future<void> stop({bool notify = true}) async {
@@ -116,7 +123,9 @@ class WhipPublisher extends ChangeNotifier {
 
     if (location != null) {
       try {
-        await http.delete(Uri.parse(location)).timeout(const Duration(seconds: 3));
+        await http
+            .delete(Uri.parse(location))
+            .timeout(const Duration(seconds: 3));
       } catch (_) {}
     }
 

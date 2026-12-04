@@ -103,9 +103,18 @@ class _MatchSetupScreenState extends State<MatchSetupScreen> {
     }
     await repo.setMatchPlayers(match.id, players);
 
-    // Upload the new match/teams immediately so it appears on the backend
-    // before the first ball is scored.
-    MatchApi(repo).push(match.id);
+    // The match must exist in Supabase before scoring starts.
+    final saved = await MatchApi(repo).push(match.id);
+    if (!saved) {
+      if (!mounted) return;
+      setState(() => _creating = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Cannot save the match online. Check your connection.'),
+        ),
+      );
+      return;
+    }
 
     if (!mounted) return;
     Navigator.of(context).pushReplacement(

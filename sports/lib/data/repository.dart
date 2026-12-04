@@ -1,181 +1,312 @@
-import 'package:sqflite/sqflite.dart';
-
-import 'database.dart';
+import 'api.dart';
+import 'api_client.dart';
 import 'models.dart';
 
-/// All persistence goes through here. Screens never touch SQL.
+/// Online source of truth. Everything lives in Supabase behind the API; this
+/// class keeps a small in-memory view for the widgets and scoring engine.
 class CricketRepository {
-  CricketRepository({AppDatabase? database}) : _database = database ?? AppDatabase.instance;
+  CricketRepository({ApiClient? client}) : _client = client ?? ApiClient();
 
-  final AppDatabase _database;
+  final ApiClient _client;
 
-  Future<Database> get _db => _database.database;
+  final Map<String, Team> _teams = {};
+  final Map<String, Player> _players = {};
+  final Map<String, Match> _matches = {};
+  final Map<String, Innings> _innings = {};
+  final Map<String, BallEvent> _events = {};
+  final List<MatchPlayer> _matchPlayers = [];
+  final Set<String> _removedTeams = {};
+  final Set<String> _removedPlayers = {};
+
+  bool _loaded = false;
+  bool get loaded => _loaded;
+
+  static Map<String, Object?> _map(dynamic value) =>
+      Map<String, Object?>.from(value as Map);
+
+  static List<dynamic> _list(dynamic value) =>
+      value is List ? value : const <dynamic>[];
+
+  /// Pull the complete state from Supabase. Returns false when offline.
+  Future<bool> refresh() async {
+    final state = await _client.state();
+    if (state == null) return false;
+
+    _teams.clear();
+    _players.clear();
+    _matches.clear();
+    _innings.clear();
+    _events.clear();
+    _matchPlayers.clear();
+
+    for (final raw in _list(state['teams'])) {
+      final team = Team.fromMap(_map(raw));
+      _teams[team.id] = team;
+    }
+    for (final raw in _list(state['players'])) {
+      final player = Player.fromMap(_map(raw));
+      _players[player.id] = player;
+    }
+    for (final raw in _list(state['matches'])) {
+      final match = Match.fromMap(_map(raw));
+      _matches[match.id] = match;
+    }
+    for (final raw in _list(state['innings'])) {
+      final innings = Innings.fromMap(_map(raw));
+      _innings[innings.id] = innings;
+    }
+    for (final raw in _list(state['events'])) {
+      final event = BallEvent.fromMap(_map(raw));
+      _events[event.id] = event;
+    }
+    for (final raw in _list(state['matchPlayers'])) {
+      _matchPlayers.add(MatchPlayer.fromMap(_map(raw)));
+    }
+
+    _removedTeams.clear();
+    _removedPlayers.clear();
+    _loaded = true;
+    return true;
+  }
 
   // ------------------------------------------------------------------ teams
   Future<List<Team>> getTeams() async {
-    final db = await _db;
-    final rows = await db.query('teams', orderBy: 'created_at DESC');
-    return rows.map(Team.fromMap).toList();
+    final list = _teams.values.toList()
+      ..sort(
+        (a, b) =>
+            (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)),
+      );
+    return list;
   }
 
   Future<void> upsertTeam(Team team) async {
-    final db = await _db;
-    await db.insert('teams', team.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    _teams[team.id] = team;
+    _removedTeams.remove(team.id);
+    await _pushCatalog(required: true);
   }
 
   Future<void> deleteTeam(String id) async {
-    final db = await _db;
-    await db.transaction((txn) async {
-      await txn.update('players', {'team_id': null}, where: 'team_id = ?', whereArgs: [id]);
-      await txn.delete('teams', where: 'id = ?', whereArgs: [id]);
-    });
+    _teams.remove(id);
+    _removedTeams.add(id);
+    for (final player
+        in _players.values.where((p) => p.teamId == id).toList()) {
+      _players[player.id] = Player(
+        id: player.id,
+        name: player.name,
+        role: player.role,
+        battingStyle: player.battingStyle,
+        bowlingStyle: player.bowlingStyle,
+        teamId: null,
+        createdAt: player.createdAt,
+      );
+    }
+    await _pushCatalog(required: true);
   }
 
   // ---------------------------------------------------------------- players
   Future<List<Player>> getPlayers({String? teamId}) async {
-    final db = await _db;
-    final rows = teamId == null
-        ? await db.query('players', orderBy: 'name COLLATE NOCASE')
-        : await db.query('players', where: 'team_id = ?', whereArgs: [teamId], orderBy: 'name COLLATE NOCASE');
-    return rows.map(Player.fromMap).toList();
+    final list =
+        _players.values
+            .where((p) => teamId == null || p.teamId == teamId)
+            .toList()
+          ..sort(
+            (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+          );
+    return list;
   }
 
   Future<void> upsertPlayer(Player player) async {
-    final db = await _db;
-    await db.insert('players', player.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    _players[player.id] = player;
+    _removedPlayers.remove(player.id);
+    await _pushCatalog(required: true);
   }
 
   Future<void> deletePlayer(String id) async {
-    final db = await _db;
-    await db.delete('players', where: 'id = ?', whereArgs: [id]);
+    _players.remove(id);
+    _removedPlayers.add(id);
+    await _pushCatalog(required: true);
   }
 
   // ---------------------------------------------------------------- matches
   Future<List<Match>> getMatches({int limit = 100}) async {
-    final db = await _db;
-    final rows = await db.query('matches', orderBy: 'created_at DESC', limit: limit);
-    return rows.map(Match.fromMap).toList();
+    final list = _matches.values.toList()
+      ..sort(
+        (a, b) =>
+            (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)),
+      );
+    return list.take(limit).toList();
   }
 
-  Future<Match?> getMatch(String id) async {
-    final db = await _db;
-    final rows = await db.query('matches', where: 'id = ?', whereArgs: [id], limit: 1);
-    return rows.isEmpty ? null : Match.fromMap(rows.first);
-  }
+  Future<Match?> getMatch(String id) async => _matches[id];
 
   Future<void> upsertMatch(Match match) async {
-    final db = await _db;
-    await db.insert('matches', match.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    _matches[match.id] = match;
   }
 
   Future<void> deleteMatch(String id) async {
-    final db = await _db;
-    await db.transaction((txn) async {
-      final innings = await txn.query('innings', where: 'match_id = ?', whereArgs: [id]);
-      for (final row in innings) {
-        await txn.delete('ball_events', where: 'innings_id = ?', whereArgs: [row['id']]);
-      }
-      await txn.delete('innings', where: 'match_id = ?', whereArgs: [id]);
-      await txn.delete('match_players', where: 'match_id = ?', whereArgs: [id]);
-      await txn.delete('matches', where: 'id = ?', whereArgs: [id]);
-    });
+    final inningsIds = _innings.values
+        .where((i) => i.matchId == id)
+        .map((i) => i.id)
+        .toSet();
+    _matches.remove(id);
+    _innings.removeWhere((_, innings) => innings.matchId == id);
+    _events.removeWhere((_, e) => inningsIds.contains(e.inningsId));
+    _matchPlayers.removeWhere((p) => p.matchId == id);
+    await _client.deleteMatch(id, key: kSyncKey);
   }
 
   // ---------------------------------------------------------------- innings
   Future<List<Innings>> getInnings(String matchId) async {
-    final db = await _db;
-    final rows = await db.query('innings', where: 'match_id = ?', whereArgs: [matchId], orderBy: 'number');
-    return rows.map(Innings.fromMap).toList();
+    final list = _innings.values.where((i) => i.matchId == matchId).toList()
+      ..sort((a, b) => a.number.compareTo(b.number));
+    return list;
   }
 
   Future<void> upsertInnings(Innings innings) async {
-    final db = await _db;
-    await db.insert('innings', innings.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    _innings[innings.id] = innings;
   }
 
   // ------------------------------------------------------------ match squad
-  Future<List<MatchPlayer>> getMatchPlayers(String matchId, {String? teamId}) async {
-    final db = await _db;
-    final rows = teamId == null
-        ? await db.query('match_players', where: 'match_id = ?', whereArgs: [matchId], orderBy: 'batting_order')
-        : await db.query('match_players',
-            where: 'match_id = ? AND team_id = ?', whereArgs: [matchId, teamId], orderBy: 'batting_order');
-    return rows.map(MatchPlayer.fromMap).toList();
+  Future<List<MatchPlayer>> getMatchPlayers(
+    String matchId, {
+    String? teamId,
+  }) async {
+    final list =
+        _matchPlayers
+            .where(
+              (p) =>
+                  p.matchId == matchId &&
+                  (teamId == null || p.teamId == teamId),
+            )
+            .toList()
+          ..sort((a, b) => a.battingOrder.compareTo(b.battingOrder));
+    return list;
   }
 
-  Future<void> setMatchPlayers(String matchId, List<MatchPlayer> players) async {
-    final db = await _db;
-    await db.transaction((txn) async {
-      await txn.delete('match_players', where: 'match_id = ?', whereArgs: [matchId]);
-      final batch = txn.batch();
-      for (final player in players) {
-        batch.insert('match_players', player.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
-      }
-      await batch.commit(noResult: true);
-    });
+  Future<void> setMatchPlayers(
+    String matchId,
+    List<MatchPlayer> players,
+  ) async {
+    _matchPlayers.removeWhere((p) => p.matchId == matchId);
+    _matchPlayers.addAll(players);
   }
 
   // ----------------------------------------------------------------- events
   Future<List<BallEvent>> getEvents(String inningsId) async {
-    final db = await _db;
-    final rows = await db.query('ball_events', where: 'innings_id = ?', whereArgs: [inningsId], orderBy: 'seq');
-    return rows.map(BallEvent.fromMap).toList();
+    final list = _events.values.where((e) => e.inningsId == inningsId).toList()
+      ..sort((a, b) => a.seq.compareTo(b.seq));
+    return list;
   }
 
   Future<int> nextSequence(String inningsId) async {
-    final db = await _db;
-    final result = await db.rawQuery(
-      'SELECT COALESCE(MAX(seq), 0) AS m FROM ball_events WHERE innings_id = ?',
-      [inningsId],
-    );
-    return ((result.first['m'] as int?) ?? 0) + 1;
+    var max = 0;
+    for (final e in _events.values) {
+      if (e.inningsId == inningsId && e.seq > max) max = e.seq;
+    }
+    return max + 1;
   }
 
   Future<void> addEvent(BallEvent event) async {
-    final db = await _db;
-    await db.insert('ball_events', event.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    _events[event.id] = event;
   }
 
   Future<void> deleteLastEvent(String inningsId) async {
-    final db = await _db;
-    await db.rawDelete(
-      'DELETE FROM ball_events WHERE innings_id = ? AND seq = (SELECT MAX(seq) FROM ball_events WHERE innings_id = ?)',
-      [inningsId, inningsId],
-    );
+    BallEvent? last;
+    for (final e in _events.values) {
+      if (e.inningsId != inningsId) continue;
+      if (last == null || e.seq > last.seq) last = e;
+    }
+    if (last != null) _events.remove(last.id);
   }
 
   Future<void> deleteEventsForInnings(String inningsId) async {
-    final db = await _db;
-    await db.delete('ball_events', where: 'innings_id = ?', whereArgs: [inningsId]);
+    _events.removeWhere((_, e) => e.inningsId == inningsId);
   }
 
   // ------------------------------------------------------------------ stats
-  /// Local leaderboard. Deliberately computed from raw events so it always
-  /// matches whatever is on the scorecard.
   Future<List<PlayerAggregate>> leaderboard() async {
-    final db = await _db;
-    final rows = await db.rawQuery('''
-      SELECT p.id, p.name,
-             COALESCE(SUM(CASE WHEN e.extra_type IN ('none','noBall') THEN e.runs_bat ELSE 0 END), 0) AS runs,
-             COALESCE(SUM(CASE WHEN e.is_wicket = 1 AND e.wicket_type NOT IN ('runOut','retiredHurt','obstructing','timedOut') THEN 1 ELSE 0 END), 0) AS wickets,
-             COALESCE(SUM(CASE WHEN e.runs_bat = 4 AND e.extra_type IN ('none','noBall') THEN 1 ELSE 0 END), 0) AS fours,
-             COALESCE(SUM(CASE WHEN e.runs_bat = 6 AND e.extra_type IN ('none','noBall') THEN 1 ELSE 0 END), 0) AS sixes
-      FROM players p
-      LEFT JOIN ball_events e ON e.batter_id = p.id OR e.bowler_id = p.id
-      GROUP BY p.id, p.name
-      HAVING runs > 0 OR wickets > 0 OR fours > 0 OR sixes > 0
-      ORDER BY runs DESC, wickets DESC
-    ''');
-    return rows
-        .map((r) => PlayerAggregate(
-              playerId: r['id'] as String,
-              name: r['name'] as String,
-              runs: r['runs'] as int,
-              wickets: r['wickets'] as int,
-              fours: r['fours'] as int,
-              sixes: r['sixes'] as int,
-            ))
-        .toList();
+    final runs = <String, int>{};
+    final wickets = <String, int>{};
+    final fours = <String, int>{};
+    final sixes = <String, int>{};
+
+    void bump(Map<String, int> map, String id, int value) {
+      if (value == 0) return;
+      map[id] = (map[id] ?? 0) + value;
+    }
+
+    for (final e in _events.values) {
+      final batRuns =
+          e.extraType == ExtraType.none || e.extraType == ExtraType.noBall
+          ? e.runsBat
+          : 0;
+      bump(runs, e.batterId, batRuns);
+      if (batRuns == 4) bump(fours, e.batterId, 1);
+      if (batRuns == 6) bump(sixes, e.batterId, 1);
+      if (e.isWicket && e.wicketType?.creditedToBowler == true) {
+        bump(wickets, e.bowlerId, 1);
+      }
+    }
+
+    final ids = <String>{
+      ...runs.keys,
+      ...wickets.keys,
+      ...fours.keys,
+      ...sixes.keys,
+    };
+    final rows =
+        ids
+            .map(
+              (id) => PlayerAggregate(
+                playerId: id,
+                name: _players[id]?.name ?? id,
+                runs: runs[id] ?? 0,
+                wickets: wickets[id] ?? 0,
+                fours: fours[id] ?? 0,
+                sixes: sixes[id] ?? 0,
+              ),
+            )
+            .toList()
+          ..sort((a, b) {
+            final byRuns = b.runs.compareTo(a.runs);
+            return byRuns != 0 ? byRuns : b.wickets.compareTo(a.wickets);
+          });
+    return rows;
+  }
+
+  Future<void> _pushCatalog({bool required = false}) async {
+    final ok = await _client.saveCatalog({
+      'teams': _teams.values
+          .map(
+            (t) => {
+              'id': t.id,
+              'name': t.name,
+              'shortName': t.shortName,
+              'color': t.colorValue,
+            },
+          )
+          .toList(),
+      'players': _players.values
+          .map(
+            (p) => {
+              'id': p.id,
+              'name': p.name,
+              'teamId': p.teamId,
+              'role': p.role.name,
+            },
+          )
+          .toList(),
+      'removedTeamIds': _removedTeams.toList(),
+      'removedPlayerIds': _removedPlayers.toList(),
+    }, key: kSyncKey);
+    if (ok) {
+      _removedTeams.clear();
+      _removedPlayers.clear();
+    } else if (required) {
+      throw Exception(
+        'Cannot reach the CrikApp server. Check your connection.',
+      );
+    }
   }
 }
 

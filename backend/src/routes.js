@@ -156,6 +156,21 @@ api.get('/me', requireAuth, h(async (req, res) => {
   return res.json(user);
 }));
 
+/* ----------------------------------------------------------------------- state */
+
+/** Full snapshot for the online-only Flutter repository. */
+api.get('/state', h(async (_req, res) => {
+  const [teams, players, matches, innings, events, matchPlayers] = await Promise.all([
+    many('SELECT * FROM teams ORDER BY created_at DESC'),
+    many('SELECT * FROM players ORDER BY name'),
+    many('SELECT * FROM matches ORDER BY created_at DESC'),
+    many('SELECT * FROM innings ORDER BY number'),
+    many('SELECT * FROM ball_events ORDER BY seq'),
+    many('SELECT * FROM match_players ORDER BY batting_order'),
+  ]);
+  res.json({ teams, players, matches, innings, events, matchPlayers });
+}));
+
 /* ----------------------------------------------------------------------- teams */
 
 api.get('/teams', h(async (_req, res) => {
@@ -427,7 +442,14 @@ api.post('/match', h(async (req, res) => {
     return res.status(401).json({ error: 'invalid sync key' });
   }
 
-  const { match, teams = [], players = [], innings = [], events = [] } = req.body || {};
+  const {
+    match,
+    teams = [],
+    players = [],
+    innings = [],
+    events = [],
+    matchPlayers = [],
+  } = req.body || {};
   if (!match?.id || !match.teamAId || !match.teamBId) {
     return res.status(400).json({ error: 'match snapshot required' });
   }
@@ -485,17 +507,27 @@ api.post('/match', h(async (req, res) => {
     }
 
     await client.query(
-      `INSERT INTO matches (id, team_a_id, team_b_id, overs, venue, status, result_text, created_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+      `INSERT INTO matches
+         (id, team_a_id, team_b_id, overs, venue, status, result_text,
+          toss_winner_id, toss_decision, created_at, completed_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
        ON CONFLICT (id) DO UPDATE SET
          team_a_id = EXCLUDED.team_a_id, team_b_id = EXCLUDED.team_b_id,
          overs = EXCLUDED.overs, venue = EXCLUDED.venue,
          status = EXCLUDED.status, result_text = EXCLUDED.result_text,
+         toss_winner_id = EXCLUDED.toss_winner_id,
+         toss_decision = EXCLUDED.toss_decision,
+         completed_at = EXCLUDED.completed_at,
          updated_at = EXCLUDED.updated_at`,
       [
         match.id, match.teamAId, match.teamBId, Number(match.overs ?? 20),
         String(match.venue ?? ''), String(match.status ?? 'live'),
-        String(match.resultText ?? ''), Number(match.createdAt ?? now()), now(),
+        String(match.resultText ?? ''),
+        match.tossWinnerId ?? null,
+        String(match.tossDecision ?? 'bat'),
+        Number(match.createdAt ?? now()),
+        match.completedAt == null ? null : Number(match.completedAt),
+        now(),
       ],
     );
 
@@ -527,19 +559,23 @@ api.post('/match', h(async (req, res) => {
       extra_type: String(e.extraType ?? 'none'),
       is_wicket: e.isWicket ? 1 : 0,
       wicket_type: e.wicketType ?? null,
+      dismissed_player_id: e.dismissedPlayerId ?? null,
+      fielder_id: e.fielderId ?? null,
       created_at: now(),
     }));
     await client.query(
       `INSERT INTO ball_events
-         (id, innings_id, seq, batter_id, non_striker_id, bowler_id, runs_bat, extra_runs, extra_type, is_wicket, wicket_type, created_at)
-       SELECT id, innings_id, seq, batter_id, non_striker_id, bowler_id, runs_bat, extra_runs, extra_type, is_wicket, wicket_type, created_at
+         (id, innings_id, seq, batter_id, non_striker_id, bowler_id, runs_bat, extra_runs, extra_type, is_wicket, wicket_type, dismissed_player_id, fielder_id, created_at)
+       SELECT id, innings_id, seq, batter_id, non_striker_id, bowler_id, runs_bat, extra_runs, extra_type, is_wicket, wicket_type, dismissed_player_id, fielder_id, created_at
        FROM jsonb_to_recordset($1::jsonb)
          AS x(id text, innings_id text, seq int, batter_id text, non_striker_id text, bowler_id text,
-              runs_bat int, extra_runs int, extra_type text, is_wicket int, wicket_type text, created_at bigint)
+              runs_bat int, extra_runs int, extra_type text, is_wicket int, wicket_type text,
+              dismissed_player_id text, fielder_id text, created_at bigint)
        ON CONFLICT (id) DO UPDATE SET
          seq = EXCLUDED.seq, batter_id = EXCLUDED.batter_id, non_striker_id = EXCLUDED.non_striker_id,
          bowler_id = EXCLUDED.bowler_id, runs_bat = EXCLUDED.runs_bat, extra_runs = EXCLUDED.extra_runs,
-         extra_type = EXCLUDED.extra_type, is_wicket = EXCLUDED.is_wicket, wicket_type = EXCLUDED.wicket_type`,
+         extra_type = EXCLUDED.extra_type, is_wicket = EXCLUDED.is_wicket, wicket_type = EXCLUDED.wicket_type,
+         dismissed_player_id = EXCLUDED.dismissed_player_id, fielder_id = EXCLUDED.fielder_id`,
       [JSON.stringify(eventRows)],
     );
     await client.query(
@@ -548,6 +584,26 @@ api.post('/match', h(async (req, res) => {
          AND NOT (id = ANY($2::text[]))`,
       [match.id, eventRows.map((e) => e.id)],
     );
+
+    // Match squad (Playing XI / Player Detail graphics).
+    await client.query('DELETE FROM match_players WHERE match_id = $1', [match.id]);
+    if (matchPlayers.length) {
+      const rows = matchPlayers.map((p) => ({
+        match_id: match.id,
+        team_id: p.teamId,
+        player_id: p.playerId,
+        batting_order: Number(p.battingOrder ?? 0),
+      }));
+      await client.query(
+        `INSERT INTO match_players (match_id, team_id, player_id, batting_order)
+         SELECT match_id, team_id, player_id, batting_order
+         FROM jsonb_to_recordset($1::jsonb)
+           AS x(match_id text, team_id text, player_id text, batting_order int)
+         ON CONFLICT (match_id, player_id) DO UPDATE SET
+           team_id = EXCLUDED.team_id, batting_order = EXCLUDED.batting_order`,
+        [JSON.stringify(rows)],
+      );
+    }
 
     await client.query('COMMIT');
   } catch (err) {
@@ -572,10 +628,24 @@ api.post('/catalog', h(async (req, res) => {
     return res.status(401).json({ error: 'invalid sync key' });
   }
 
-  const { teams = [], players = [] } = req.body || {};
+  const {
+    teams = [],
+    players = [],
+    removedTeamIds = [],
+    removedPlayerIds = [],
+  } = req.body || {};
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    if (removedPlayerIds.length) {
+      await client.query('DELETE FROM players WHERE id = ANY($1::text[])', [removedPlayerIds]);
+    }
+    if (removedTeamIds.length) {
+      await client.query('UPDATE players SET team_id = NULL WHERE team_id = ANY($1::text[])', [
+        removedTeamIds,
+      ]);
+      await client.query('DELETE FROM teams WHERE id = ANY($1::text[])', [removedTeamIds]);
+    }
     for (const t of teams) {
       if (!t?.id || !t?.name) continue;
       await client.query(
@@ -609,6 +679,21 @@ api.post('/catalog', h(async (req, res) => {
   }
 
   res.json({ ok: true, teams: teams.length, players: players.length });
+}));
+
+/** Delete a match and everything under it. Used when the app deletes a match. */
+api.delete('/match/:id', h(async (req, res) => {
+  const key = req.headers['x-sync-key'] || req.query.key;
+  if (key !== (process.env.SYNC_KEY || 'cricket')) {
+    return res.status(401).json({ error: 'invalid sync key' });
+  }
+  const matchId = req.params.id;
+  await q('DELETE FROM ball_events WHERE innings_id IN (SELECT id FROM innings WHERE match_id = $1)', [matchId]);
+  await q('DELETE FROM match_players WHERE match_id = $1', [matchId]);
+  await q('DELETE FROM innings WHERE match_id = $1', [matchId]);
+  await q('DELETE FROM match_theme_assignments WHERE match_id = $1', [matchId]);
+  await q('DELETE FROM matches WHERE id = $1', [matchId]);
+  res.json({ ok: true });
 }));
 
 /* ----------------------------------------------------------------------- posts */

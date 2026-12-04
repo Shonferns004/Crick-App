@@ -130,6 +130,22 @@ class ApiClient {
     }
   }
 
+  /// Full app state (teams, players, matches, innings, events, squads).
+  Future<Map<String, dynamic>?> state() async {
+    final base = await baseUrl();
+    if (base == null) return null;
+    try {
+      final res = await http
+          .get(Uri.parse('$base/api/state'))
+          .timeout(_requestTimeout);
+      if (res.statusCode != 200) return null;
+      return jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (_) {
+      _markFailed();
+      return null;
+    }
+  }
+
   Future<List<RemoteTicker>> tickers() async {
     final base = await baseUrl();
     if (base == null) return const [];
@@ -198,6 +214,30 @@ class ApiClient {
         } catch (e) {
           debugPrint('API POST $base$path failed: $e');
           // retry once, then move to the next candidate
+        }
+      }
+    }
+    return false;
+  }
+
+  Future<bool> deleteMatch(String matchId, {required String key}) =>
+      _delete('/api/match/$matchId', key);
+
+  Future<bool> _delete(String path, String key) async {
+    final base = await baseUrl();
+    final bases = <String>[
+      if (base != null) base,
+      ...kApiCandidates.where((b) => !b.contains(base ?? '')),
+    ];
+    for (final b in bases.toSet()) {
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          final res = await http
+              .delete(Uri.parse('$b$path'), headers: {'x-sync-key': key})
+              .timeout(const Duration(seconds: 30));
+          if (res.statusCode >= 200 && res.statusCode < 300) return true;
+        } catch (_) {
+          // retry once
         }
       }
     }

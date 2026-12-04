@@ -3,7 +3,12 @@ import '../data/repository.dart';
 import 'scoring_engine.dart';
 
 class LiveScore {
-  const LiveScore({required this.runs, required this.wickets, required this.overs, required this.battingTeamId});
+  const LiveScore({
+    required this.runs,
+    required this.wickets,
+    required this.overs,
+    required this.battingTeamId,
+  });
   final int runs;
   final int wickets;
   final String overs;
@@ -36,10 +41,18 @@ class LiveScoreReader {
   }
 
   Future<LiveScore> _score(Match match, Innings current) async {
-    final squad = await _repo.getMatchPlayers(match.id, teamId: current.battingTeamId);
+    final squad = await _repo.getMatchPlayers(
+      match.id,
+      teamId: current.battingTeamId,
+    );
     final events = await _repo.getEvents(current.id);
     if (events.isEmpty) {
-      return LiveScore(runs: 0, wickets: 0, overs: '0.0', battingTeamId: current.battingTeamId);
+      return LiveScore(
+        runs: 0,
+        wickets: 0,
+        overs: '0.0',
+        battingTeamId: current.battingTeamId,
+      );
     }
     final state = _engine.compute(
       innings: current,

@@ -2,6 +2,7 @@ import 'api.dart';
 import 'api_client.dart';
 import 'models.dart';
 import 'repository.dart';
+
 import 'package:flutter/foundation.dart';
 
 /// Sends the match to the backend after each ball so the OBS overlay and any
@@ -14,20 +15,21 @@ class MatchApi {
   static bool _running = false;
   static bool _again = false;
 
-  Future<void> push(String matchId) async {
+  Future<bool> push(String matchId) async {
     if (_running) {
       _again = true;
-      return;
+      return false;
     }
     _running = true;
+    var lastOk = false;
     try {
       var retries = 0;
       do {
         _again = false;
-        final ok = await _pushOnce(matchId);
+        lastOk = await _pushOnce(matchId);
         // Render's free tier sleeps; a failed push usually just needs one more
         // attempt after the instance has woken up.
-        if (!ok && retries < 2) {
+        if (!lastOk && retries < 2) {
           retries++;
           await Future.delayed(const Duration(seconds: 10));
           _again = true;
@@ -36,6 +38,7 @@ class MatchApi {
     } finally {
       _running = false;
     }
+    return lastOk;
   }
 
   /// Upload the local team/player catalogue. Called at startup and after a
@@ -65,7 +68,9 @@ class MatchApi {
           )
           .toList(),
     }, key: kSyncKey);
-    debugPrint('CATALOG push teams=${teams.length} players=${players.length} ok=$ok');
+    debugPrint(
+      'CATALOG push teams=${teams.length} players=${players.length} ok=$ok',
+    );
   }
 
   /// Startup catch-up: push the catalogue and any match that has not reached
@@ -96,6 +101,7 @@ class MatchApi {
     }
 
     final teamIds = {match.teamAId, match.teamBId};
+    final matchPlayers = await _repo.getMatchPlayers(matchId);
 
     final payload = {
       'match': {
@@ -106,6 +112,9 @@ class MatchApi {
         'venue': match.venue,
         'status': match.status.name,
         'resultText': match.resultText,
+        'tossWinnerId': match.tossWinnerId,
+        'tossDecision': match.tossDecision.name,
+        'completedAt': match.completedAt?.millisecondsSinceEpoch,
         'createdAt': (match.createdAt ?? DateTime.now()).millisecondsSinceEpoch,
       },
       'teams': teams
@@ -155,6 +164,18 @@ class MatchApi {
               'extraType': e.extraType.name,
               'isWicket': e.isWicket,
               'wicketType': e.wicketType?.name,
+              'dismissedPlayerId': e.dismissedPlayerId,
+              'fielderId': e.fielderId,
+            },
+          )
+          .toList(),
+      'matchPlayers': matchPlayers
+          .map(
+            (p) => {
+              'matchId': p.matchId,
+              'teamId': p.teamId,
+              'playerId': p.playerId,
+              'battingOrder': p.battingOrder,
             },
           )
           .toList(),

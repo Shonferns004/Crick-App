@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
-import '../data/match_api.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import 'skeletons.dart';
@@ -173,9 +172,16 @@ class _TeamEditorScreenState extends State<TeamEditorScreen> {
       colorValue: _color,
       createdAt: widget.team?.createdAt ?? DateTime.now(),
     );
-    await AppScope.of(context).repository.upsertTeam(team);
-    MatchApi(AppScope.of(context).repository).pushCatalog();
-    if (mounted) Navigator.of(context).pop(team);
+    try {
+      await AppScope.of(context).repository.upsertTeam(team);
+      if (mounted) Navigator.of(context).pop(team);
+    } catch (err) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(err.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
   }
 
   @override
@@ -283,9 +289,17 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
     );
     if (player != null) {
       final repo = AppScope.of(context).repository;
-      await repo.upsertPlayer(player);
-      MatchApi(repo).pushCatalog();
-      if (mounted) _load();
+      try {
+        await repo.upsertPlayer(player);
+        if (mounted) _load();
+      } catch (err) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(err.toString().replaceFirst('Exception: ', '')),
+          ),
+        );
+      }
     }
   }
 
@@ -310,8 +324,17 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
       ),
     );
     if (ok == true) {
-      await AppScope.of(context).repository.deleteTeam(widget.team.id);
-      if (mounted) Navigator.of(context).pop();
+      try {
+        await AppScope.of(context).repository.deleteTeam(widget.team.id);
+        if (mounted) Navigator.of(context).pop();
+      } catch (err) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(err.toString().replaceFirst('Exception: ', '')),
+          ),
+        );
+      }
     }
   }
 
@@ -428,9 +451,23 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
                             trailing: IconButton(
                               icon: const Icon(Icons.delete_outline),
                               onPressed: () async {
-                                await AppScope.of(context).repository
-                                    .deletePlayer(p.id);
-                                if (mounted) _load();
+                                try {
+                                  await AppScope.of(context).repository
+                                      .deletePlayer(p.id);
+                                  if (mounted) _load();
+                                } catch (err) {
+                                  if (!mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        err.toString().replaceFirst(
+                                          'Exception: ',
+                                          '',
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }
                               },
                             ),
                           ),
