@@ -7,7 +7,7 @@ const { Pool, types } = pg;
 types.setTypeParser(20, (value) => Number(value));
 
 if (!process.env.DATABASE_URL) {
-  console.error('DATABASE_URL is missing. Put your Neon connection string in backend/.env');
+  console.error('DATABASE_URL is missing. Put your Supabase connection string in backend/.env');
   process.exit(1);
 }
 
@@ -45,7 +45,7 @@ export async function initDb() {
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       short_name TEXT NOT NULL,
-      color INTEGER NOT NULL DEFAULT 3879746,
+      color BIGINT NOT NULL DEFAULT 3879746,
       created_at BIGINT NOT NULL
     );
 
@@ -145,5 +145,8 @@ export async function initDb() {
 
     -- Added later: lets the overlay follow the match that was scored last.
     ALTER TABLE matches ADD COLUMN IF NOT EXISTS updated_at BIGINT;
+
+    -- Flutter colours are 32-bit ARGB (0xFF...), which overflows INTEGER.
+    ALTER TABLE teams ALTER COLUMN color TYPE BIGINT;
   `);
 }

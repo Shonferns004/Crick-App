@@ -2,6 +2,7 @@ import 'api.dart';
 import 'api_client.dart';
 import 'models.dart';
 import 'repository.dart';
+import 'package:flutter/foundation.dart';
 
 /// Sends the match to the backend after each ball so the OBS overlay and any
 /// viewer see the same score. Fire-and-forget: local scoring is unaffected.
@@ -42,7 +43,7 @@ class MatchApi {
   Future<void> pushCatalog() async {
     final teams = await _repo.getTeams();
     final players = await _repo.getPlayers();
-    await ApiClient().saveCatalog({
+    final ok = await ApiClient().saveCatalog({
       'teams': teams
           .map(
             (t) => {
@@ -64,17 +65,21 @@ class MatchApi {
           )
           .toList(),
     }, key: kSyncKey);
+    debugPrint('CATALOG push teams=${teams.length} players=${players.length} ok=$ok');
   }
 
   /// Startup catch-up: push the catalogue and any match that has not reached
   /// the backend yet. Completed matches are already synced when they finished.
   Future<void> bootstrap() async {
+    debugPrint('BOOTSTRAP start');
     await pushCatalog();
     final matches = await _repo.getMatches(limit: 25);
+    debugPrint('BOOTSTRAP matches=${matches.length}');
     for (final m in matches) {
       if (m.status == MatchStatus.completed) continue;
       await push(m.id);
     }
+    debugPrint('BOOTSTRAP done');
   }
 
   Future<bool> _pushOnce(String matchId) async {

@@ -48,7 +48,7 @@ try {
   await initDb();
 } catch (err) {
   console.error('Database init failed:', err.message);
-  console.error('Check DATABASE_URL in backend/.env (Neon connection string).');
+  console.error('Check DATABASE_URL in backend/.env (Supabase connection string).');
   process.exit(1);
 }
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'api.dart';
@@ -192,8 +193,10 @@ class ApiClient {
                 body: jsonEncode(payload),
               )
               .timeout(const Duration(seconds: 60));
+          debugPrint('API POST $base$path -> ${res.statusCode}');
           if (res.statusCode >= 200 && res.statusCode < 300) return true;
-        } catch (_) {
+        } catch (e) {
+          debugPrint('API POST $base$path failed: $e');
           // retry once, then move to the next candidate
         }
       }
