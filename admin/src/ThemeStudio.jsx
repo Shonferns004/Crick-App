@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, fmtDate } from './api.js';
+import VectorThemeEditor from './VectorThemeEditor.jsx';
 
 const SAMPLE = {
   match: { venue: 'Oval Maidan', overs: 20, status: 'live' },
@@ -511,7 +512,7 @@ export default function ThemeStudio({ base, notify }) {
   };
 
   if (editing) {
-    return <ThemeEditor base={base} theme={editing} notify={notify} onBack={() => { setEditing(null); load(); }} />;
+    return <VectorThemeEditor base={base} theme={editing} notify={notify} onBack={() => { setEditing(null); load(); }} />;
   }
 
   return (

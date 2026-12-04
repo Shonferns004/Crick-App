@@ -280,6 +280,175 @@
     return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%"><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--tr-border)"/><ellipse cx="${cx}" cy="${cy}" rx="${r * 0.72}" ry="${r * 0.9}" fill="none" stroke="var(--tr-border)" opacity=".6"/>${lines}</svg>`;
   };
 
+  const resolvePlain = (text, ctx) =>
+    String(text ?? '').replace(/\{\{([\w.]+)\}\}/g, (_, path) => format(getPath(ctx, path)));
+
+  const vEsc = (value) => esc(value);
+  const vAttr = (value) => String(value ?? '').replace(/[<>"']/g, '');
+
+  const vRadius = (x, y, w, h, radii = {}) => {
+    const max = Math.min(w, h) / 2;
+    const tl = Math.min(max, Math.max(0, Number(radii.tl) || 0));
+    const tr = Math.min(max, Math.max(0, Number(radii.tr) || 0));
+    const br = Math.min(max, Math.max(0, Number(radii.br) || 0));
+    const bl = Math.min(max, Math.max(0, Number(radii.bl) || 0));
+    return [
+      `M ${x + tl} ${y}`,
+      `H ${x + w - tr}`,
+      tr ? `A ${tr} ${tr} 0 0 1 ${x + w} ${y + tr}` : `L ${x + w} ${y}`,
+      `V ${y + h - br}`,
+      br ? `A ${br} ${br} 0 0 1 ${x + w - br} ${y + h}` : `L ${x + w} ${y + h}`,
+      `H ${x + bl}`,
+      bl ? `A ${bl} ${bl} 0 0 1 ${x} ${y + h - bl}` : `L ${x} ${y + h}`,
+      `V ${y + tl}`,
+      tl ? `A ${tl} ${tl} 0 0 1 ${x + tl} ${y}` : `L ${x} ${y}`,
+      'Z',
+    ].join(' ');
+  };
+
+  const vPolygon = (type, w, h) => {
+    if (type === 'triangle') return `${w / 2},0 ${w},${h} 0,${h}`;
+    const sides = type === 'star' ? 10 : type === 'polygon' ? 6 : 6;
+    const cx = w / 2;
+    const cy = h / 2;
+    const outer = Math.min(w, h) / 2;
+    const inner = outer * 0.45;
+    return Array.from({ length: sides }, (_, i) => {
+      const angle = -Math.PI / 2 + (i * Math.PI) / (sides / 2);
+      const radius = type === 'star' && i % 2 ? inner : outer;
+      return `${cx + Math.cos(angle) * radius},${cy + Math.sin(angle) * radius}`;
+    }).join(' ');
+  };
+
+  const vFill = (o, defs) => {
+    const fill = o.fill || {};
+    if (fill.type === 'linear' || fill.type === 'radial') {
+      const id = `vg-${o.id}`;
+      const stops = Array.isArray(fill.stops) ? fill.stops : [fill.color || '#22d3ee', '#3b82f6'];
+      defs.push(
+        fill.type === 'linear'
+          ? `<linearGradient id="${id}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${vAttr(stops[0])}"/><stop offset="100%" stop-color="${vAttr(stops[1] || stops[0])}"/></linearGradient>`
+          : `<radialGradient id="${id}"><stop offset="0%" stop-color="${vAttr(stops[0])}"/><stop offset="100%" stop-color="${vAttr(stops[1] || stops[0])}"/></radialGradient>`,
+      );
+      return `url(#${id})`;
+    }
+    return vAttr(fill.color || 'transparent');
+  };
+
+  const vFilter = (o, defs) => {
+    const shadow = o.shadow || {};
+    const blur = Number(o.blur) || 0;
+    if (!shadow.enabled && !blur) return '';
+    const id = `vf-${o.id}`;
+    defs.push(
+      `<filter id="${id}" x="-60%" y="-60%" width="220%" height="220%">${shadow.enabled ? `<feDropShadow dx="${Number(shadow.x) || 0}" dy="${Number(shadow.y) || 0}" stdDeviation="${Number(shadow.blur) || 0}" flood-color="${vAttr(shadow.color || 'rgba(0,0,0,.45)')}"/>` : ''}${blur > 0 ? `<feGaussianBlur stdDeviation="${blur}"/>` : ''}</filter>`,
+    );
+    return `url(#${id})`;
+  };
+
+  const vPathFromPoints = (points, closed) => {
+    if (!points?.length) return '';
+    const p = (pt) => `${Number(pt.x).toFixed(2)} ${Number(pt.y).toFixed(2)}`;
+    const c = (pt) => `${Number(pt.outX ?? pt.x).toFixed(2)} ${Number(pt.outY ?? pt.y).toFixed(2)} ${Number(pt.inX ?? pt.x).toFixed(2)} ${Number(pt.inY ?? pt.y).toFixed(2)}`;
+    let d = `M ${p(points[0])}`;
+    for (let i = 0; i < points.length - 1; i++) d += ` C ${c(points[i])} ${p(points[i + 1])}`;
+    if (closed) d += ` C ${c(points[points.length - 1])} ${p(points[0])} Z`;
+    return d;
+  };
+
+  const vCondition = (o, ctx) => {
+    const condition = o.text?.condition || {};
+    if (!condition.field) return true;
+    const left = getPath(ctx, condition.field);
+    const right = condition.value;
+    switch (condition.op) {
+      case 'eq': return String(left) === String(right);
+      case 'neq': return String(left) !== String(right);
+      case 'gt': return Number(left) > Number(right);
+      case 'lt': return Number(left) < Number(right);
+      case 'falsy': return !left;
+      default: return Boolean(left);
+    }
+  };
+
+  const vContent = (text, ctx) => {
+    const raw = text?.content || '';
+    const value = resolvePlain(raw, ctx) || text?.fallback || '';
+    return `${text?.prefix || ''}${value}${text?.suffix || ''}`;
+  };
+
+  const vAnimation = (o, css) => {
+    const keyframes = Array.isArray(o.keyframes) ? [...o.keyframes].sort((a, b) => a.time - b.time) : [];
+    if (keyframes.length) {
+      const name = `vk-${o.id}`;
+      const frames = keyframes.map((frame) => {
+        const time = Math.max(0, Math.min(100, Number(frame.time) || 0));
+        const value = Number(frame.value);
+        const rule =
+          frame.property === 'translateX' ? `transform:translateX(${value}px)` :
+          frame.property === 'translateY' ? `transform:translateY(${value}px)` :
+          frame.property === 'scale' ? `transform:scale(${value})` :
+          frame.property === 'rotation' ? `transform:rotate(${value}deg)` :
+          frame.property === 'opacity' ? `opacity:${value / 100}` :
+          `filter:blur(${value}px)`;
+        return `${time}%{${rule}}`;
+      }).join('');
+      css.push(`@keyframes ${name}{${frames}}`);
+      return `animation:${name} ${Number(o.animation?.duration) || 420}ms ${o.animation?.easing || 'ease-out'} ${Number(o.animation?.delay) || 0}ms both;`;
+    }
+    const preset = {
+      'fade-in': 'fade-up',
+      'slide-left': 'slide-in',
+      'slide-right': 'slide-in',
+      pop: 'zoom-in',
+      glow: 'fade-up',
+    }[o.animation?.in] || o.animation?.in;
+    if (!preset || preset === 'none') return '';
+    return `animation:${preset} ${Number(o.animation?.duration) || 420}ms ${o.animation?.easing || 'ease-out'} ${Number(o.animation?.delay) || 0}ms both;`;
+  };
+
+  const vObject = (o, ctx, defs, css) => {
+    if (!o || o.hidden || !vCondition(o, ctx)) return '';
+    const fill = vFill(o, defs);
+    const filter = vFilter(o, defs);
+    const transform = `translate(${Number(o.x) || 0} ${Number(o.y) || 0}) rotate(${Number(o.rotation) || 0} ${(Number(o.w) || 0) / 2} ${(Number(o.h) || 0) / 2})`;
+    const common = `fill="${fill}" stroke="${vAttr(o.stroke?.color || 'transparent')}" stroke-width="${Number(o.stroke?.width) || 0}" opacity="${Number(o.opacity ?? 1)}" ${filter ? `filter="${filter}"` : ''} style="mix-blend-mode:${vAttr(o.blend || 'normal')};${vAnimation(o, css)}"`;
+    const children = () => (o.children || []).map((child) => vObject(child, ctx, defs, css)).join('');
+    if (o.type === 'group') return `<g transform="${transform}">${children()}</g>`;
+    if (o.type === 'text') {
+      if (!vCondition(o, ctx)) return '';
+      return `<g transform="${transform}" opacity="${Number(o.opacity ?? 1)}" style="mix-blend-mode:${vAttr(o.blend || 'normal')};${vAnimation(o, css)}"><foreignObject x="0" y="0" width="${o.w}" height="${o.h}"><div xmlns="http://www.w3.org/1999/xhtml" style="width:100%;height:100%;display:flex;align-items:flex-start;justify-content:${o.text?.align === 'center' ? 'center' : o.text?.align === 'right' ? 'flex-end' : 'flex-start'};color:${vAttr(o.text?.color || '#fff')};font-family:${vAttr(o.text?.fontFamily || 'inherit')};font-size:${Number(o.text?.fontSize) || 32}px;font-weight:${Number(o.text?.weight) || 800};line-height:${Number(o.text?.lineHeight) || 1.1};letter-spacing:${Number(o.text?.letterSpacing) || 0}px;text-align:${vAttr(o.text?.align || 'left')};text-transform:${o.text?.transform === 'uppercase' ? 'uppercase' : o.text?.transform === 'lowercase' ? 'lowercase' : 'none'};white-space:pre-wrap;overflow:hidden;${filter ? `filter:${filter};` : ''}">${vEsc(vContent(o.text, ctx))}</div></foreignObject></g>`;
+    }
+    if (o.type === 'image') {
+      const clip = `vc-${o.id}`;
+      defs.push(`<clipPath id="${clip}"><path d="${vRadius(0, 0, o.w, o.h, o.radii)}"/></clipPath>`);
+      return `<g transform="${transform}"><image href="${vAttr(o.image?.src || '')}" x="0" y="0" width="${o.w}" height="${o.h}" preserveAspectRatio="${o.image?.fit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice'}" clip-path="url(#${clip})" opacity="${Number(o.opacity ?? 1)}" ${filter ? `filter="${filter}"` : ''} style="mix-blend-mode:${vAttr(o.blend || 'normal')};${vAnimation(o, css)}"/></g>`;
+    }
+    if (o.type === 'ellipse') return `<g transform="${transform}"><ellipse cx="${o.w / 2}" cy="${o.h / 2}" rx="${o.w / 2}" ry="${o.h / 2}" ${common}/></g>`;
+    if (o.type === 'line') return `<g transform="${transform}"><line x1="0" y1="${o.h / 2}" x2="${o.w}" y2="${o.h / 2}" stroke="${vAttr(o.stroke?.color || fill)}" stroke-width="${Math.max(1, Number(o.stroke?.width) || 2)}" opacity="${Number(o.opacity ?? 1)}" ${filter ? `filter="${filter}"` : ''} style="${vAnimation(o, css)}"/></g>`;
+    if (o.type === 'arrow') {
+      const id = `va-${o.id}`;
+      defs.push(`<marker id="${id}" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="${vAttr(o.stroke?.color || '#fff')}"/></marker>`);
+      return `<g transform="${transform}"><line x1="0" y1="${o.h / 2}" x2="${o.w}" y2="${o.h / 2}" stroke="${vAttr(o.stroke?.color || '#fff')}" stroke-width="${Math.max(1, Number(o.stroke?.width) || 2)}" marker-end="url(#${id})" opacity="${Number(o.opacity ?? 1)}" style="${vAnimation(o, css)}"/></g>`;
+    }
+    if (['triangle', 'polygon', 'star'].includes(o.type)) return `<g transform="${transform}"><polygon points="${vPolygon(o.type, o.w, o.h)}" ${common}/></g>`;
+    if (o.type === 'path') {
+      const d = o.path || vPathFromPoints(o.pathPoints || [], o.closed);
+      return `<g transform="${transform}"><path d="${d}" ${common}/></g>`;
+    }
+    return `<g transform="${transform}"><path d="${vRadius(0, 0, o.w, o.h, o.radii)}" ${common}/></g>`;
+  };
+
+  const vectorSvg = (component, ctx) => {
+    const cfg = component.config || {};
+    const w = Number(cfg.w) || 1920;
+    const h = Number(cfg.h) || 1080;
+    const defs = [];
+    const css = [];
+    const body = (cfg.objects || []).map((o) => vObject(o, ctx || {}, defs, css)).join('');
+    return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet"><defs>${defs.join('')}</defs><style>${css.join('')}</style>${body}</svg>`;
+  };
+
   const renderCustom = (wrap, component) => {
     const cfg = component.config || {};
     const html = cfg.html || '';
@@ -342,7 +511,9 @@
 
     const paint = (wrap, component) => {
       const cfg = component.config || {};
-      if (component.type === 'custom') {
+      if (cfg.objects?.length) {
+        wrap.innerHTML = vectorSvg(component, context);
+      } else if (component.type === 'custom') {
         renderCustom(wrap, component);
       } else if (CHART_TYPES.includes(component.type)) {
         wrap.innerHTML = resolve(cfg.html || '', context);
