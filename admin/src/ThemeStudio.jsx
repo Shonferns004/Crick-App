@@ -134,6 +134,7 @@ function ThemeCanvas({ theme, components, selected, onSelect, onMove, onResize, 
                   color: 'var(--tr-text)',
                 }}
                 onPointerDown={(e) => start(e, component, 'move')}
+                onClick={(e) => e.stopPropagation()}
               >
                 {['wagon_wheel', 'manhattan', 'worm'].includes(component.type) ? (
                   <div className="tr-card tr-panel" style={{ height: '100%', padding: 18, boxSizing: 'border-box' }}>

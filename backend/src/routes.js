@@ -1011,7 +1011,7 @@ api.post('/matches/:id/graphics/:key/:action', requireScorerOrAdmin, h(async (re
     key,
     action,
     at: now(),
-    duration: Number(component.config?.animation?.duration ?? 5000),
+    duration: Number(component.config?.duration ?? 5000),
   };
   broadcast(id, payload, GRAPHIC_EVENTS[action]);
   res.json({ ok: true, event: GRAPHIC_EVENTS[action] });
