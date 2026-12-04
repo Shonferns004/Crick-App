@@ -2,7 +2,7 @@ const BASE_KEY = 'crikapp_admin_base';
 const KEY_KEY = 'crikapp_admin_key';
 
 export function defaultBase() {
-  return localStorage.getItem(BASE_KEY) || 'http://localhost:4000';
+  return localStorage.getItem(BASE_KEY) || 'https://crikapp-api.onrender.com';
 }
 
 export function savedKey() {

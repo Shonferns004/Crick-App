@@ -5,11 +5,31 @@ import { many, newId, now, one, pool, q } from './db.js';
 import { requireAdmin, requireAuth, signUser, ADMIN_KEY } from './auth.js';
 import { computeInnings } from './score.js';
 import { buildOverlayStats } from './overlaystats.js';
+import {
+  componentsOf,
+  createTheme,
+  duplicateTheme,
+  exposeComponent,
+  exposeTheme,
+  publishTheme,
+  themeBundle,
+  themeRow,
+} from './theme_service.js';
 
 export const api = Router();
 
 /** Express 4 does not forward async rejections; wrap every handler. */
 const h = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+const syncKeyOk = (req) =>
+  (req.headers['x-sync-key'] || req.query.key) === (process.env.SYNC_KEY || 'cricket');
+
+/** Scorer (Flutter) or admin may change the theme of a match. */
+const requireScorerOrAdmin = (req, res, next) => {
+  const admin = req.headers['x-admin-key'] || req.query.adminKey;
+  if (admin === ADMIN_KEY || syncKeyOk(req)) return next();
+  return res.status(401).json({ error: 'invalid key' });
+};
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -30,7 +50,7 @@ const playerNames = async () => {
 };
 
 /** Build the overlay payload straight from the app's snapshot, before DB I/O. */
-function snapshotView({ match, teams = [], players = [], innings = [], events = [] }) {
+function snapshotView({ match, teams = [], players = [], innings = [], events = [], matchPlayers = [] }) {
   const current = innings.at(-1);
   if (!current) return null;
   const names = new Map(players.map((p) => [p.id, p.name]));
@@ -51,6 +71,26 @@ function snapshotView({ match, teams = [], players = [], innings = [], events = 
   const bar = buildOverlayStats(rows, (id) => names.get(id) ?? 'Player');
   const a = teams.find((t) => t.id === match.teamAId) ?? {};
   const b = teams.find((t) => t.id === match.teamBId) ?? {};
+  const teamRows = [
+    { id: a.id, name: a.name, short_name: a.shortName, color: a.color },
+    { id: b.id, name: b.name, short_name: b.shortName, color: b.color },
+  ];
+  const extra = themeData(
+    {
+      ...match,
+      team_a_id: match.teamAId,
+      team_b_id: match.teamBId,
+      toss_winner_id: match.tossWinnerId,
+      toss_decision: match.tossDecision,
+      result_text: match.resultText,
+    },
+    rows,
+    current,
+    teamRows,
+    names,
+    matchPlayers.map((p) => ({ team_id: p.teamId, player_id: p.playerId })),
+    players.map((p) => ({ id: p.id, name: p.name, team_id: p.teamId })),
+  );
   return {
     matchId: match.id,
     status: match.status,
@@ -67,6 +107,131 @@ function snapshotView({ match, teams = [], players = [], innings = [], events = 
     thisOver: bar.thisOver,
     partnership: bar.partnership,
     sixes: bar.sixes,
+    ...extra,
+  };
+}
+
+/** Extra aggregates the theme components need (scorecard, charts, squads). */
+function themeData(match, events, current, teams, names, matchPlayers = [], allPlayers = []) {
+  const he = (value) =>
+    String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const batting = new Map();
+  const bowling = new Map();
+  const order = [];
+  const fow = [];
+  const overs = [];
+  const wagon = [];
+  const extras = { wides: 0, noBalls: 0, byes: 0, legByes: 0, penalty: 0, total: 0 };
+  let runs = 0;
+  let wickets = 0;
+  let legal = 0;
+
+  const batter = (id) => {
+    if (!batting.has(id)) {
+      batting.set(id, { id, name: names.get(id) ?? 'Player', runs: 0, balls: 0, fours: 0, sixes: 0, out: 'not out' });
+      order.push(id);
+    }
+    return batting.get(id);
+  };
+  const bowler = (id) => {
+    if (!bowling.has(id)) bowling.set(id, { id, name: names.get(id) ?? 'Player', balls: 0, runs: 0, wickets: 0 });
+    return bowling.get(id);
+  };
+
+  for (const e of events) {
+    const isWide = e.extra_type === 'wide';
+    const isNoBall = e.extra_type === 'noBall';
+    const batRuns = e.extra_type === 'none' || isNoBall ? Number(e.runs_bat || 0) : 0;
+    const total = batRuns + Number(e.extra_runs || 0);
+    if (e.extra_type === 'wide') { extras.wides += 1 + Number(e.extra_runs || 0); extras.total += 1 + Number(e.extra_runs || 0); }
+    else if (isNoBall) { extras.noBalls += 1; extras.total += total; }
+    else if (e.extra_type === 'bye') { extras.byes += Number(e.extra_runs || 0); extras.total += total; }
+    else if (e.extra_type === 'legBye') { extras.legByes += Number(e.extra_runs || 0); extras.total += total; }
+    else if (e.extra_type === 'penalty') { extras.penalty += Number(e.extra_runs || 0); extras.total += total; }
+    else extras.total += total;
+
+    if (e.extra_type !== 'penalty') runs += total;
+    if (!isWide && !isNoBall) legal += 1;
+
+    const bat = batter(e.batter_id);
+    bat.runs += batRuns;
+    if (!isWide) bat.balls += 1;
+    if (batRuns === 4) bat.fours += 1;
+    if (batRuns === 6) bat.sixes += 1;
+    if (batRuns >= 4 && wagon.length < 40) {
+      wagon.push({ angle: (wagon.length * 47) % 360, runs: batRuns });
+    }
+
+    const bowl = bowler(e.bowler_id);
+    if (!isWide && !isNoBall) bowl.balls += 1;
+    if (!['bye', 'legBye', 'penalty'].includes(e.extra_type)) bowl.runs += total;
+
+    const overIndex = Math.floor(Math.max(0, legal - (isWide || isNoBall ? 0 : 1)) / 6);
+    if (!overs[overIndex]) overs[overIndex] = { over: overIndex + 1, runs: 0, wickets: 0 };
+    overs[overIndex].runs += total;
+
+    if (e.is_wicket) {
+      wickets += 1;
+      overs[overIndex].wickets += 1;
+      const outId = e.dismissed_player_id || e.batter_id;
+      const outBat = batter(outId);
+      outBat.out = String(e.wicket_type || 'out').replace(/([A-Z])/g, ' $1').toLowerCase();
+      if (!['runOut', 'retiredHurt', 'obstructing', 'timedOut'].includes(e.wicket_type)) bowl.wickets += 1;
+      fow.push({
+        wicket: wickets,
+        score: runs,
+        over: `${Math.floor(legal / 6)}.${legal % 6}`,
+        batter: names.get(outId) ?? 'Player',
+      });
+    }
+  }
+
+  const battingRows = order.map((id) => batting.get(id));
+  const bowlingRows = [...bowling.values()];
+  const sr = (b) => (b.balls ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0');
+  const oversOf = (balls) => `${Math.floor(balls / 6)}.${balls % 6}`;
+  const eco = (b) => (b.balls ? (b.runs / (b.balls / 6)).toFixed(2) : '0.00');
+
+  const battingCardHtml = `<table class="tr-table"><thead><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead><tbody>${battingRows
+    .map((b) => `<tr><td><b>${he(b.name)}</b><div class="tr-muted" style="font-size:12px">${he(b.out)}</div></td><td>${b.runs}</td><td>${b.balls}</td><td>${b.fours}</td><td>${b.sixes}</td><td>${sr(b)}</td></tr>`)
+    .join('')}</tbody></table>`;
+
+  const bowlingCardHtml = `<table class="tr-table"><thead><tr><th>Bowler</th><th>O</th><th>R</th><th>W</th><th>Econ</th></tr></thead><tbody>${bowlingRows
+    .map((b) => `<tr><td><b>${he(b.name)}</b></td><td>${oversOf(b.balls)}</td><td>${b.runs}</td><td>${b.wickets}</td><td>${eco(b)}</td></tr>`)
+    .join('')}</tbody></table>`;
+
+  const fallOfWicketsHtml = fow.length
+    ? fow.map((f) => `<span style="display:inline-block;margin-right:18px"><b>${f.score}-${f.wicket}</b> ${he(f.batter)} (${f.over})</span>`).join('')
+    : '<span class="tr-muted">No wickets yet</span>';
+
+  const squadFor = (teamId) => {
+    const fromMatch = matchPlayers.filter((p) => p.team_id === teamId).map((p) => names.get(p.player_id) ?? 'Player');
+    if (fromMatch.length) return fromMatch;
+    return allPlayers.filter((p) => p.team_id === teamId).map((p) => p.name);
+  };
+  const squadA = squadFor(match.team_a_id);
+  const squadB = squadFor(match.team_b_id);
+  const squadAHtml = squadA.map((n) => `<div><span>${he(n)}</span></div>`).join('');
+  const squadBHtml = squadB.map((n) => `<div><span>${he(n)}</span></div>`).join('');
+
+  const tossWinner = teams.find((t) => t.id === match.toss_winner_id);
+  const toss = tossWinner
+    ? `${tossWinner.name} won the toss and chose to ${match.toss_decision === 'bowl' ? 'bowl' : 'bat'}`
+    : '';
+
+  return {
+    extras,
+    oversRuns: overs.filter(Boolean),
+    wagon,
+    battingCardHtml,
+    bowlingCardHtml,
+    fallOfWicketsHtml,
+    squadA,
+    squadB,
+    squadAHtml,
+    squadBHtml,
+    toss,
+    resultText: match.result_text || '',
   };
 }
 
@@ -80,14 +245,23 @@ async function liveView(match) {
   const score = computeInnings(events, match.overs, current.target);
   const names = await playerNames();
   const bar = buildOverlayStats(events, (id) => names.get(id) ?? 'Player');
+  const [teamA, teamB, matchPlayers, allPlayers] = await Promise.all([
+    teamById(match.team_a_id),
+    teamById(match.team_b_id),
+    many('SELECT * FROM match_players WHERE match_id = $1 ORDER BY batting_order', [match.id]),
+    many('SELECT id, name, team_id FROM players WHERE team_id = ANY($1::text[])', [
+      [match.team_a_id, match.team_b_id],
+    ]),
+  ]);
+  const extra = themeData(match, events, current, [teamA, teamB], names, matchPlayers, allPlayers);
 
   return {
     matchId: match.id,
     status: match.status,
     overs: match.overs,
     venue: match.venue,
-    teamA: await teamById(match.team_a_id),
-    teamB: await teamById(match.team_b_id),
+    teamA,
+    teamB,
     battingTeamId: current.batting_team_id,
     inningsNumber: current.number,
     target: current.target,
@@ -97,6 +271,7 @@ async function liveView(match) {
     thisOver: bar.thisOver,
     partnership: bar.partnership,
     sixes: bar.sixes,
+    ...extra,
   };
 }
 
@@ -321,10 +496,11 @@ api.get('/matches/:id/stream', h(async (req, res) => {
   });
 }));
 
-function broadcast(matchId, payload) {
+function broadcast(matchId, payload, event = 'ball') {
   const set = streams.get(matchId);
   if (!set) return;
-  for (const res of set) res.write(`event: ball\ndata: ${JSON.stringify(payload)}\n\n`);
+  const body = payload == null ? 'null' : JSON.stringify(payload);
+  for (const res of set) res.write(`event: ${event}\ndata: ${body}\n\n`);
 }
 
 /**
@@ -456,7 +632,7 @@ api.post('/match', h(async (req, res) => {
 
   // Fire the overlay update immediately from the snapshot; the DB write below
   // is only for persistence and can finish a moment later.
-  const quickView = snapshotView({ match, teams, players, innings, events });
+  const quickView = snapshotView({ match, teams, players, innings, events, matchPlayers });
   if (quickView) broadcast(match.id, quickView);
 
   const client = await pool.connect();
@@ -693,6 +869,443 @@ api.delete('/match/:id', h(async (req, res) => {
   await q('DELETE FROM innings WHERE match_id = $1', [matchId]);
   await q('DELETE FROM match_theme_assignments WHERE match_id = $1', [matchId]);
   await q('DELETE FROM matches WHERE id = $1', [matchId]);
+  res.json({ ok: true });
+}));
+
+/* ---------------------------------------------------------------- themes */
+
+const assignmentFor = (matchId) =>
+  one(
+    `SELECT a.match_id, a.theme_id, a.theme_version_id, a.created_at, a.updated_at,
+            v.version, v.snapshot, t.name AS theme_name, t.status AS theme_status
+     FROM match_theme_assignments a
+     JOIN theme_versions v ON v.id = a.theme_version_id
+     JOIN broadcast_themes t ON t.id = a.theme_id
+     WHERE a.match_id = $1 AND a.active = TRUE`,
+    [matchId],
+  );
+
+const THEME_TYPES = new Set([
+  'scorebar', 'ticker', 'team_page', 'player_detail', 'team_detail', 'playing_xi',
+  'scorecard', 'batting_stats', 'bowling_stats', 'partnership', 'fall_of_wickets',
+  'match_summary', 'toss', 'match_result', 'wagon_wheel', 'manhattan', 'worm', 'custom',
+]);
+
+function validateComponent(component) {
+  if (!component?.key || !String(component.key).trim()) throw Object.assign(new Error('component key required'), { status: 400 });
+  if (!component?.name || !String(component.name).trim()) throw Object.assign(new Error('component name required'), { status: 400 });
+  const type = String(component.type || 'custom');
+  if (!THEME_TYPES.has(type)) throw Object.assign(new Error(`unknown component type ${type}`), { status: 400 });
+  const config = component.config && typeof component.config === 'object' ? component.config : {};
+  for (const key of ['x', 'y', 'w', 'h']) {
+    if (config[key] != null && !Number.isFinite(Number(config[key]))) {
+      throw Object.assign(new Error(`${key} must be a number`), { status: 400 });
+    }
+  }
+  return { ...component, type, config };
+}
+
+api.get('/themes/available', h(async (_req, res) => {
+  const rows = await many(
+    "SELECT * FROM broadcast_themes WHERE status = 'published' ORDER BY name",
+  );
+  res.json(rows.map(exposeTheme));
+}));
+
+api.get('/matches/:id/theme', h(async (req, res) => {
+  const row = await assignmentFor(req.params.id);
+  if (!row) return res.json({ matchId: req.params.id, theme: null });
+  res.json({
+    matchId: row.match_id,
+    themeId: row.theme_id,
+    themeName: row.theme_name,
+    versionId: row.theme_version_id,
+    version: row.version,
+    snapshot: row.snapshot,
+  });
+}));
+
+api.put('/matches/:id/theme', requireScorerOrAdmin, h(async (req, res) => {
+  const match = await matchRow(req.params.id);
+  if (!match) return res.status(404).json({ error: 'match not found' });
+  const theme = await themeRow(String(req.body?.themeId || ''));
+  if (!theme) return res.status(404).json({ error: 'theme not found' });
+  if (theme.status !== 'published' || !theme.published_version_id) {
+    return res.status(400).json({ error: 'theme is not published' });
+  }
+  const versionId = String(req.body?.versionId || theme.published_version_id);
+  const version = await one(
+    'SELECT * FROM theme_versions WHERE id = $1 AND theme_id = $2',
+    [versionId, theme.id],
+  );
+  if (!version) return res.status(404).json({ error: 'theme version not found' });
+
+  await q('UPDATE match_theme_assignments SET active = FALSE, updated_at = $1 WHERE match_id = $2 AND active = TRUE', [now(), match.id]);
+  const assignmentId = newId('mta_');
+  await q(
+    `INSERT INTO match_theme_assignments
+       (id, match_id, theme_id, theme_version_id, active, created_at, updated_at)
+     VALUES ($1,$2,$3,$4,TRUE,$5,$5)`,
+    [assignmentId, match.id, theme.id, version.id, now()],
+  );
+  const payload = {
+    matchId: match.id,
+    themeId: theme.id,
+    themeName: theme.name,
+    versionId: version.id,
+    version: version.version,
+    snapshot: version.snapshot,
+  };
+  broadcast(match.id, payload, 'theme');
+  res.json(payload);
+}));
+
+api.delete('/matches/:id/theme', requireScorerOrAdmin, h(async (req, res) => {
+  await q('UPDATE match_theme_assignments SET active = FALSE, updated_at = $1 WHERE match_id = $2 AND active = TRUE', [now(), req.params.id]);
+  broadcast(req.params.id, { matchId: req.params.id, theme: null }, 'theme');
+  res.json({ ok: true });
+}));
+
+api.post('/matches/:id/theme/refresh', requireScorerOrAdmin, h(async (req, res) => {
+  const assignment = await assignmentFor(req.params.id);
+  if (!assignment) return res.status(404).json({ error: 'match has no theme' });
+  const theme = await themeRow(assignment.theme_id);
+  if (!theme?.published_version_id) return res.status(400).json({ error: 'theme has no published version' });
+  if (theme.published_version_id === assignment.theme_version_id) {
+    return res.json({ ok: true, versionId: assignment.theme_version_id, version: assignment.version });
+  }
+  const version = await one('SELECT * FROM theme_versions WHERE id = $1', [theme.published_version_id]);
+  await q(
+    'UPDATE match_theme_assignments SET theme_version_id = $1, updated_at = $2 WHERE match_id = $3 AND active = TRUE',
+    [version.id, now(), req.params.id],
+  );
+  const payload = {
+    matchId: req.params.id,
+    themeId: theme.id,
+    themeName: theme.name,
+    versionId: version.id,
+    version: version.version,
+    snapshot: version.snapshot,
+  };
+  broadcast(req.params.id, payload, 'theme-refresh');
+  res.json(payload);
+}));
+
+const GRAPHIC_EVENTS = {
+  show: 'graphic-show',
+  hide: 'graphic-hide',
+  trigger: 'graphic-trigger',
+  dismiss: 'graphic-dismiss',
+};
+
+api.post('/matches/:id/graphics/:key/:action', requireScorerOrAdmin, h(async (req, res) => {
+  const { id, key, action } = req.params;
+  if (!GRAPHIC_EVENTS[action]) return res.status(400).json({ error: 'unknown action' });
+  const assignment = await assignmentFor(id);
+  if (!assignment) return res.status(404).json({ error: 'match has no theme' });
+  const components = assignment.snapshot?.components || [];
+  const component = components.find((c) => c.key === key);
+  if (!component) return res.status(404).json({ error: 'component not in theme' });
+  const payload = {
+    matchId: id,
+    key,
+    action,
+    at: now(),
+    duration: Number(component.config?.animation?.duration ?? 5000),
+  };
+  broadcast(id, payload, GRAPHIC_EVENTS[action]);
+  res.json({ ok: true, event: GRAPHIC_EVENTS[action] });
+}));
+
+/* ---------------------------------------------------------- admin themes */
+
+api.get('/admin/themes', requireAdmin, h(async (req, res) => {
+  const status = req.query.status ? String(req.query.status) : null;
+  const qtext = req.query.q ? `%${String(req.query.q).toLowerCase()}%` : null;
+  const rows = await many(
+    `SELECT t.*,
+       (SELECT COUNT(*) FROM theme_components c WHERE c.theme_id = t.id) AS component_count,
+       (SELECT COUNT(*) FROM match_theme_assignments a WHERE a.theme_id = t.id AND a.active = TRUE) AS assigned_matches
+     FROM broadcast_themes t
+     WHERE ($1::text IS NULL OR t.status = $1)
+       AND ($2::text IS NULL OR lower(t.name) LIKE $2 OR lower(t.description) LIKE $2)
+     ORDER BY t.updated_at DESC`,
+    [status, qtext],
+  );
+  res.json(
+    rows.map((row) => ({
+      ...exposeTheme(row),
+      componentCount: Number(row.component_count ?? 0),
+      assignedMatches: Number(row.assigned_matches ?? 0),
+    })),
+  );
+}));
+
+api.post('/admin/themes', requireAdmin, h(async (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  if (!name) return res.status(400).json({ error: 'name required' });
+  const theme = await createTheme(
+    {
+      name,
+      description: String(req.body?.description || ''),
+      category: String(req.body?.category || 'custom'),
+      tokens: req.body?.tokens && typeof req.body.tokens === 'object' ? req.body.tokens : {},
+      background: String(req.body?.background || 'transparent'),
+      components: Array.isArray(req.body?.components) && req.body.components.length
+        ? req.body.components.map(validateComponent)
+        : undefined,
+    },
+    req.headers['x-admin-key'] || null,
+  );
+  res.status(201).json(await themeBundle(theme.id));
+}));
+
+api.get('/admin/themes/:id', requireAdmin, h(async (req, res) => {
+  const bundle = await themeBundle(req.params.id);
+  if (!bundle) return res.status(404).json({ error: 'theme not found' });
+  res.json(bundle);
+}));
+
+api.patch('/admin/themes/:id', requireAdmin, h(async (req, res) => {
+  const theme = await themeRow(req.params.id);
+  if (!theme) return res.status(404).json({ error: 'theme not found' });
+  const body = req.body || {};
+  const canvasWidth = body.canvas?.width ?? body.canvasWidth ?? theme.canvas_width;
+  const canvasHeight = body.canvas?.height ?? body.canvasHeight ?? theme.canvas_height;
+  const width = Number(canvasWidth);
+  const height = Number(canvasHeight);
+  if (!Number.isFinite(width) || width < 320 || width > 4096) return res.status(400).json({ error: 'invalid canvas width' });
+  if (!Number.isFinite(height) || height < 240 || height > 4096) return res.status(400).json({ error: 'invalid canvas height' });
+  await q(
+    `UPDATE broadcast_themes SET
+       name = $1, description = $2, category = $3, thumbnail_url = $4,
+       canvas_width = $5, canvas_height = $6, background = $7,
+       global_tokens = $8, config = $9, updated_at = $10
+     WHERE id = $11`,
+    [
+      String(body.name ?? theme.name).trim() || theme.name,
+      String(body.description ?? theme.description),
+      String(body.category ?? theme.category),
+      String(body.thumbnailUrl ?? theme.thumbnail_url),
+      width,
+      height,
+      String(body.background ?? theme.background),
+      JSON.stringify(body.tokens ?? theme.global_tokens),
+      JSON.stringify(body.config ?? theme.config),
+      now(),
+      theme.id,
+    ],
+  );
+  res.json(await themeBundle(theme.id));
+}));
+
+api.delete('/admin/themes/:id', requireAdmin, h(async (req, res) => {
+  const theme = await themeRow(req.params.id);
+  if (!theme) return res.status(404).json({ error: 'theme not found' });
+  if (theme.status !== 'draft') return res.status(400).json({ error: 'only drafts can be deleted' });
+  await q('DELETE FROM broadcast_themes WHERE id = $1', [theme.id]);
+  res.json({ ok: true });
+}));
+
+api.post('/admin/themes/:id/duplicate', requireAdmin, h(async (req, res) => {
+  const created = await duplicateTheme(req.params.id, req.headers['x-admin-key'] || null);
+  res.status(201).json(await themeBundle(created.id));
+}));
+
+api.post('/admin/themes/:id/publish', requireAdmin, h(async (req, res) => {
+  const version = await publishTheme(req.params.id, req.headers['x-admin-key'] || null);
+  res.json({ ok: true, ...version });
+}));
+
+api.post('/admin/themes/:id/archive', requireAdmin, h(async (req, res) => {
+  const theme = await themeRow(req.params.id);
+  if (!theme) return res.status(404).json({ error: 'theme not found' });
+  await q("UPDATE broadcast_themes SET status='archived', updated_at=$1 WHERE id=$2", [now(), theme.id]);
+  res.json({ ok: true });
+}));
+
+api.get('/admin/themes/:id/versions', requireAdmin, h(async (req, res) => {
+  const rows = await many(
+    'SELECT id, theme_id, version, status, created_by, created_at, snapshot FROM theme_versions WHERE theme_id = $1 ORDER BY version DESC',
+    [req.params.id],
+  );
+  res.json(rows);
+}));
+
+api.post('/admin/themes/:id/versions/:versionId/restore', requireAdmin, h(async (req, res) => {
+  const version = await one(
+    'SELECT * FROM theme_versions WHERE id = $1 AND theme_id = $2',
+    [req.params.versionId, req.params.id],
+  );
+  if (!version) return res.status(404).json({ error: 'version not found' });
+  const snapshot = version.snapshot || {};
+  const theme = await themeRow(req.params.id);
+  if (!theme) return res.status(404).json({ error: 'theme not found' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      `UPDATE broadcast_themes SET
+         name=$1, description=$2, category=$3, thumbnail_url=$4,
+         canvas_width=$5, canvas_height=$6, background=$7,
+         global_tokens=$8, config=$9, status='draft', updated_at=$10
+       WHERE id=$11`,
+      [
+        snapshot.theme?.name ?? theme.name,
+        snapshot.theme?.description ?? theme.description,
+        snapshot.theme?.category ?? theme.category,
+        snapshot.theme?.thumbnailUrl ?? theme.thumbnail_url,
+        snapshot.theme?.canvas?.width ?? theme.canvas_width,
+        snapshot.theme?.canvas?.height ?? theme.canvas_height,
+        snapshot.theme?.canvas?.background ?? theme.background,
+        JSON.stringify(snapshot.tokens ?? snapshot.theme?.tokens ?? {}),
+        JSON.stringify(snapshot.theme?.config ?? {}),
+        now(),
+        theme.id,
+      ],
+    );
+    await client.query('DELETE FROM theme_components WHERE theme_id = $1', [theme.id]);
+    let order = 0;
+    for (const component of snapshot.components || []) {
+      await client.query(
+        `INSERT INTO theme_components (id, theme_id, component_key, name, type, config, sort_order, created_at, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8)`,
+        [
+          newId('tc_'),
+          theme.id,
+          component.key,
+          component.name || component.key,
+          component.type || 'custom',
+          JSON.stringify(component.config || {}),
+          order++,
+          now(),
+        ],
+      );
+    }
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+  res.json(await themeBundle(theme.id));
+}));
+
+api.put('/admin/themes/:id/components', requireAdmin, h(async (req, res) => {
+  const theme = await themeRow(req.params.id);
+  if (!theme) return res.status(404).json({ error: 'theme not found' });
+  const components = Array.isArray(req.body?.components) ? req.body.components.map(validateComponent) : [];
+  const keys = new Set();
+  for (const component of components) {
+    if (keys.has(component.key)) return res.status(400).json({ error: `duplicate component key ${component.key}` });
+    keys.add(component.key);
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('DELETE FROM theme_components WHERE theme_id = $1', [theme.id]);
+    let order = 0;
+    for (const component of components) {
+      await client.query(
+        `INSERT INTO theme_components (id, theme_id, component_key, name, type, config, sort_order, created_at, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8)`,
+        [
+          newId('tc_'),
+          theme.id,
+          component.key,
+          component.name,
+          component.type,
+          JSON.stringify(component.config || {}),
+          Number(component.sortOrder ?? order),
+          now(),
+        ],
+      );
+      order++;
+    }
+    await client.query('UPDATE broadcast_themes SET updated_at=$1 WHERE id=$2', [now(), theme.id]);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+  res.json(await themeBundle(theme.id));
+}));
+
+api.post('/admin/themes/:id/components', requireAdmin, h(async (req, res) => {
+  const theme = await themeRow(req.params.id);
+  if (!theme) return res.status(404).json({ error: 'theme not found' });
+  const component = validateComponent(req.body || {});
+  const max = await one('SELECT COALESCE(MAX(sort_order), -1) + 1 AS n FROM theme_components WHERE theme_id = $1', [theme.id]);
+  await q(
+    `INSERT INTO theme_components (id, theme_id, component_key, name, type, config, sort_order, created_at, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8)`,
+    [newId('tc_'), theme.id, component.key, component.name, component.type, JSON.stringify(component.config), Number(max.n), now()],
+  );
+  res.status(201).json(await themeBundle(theme.id));
+}));
+
+api.patch('/admin/themes/:id/components/:componentId', requireAdmin, h(async (req, res) => {
+  const existing = await one('SELECT * FROM theme_components WHERE id = $1 AND theme_id = $2', [req.params.componentId, req.params.id]);
+  if (!existing) return res.status(404).json({ error: 'component not found' });
+  const body = req.body || {};
+  const config = body.config && typeof body.config === 'object' ? body.config : existing.config;
+  await q(
+    `UPDATE theme_components SET name=$1, type=$2, config=$3, sort_order=$4, updated_at=$5 WHERE id=$6`,
+    [
+      String(body.name ?? existing.name),
+      String(body.type ?? existing.type),
+      JSON.stringify(config),
+      Number(body.sortOrder ?? existing.sort_order),
+      now(),
+      existing.id,
+    ],
+  );
+  res.json(await themeBundle(req.params.id));
+}));
+
+api.delete('/admin/themes/:id/components/:componentId', requireAdmin, h(async (req, res) => {
+  await q('DELETE FROM theme_components WHERE id = $1 AND theme_id = $2', [req.params.componentId, req.params.id]);
+  await q('UPDATE broadcast_themes SET updated_at=$1 WHERE id=$2', [now(), req.params.id]);
+  res.json(await themeBundle(req.params.id));
+}));
+
+api.put('/admin/themes/:id/components/order', requireAdmin, h(async (req, res) => {
+  const order = Array.isArray(req.body?.order) ? req.body.order : [];
+  for (let i = 0; i < order.length; i++) {
+    await q('UPDATE theme_components SET sort_order=$1, updated_at=$2 WHERE id=$3 AND theme_id=$4', [i, now(), order[i], req.params.id]);
+  }
+  res.json(await themeBundle(req.params.id));
+}));
+
+api.get('/admin/themes/:id/assets', requireAdmin, h(async (req, res) => {
+  res.json(await many('SELECT id, theme_id, name, mime, size, data_url, created_at FROM theme_assets WHERE theme_id = $1 ORDER BY created_at DESC', [req.params.id]));
+}));
+
+api.post('/admin/themes/:id/assets', requireAdmin, h(async (req, res) => {
+  const theme = await themeRow(req.params.id);
+  if (!theme) return res.status(404).json({ error: 'theme not found' });
+  const dataUrl = String(req.body?.dataUrl || '');
+  if (!dataUrl.startsWith('data:')) return res.status(400).json({ error: 'dataUrl required' });
+  if (dataUrl.length > 3_000_000) return res.status(413).json({ error: 'asset too large (max ~2 MB)' });
+  const asset = {
+    id: newId('ta_'),
+    name: String(req.body?.name || 'asset'),
+    mime: String(req.body?.mime || 'image/png'),
+    size: dataUrl.length,
+  };
+  await q(
+    `INSERT INTO theme_assets (id, theme_id, name, mime, size, data_url, created_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+    [asset.id, theme.id, asset.name, asset.mime, asset.size, dataUrl, now()],
+  );
+  res.status(201).json({ ...asset, dataUrl });
+}));
+
+api.delete('/admin/themes/:id/assets/:assetId', requireAdmin, h(async (req, res) => {
+  await q('DELETE FROM theme_assets WHERE id = $1 AND theme_id = $2', [req.params.assetId, req.params.id]);
   res.json({ ok: true });
 }));
 

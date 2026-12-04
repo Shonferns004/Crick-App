@@ -533,3 +533,9 @@ html, body {
 .scorebar.no-meta .sb-meta { display: none; }
 .scorebar.no-sponsor .sb-sponsor { display: none; }
 .scorebar.no-meta.no-sponsor .sb-right { flex: 1; }
+
+/* theme runtime replaces the legacy scorebar/ticker when a theme is assigned */
+.theme-root { position: absolute; inset: 0; transform-origin: top left; overflow: hidden; }
+.theme-root.hidden { display: none; }
+body.theme-active #scorebar, body.theme-active #ticker { display: none !important; }
+

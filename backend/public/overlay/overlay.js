@@ -474,6 +474,7 @@
 
   let liveSource = null;
   let liveSourceId = null;
+  let themeMatchId = null;
 
   function subscribeLive(matchId) {
     if (!matchId || liveSourceId === matchId) return;
@@ -499,6 +500,18 @@
     };
   }
 
+  function syncTheme(matchId) {
+    if (!window.ThemeRuntime) return;
+    if (!matchId) {
+      window.ThemeRuntime.unmount();
+      themeMatchId = null;
+      return;
+    }
+    if (themeMatchId === matchId && window.ThemeRuntime.active) return;
+    themeMatchId = matchId;
+    window.ThemeRuntime.load(matchId);
+  }
+
   async function refreshLive() {
     if (PREVIEW) return;
     let match = null;
@@ -511,6 +524,7 @@
       match = Array.isArray(data) && data.length ? data[0] : null;
       subscribeLive(match?.matchId);
     }
+    syncTheme(match?.matchId || null);
     applyMatch(match);
   }
 

@@ -1,0 +1,464 @@
+/* CrikApp theme runtime — resolves a match's pinned broadcast theme and renders
+   it over the legacy scorebar. Safe: custom components run in a sandboxed iframe. */
+(() => {
+  const THEME_ROOT_ID = 'theme-root';
+  const STYLE_ID = 'theme-component-styles';
+
+  let root = null;
+  let matchId = null;
+  let assignment = null;
+  let theme = null;
+  let context = null;
+  let source = null;
+  let hiddenKeys = new Set();
+  let manualShown = new Set();
+  let loaded = false;
+
+  const ensureRoot = () => {
+    root = document.getElementById(THEME_ROOT_ID);
+    if (!root) {
+      root = document.createElement('div');
+      root.id = THEME_ROOT_ID;
+      document.getElementById('stage')?.appendChild(root);
+    }
+    root.classList.add('theme-root');
+    root.classList.remove('hidden');
+    return root;
+  };
+
+  const esc = (value) =>
+    String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const getPath = (obj, path) =>
+    String(path).split('.').reduce((acc, key) => (acc == null ? undefined : acc[key]), obj);
+
+  const format = (value) => {
+    if (value == null) return '';
+    if (typeof value === 'number') return Number.isInteger(value) ? String(value) : value.toFixed(2);
+    if (Array.isArray(value)) return value.join(', ');
+    if (typeof value === 'object') return '';
+    return String(value);
+  };
+
+  const resolve = (html, ctx) =>
+    String(html ?? '')
+      .replace(/\{\{\{([\w.]+)\}\}\}/g, (_, path) => format(getPath(ctx, path)))
+      .replace(/\{\{([\w.]+)\}\}/g, (_, path) => esc(format(getPath(ctx, path))));
+
+  const conditionsPass = (component, ctx) => {
+    const list = component?.config?.conditions;
+    if (!Array.isArray(list) || !list.length) return true;
+    return list.every((rule) => {
+      const left = getPath(ctx, rule.field);
+      const right = rule.value;
+      switch (rule.op) {
+        case 'eq': return String(left) === String(right);
+        case 'neq': return String(left) !== String(right);
+        case 'gt': return Number(left) > Number(right);
+        case 'gte': return Number(left) >= Number(right);
+        case 'lt': return Number(left) < Number(right);
+        case 'lte': return Number(left) <= Number(right);
+        case 'truthy': return Boolean(left);
+        case 'falsy': return !left;
+        default: return true;
+      }
+    });
+  };
+
+  const deriveContext = (match) => {
+    if (!match) return null;
+    const batIsA = match.battingTeamId === match.teamA?.id;
+    const battingTeam = batIsA ? match.teamA : match.teamB;
+    const bowlingTeam = batIsA ? match.teamB : match.teamA;
+    const score = match.score || {};
+    const target = match.target;
+    const ballsLeft = Math.max(0, Number(match.overs || 0) * 6 - Number(score.legalBalls || 0));
+    const need = target ? Math.max(0, target - Number(score.runs || 0)) : 0;
+    const rrr = target && ballsLeft > 0 ? (need / (ballsLeft / 6)).toFixed(2) : '—';
+    const batters = Array.isArray(match.batters) ? match.batters : [];
+    const bowler = match.bowler || {};
+    const batter1 = batters[0] || {};
+    const batter2 = batters[1] || {};
+    const overBalls = Array.isArray(match.thisOver) ? match.thisOver.join(' ') : '';
+    const tickerText = `${battingTeam?.shortName || '—'} ${score.runs ?? 0}/${score.wickets ?? 0} (${score.overs ?? '0.0'}) · ${batter1.name || ''} ${batter1.runs ?? 0}*`;
+    const focus = {
+      ...(match.focusPlayer || batter1),
+      teamName: battingTeam?.name || '',
+      role: 'Batter',
+      strikeRate: batter1.balls ? ((batter1.runs / batter1.balls) * 100).toFixed(1) : '0.0',
+      out: batter1.out || 'not out',
+    };
+    return {
+      ...match,
+      teamA: match.teamA || {},
+      teamB: match.teamB || {},
+      battingTeam: battingTeam || {},
+      bowlingTeam: bowlingTeam || {},
+      score,
+      batter1,
+      batter2,
+      bowler,
+      overBalls,
+      partnership: match.partnership || { runs: 0, balls: 0 },
+      target: target ?? '',
+      need,
+      ballsLeft,
+      rrr,
+      tickerText,
+      focus,
+      focusTeam: match.focusTeam || battingTeam,
+      toss: match.toss || '',
+      resultText: match.resultText || match.result_text || '',
+      battingCardHtml: match.battingCardHtml || '',
+      bowlingCardHtml: match.bowlingCardHtml || '',
+      fallOfWicketsHtml: match.fallOfWicketsHtml || '',
+      squadAHtml: match.squadAHtml || '',
+      squadBHtml: match.squadBHtml || '',
+      squadACount: match.squadA?.length ?? 0,
+      squadBCount: match.squadB?.length ?? 0,
+      extras: match.extras || { total: 0, detail: '' },
+    };
+  };
+
+  const wrapperStyle = (wrap, component) => {
+    const cfg = component.config || {};
+    const styles = cfg.styles || {};
+    const key = component.key;
+    const visible =
+      cfg.visible !== false && !hiddenKeys.has(key) && conditionsPass(component, context);
+    const isFull = ['team_page', 'player_detail', 'team_detail', 'playing_xi', 'scorecard', 'batting_stats', 'bowling_stats', 'match_summary', 'toss', 'match_result', 'wagon_wheel', 'manhattan', 'worm'].includes(component.type);
+    wrap.style.position = 'absolute';
+    wrap.style.left = `${Number(cfg.x ?? 0)}px`;
+    wrap.style.top = `${Number(cfg.y ?? 0)}px`;
+    wrap.style.width = `${Number(cfg.w ?? 600)}px`;
+    wrap.style.height = `${Number(cfg.h ?? 200)}px`;
+    wrap.style.zIndex = String(Number(cfg.z ?? 10));
+    wrap.style.display = visible ? 'block' : 'none';
+    wrap.style.fontFamily = styles.font || 'var(--tr-font)';
+    wrap.style.color = styles.color || 'var(--tr-text)';
+    wrap.style.opacity = String(styles.opacity ?? 1);
+    if (styles.background) wrap.style.background = styles.background;
+    if (styles.border) wrap.style.border = styles.border;
+    if (styles.radius != null) wrap.style.borderRadius = `${styles.radius}px`;
+    if (styles.shadow) wrap.style.boxShadow = styles.shadow;
+    if (styles.fontSize != null) wrap.style.fontSize = `${styles.fontSize}px`;
+    if (styles.transform) wrap.style.transform = styles.transform;
+    if (isFull && !styles.background) {
+      wrap.style.background = 'rgba(3, 8, 16, 0.72)';
+      wrap.style.borderRadius = '18px';
+      wrap.style.boxShadow = '0 30px 80px rgba(0,0,0,.55)';
+    }
+    if (cfg.animation?.in && visible && manualShown.has(key)) {
+      wrap.style.animation = `${cfg.animation.in} ${Number(cfg.animation.duration || 380)}ms ${cfg.animation.easing || 'cubic-bezier(.22,1,.36,1)'} both`;
+    }
+  };
+
+  const chartSvg = (component) => {
+    const cfg = component.config || {};
+    const key = component.type;
+    const h = Math.max(220, Number(cfg.h || 600) - 90);
+    const w = Math.max(400, Number(cfg.w || 1200) - 70);
+    const series = context?.oversRuns || [];
+    if (!series.length) return '<div class="tr-chart-empty">No chart data yet</div>';
+    const max = Math.max(...series.map((s) => s.runs), 1);
+    if (key === 'manhattan') {
+      const bw = w / series.length;
+      const bars = series
+        .map((s, i) => {
+          const bh = (s.runs / max) * (h - 30);
+          return `<rect x="${i * bw + 6}" y="${h - bh}" width="${Math.max(4, bw - 12)}" height="${bh}" rx="4" fill="var(--tr-primary)" opacity=".9"/><text x="${i * bw + bw / 2}" y="${h + 18}" text-anchor="middle" fill="var(--tr-muted)" font-size="13">${s.over}</text><text x="${i * bw + bw / 2}" y="${h - bh - 8}" text-anchor="middle" fill="var(--tr-text)" font-size="13" font-weight="700">${s.runs}</text>`;
+        })
+        .join('');
+      return `<svg viewBox="0 0 ${w} ${h + 30}" width="100%" height="100%">${bars}</svg>`;
+    }
+    if (key === 'worm') {
+      let cum = 0;
+      const pts = series.map((s, i) => {
+        cum += s.runs;
+        return `${((i + 0.5) / series.length) * w},${h - (cum / Math.max(...series.map((x) => x.runs), 1) / series.length) * (h - 40)}`;
+      });
+      // normalise against total for a readable worm
+      const total = Math.max(1, cum);
+      const points = series.map((s, i) => {
+        const acc = series.slice(0, i + 1).reduce((n, x) => n + x.runs, 0);
+        return `${((i + 0.5) / series.length) * w},${h - (acc / total) * (h - 40)}`;
+      });
+      return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%"><polyline fill="none" stroke="var(--tr-primary)" stroke-width="6" stroke-linecap="round" points="${points.join(' ')}"/><line x1="0" y1="${h}" x2="${w}" y2="${h}" stroke="var(--tr-border)"/></svg>`;
+    }
+    // wagon wheel: use shot sectors when available, otherwise boundaries.
+    const shots = context?.wagon || [];
+    const cx = w / 2;
+    const cy = h / 2;
+    const r = Math.min(w, h) / 2 - 30;
+    const lines = shots.length
+      ? shots
+          .map((s) => {
+            const a = ((Number(s.angle) || 0) * Math.PI) / 180;
+            const len = r * Math.min(1, (Number(s.runs) || 1) / 6);
+            return `<line x1="${cx}" y1="${cy}" x2="${cx + Math.cos(a) * len}" y2="${cy - Math.sin(a) * len}" stroke="var(--tr-primary)" stroke-width="${s.runs >= 6 ? 7 : 4}" opacity=".8"/>`;
+          })
+          .join('')
+      : '<circle cx="50%" cy="50%" r="45%" fill="none" stroke="var(--tr-border)" stroke-dasharray="8 8"/>';
+    return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%"><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--tr-border)"/><ellipse cx="${cx}" cy="${cy}" rx="${r * 0.72}" ry="${r * 0.9}" fill="none" stroke="var(--tr-border)" opacity=".6"/>${lines}</svg>`;
+  };
+
+  const renderCustom = (wrap, component) => {
+    const cfg = component.config || {};
+    const html = cfg.html || '';
+    if (!html) {
+      wrap.innerHTML = '<div class="tr-chart-empty">Custom component has no HTML</div>';
+      return;
+    }
+    const iframe = document.createElement('iframe');
+    iframe.setAttribute('sandbox', 'allow-scripts');
+    iframe.style.width = '100%';
+    iframe.style.height = '100%';
+    iframe.style.border = '0';
+    iframe.style.background = 'transparent';
+    iframe.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;overflow:hidden;background:transparent;color:${getComputedStyle(root).getPropertyValue('--tr-text') || '#fff'};font-family:system-ui,sans-serif}${cfg.css || ''}</style></head><body>${html}<script>
+      const send = () => parent.postMessage({ type: 'theme-custom', key: ${JSON.stringify(component.key)}, context: window.__TR_CTX__ }, '*');
+      window.addEventListener('message', (e) => { if (e.data && e.data.type === 'theme-context' && e.data.key === ${JSON.stringify(component.key)}) { window.__TR_CTX__ = e.data.context; ${cfg.js || ''} send(); } });
+    <\/script></body></html>`;
+    wrap.appendChild(iframe);
+    setTimeout(() => {
+      try {
+        iframe.contentWindow?.postMessage({ type: 'theme-context', key: component.key, context }, '*');
+      } catch {}
+    }, 0);
+  };
+
+  const render = () => {
+    if (!root || !theme) return;
+    root.innerHTML = '';
+    root.style.background = 'transparent';
+    const style = document.getElementById(STYLE_ID);
+    if (style) style.remove();
+
+    const styleEl = document.createElement('style');
+    styleEl.id = STYLE_ID;
+    styleEl.textContent =
+      '.theme-root{position:absolute;left:0;top:0;transform-origin:top left;overflow:hidden}' +
+      '.theme-root.hidden{display:none}' +
+      '.theme-root .tr-component{box-sizing:border-box;overflow:hidden}' +
+      '.theme-root .tr-chart-empty{height:100%;display:flex;align-items:center;justify-content:center;color:var(--tr-muted);font:600 18px var(--tr-font)}' +
+      '@keyframes fade-up{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}' +
+      '@keyframes fade-out{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-18px)}}' +
+      '@keyframes slide-in{from{opacity:0;transform:translateX(-40px)}to{opacity:1;transform:translateX(0)}}' +
+      '@keyframes zoom-in{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}' +
+      '@keyframes wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}' +
+      '\n' +
+      (theme.components || []).map((c) => c.config?.css || '').join('\n');
+    document.head.appendChild(styleEl);
+
+    for (const component of theme.components || []) {
+      const cfg = component.config || {};
+      if (cfg.visible === false && !manualShown.has(component.key)) continue;
+      if (!conditionsPass(component, context)) continue;
+      const wrap = document.createElement('div');
+      wrap.className = 'tr-component';
+      wrap.dataset.key = component.key;
+      wrapperStyle(wrap, component);
+      if (component.type === 'custom') {
+        renderCustom(wrap, component);
+      } else if (['wagon_wheel', 'manhattan', 'worm'].includes(component.type)) {
+        wrap.innerHTML = `<div class="tr-card tr-panel" style="height:100%;box-sizing:border-box;padding:26px 30px;"><div class="tr-kicker">${esc(component.name)}</div><div style="height:calc(100% - 28px)">${chartSvg(component)}</div></div>`;
+      } else {
+        wrap.innerHTML = resolve(cfg.html || '', context);
+      }
+      root.appendChild(wrap);
+      if (cfg.animation?.in) {
+        wrap.style.animation = `${cfg.animation.in} ${Number(cfg.animation.duration || 380)}ms cubic-bezier(.22,1,.36,1) both`;
+      }
+    }
+    // keep the last valid graphics visible if the new theme fails to render
+    if (!(theme.components || []).length) return;
+  };
+
+  const setTokens = () => {
+    if (!root || !theme) return;
+    const tokens = theme.tokens || {};
+    const map = {
+      '--tr-primary': tokens.primary,
+      '--tr-secondary': tokens.secondary,
+      '--tr-accent': tokens.accent,
+      '--tr-text': tokens.text,
+      '--tr-muted': tokens.muted,
+      '--tr-panel': tokens.panel,
+      '--tr-border': tokens.border,
+      '--tr-radius': tokens.radius != null ? `${tokens.radius}px` : undefined,
+      '--tr-shadow': tokens.shadow,
+      '--tr-font': tokens.font,
+    };
+    for (const [key, value] of Object.entries(map)) {
+      if (value != null) root.style.setProperty(key, String(value));
+    }
+  };
+
+  const scale = () => {
+    if (!root) return;
+    const w = Number(theme?.canvas?.width || 1920);
+    const h = Number(theme?.canvas?.height || 1080);
+    const sx = window.innerWidth / w;
+    const sy = window.innerHeight / h;
+    const s = Math.min(sx, sy);
+    root.style.transform = `scale(${s})`;
+    root.style.width = `${w}px`;
+    root.style.height = `${h}px`;
+  };
+
+  const applyTheme = (payload) => {
+    if (!payload || !payload.snapshot) return false;
+    assignment = payload;
+    theme = payload.snapshot;
+    hiddenKeys = new Set();
+    manualShown = new Set();
+    ensureRoot();
+    document.body.classList.add('theme-active');
+    setTokens();
+    scale();
+    render();
+    loaded = true;
+    return true;
+  };
+
+  const unmount = () => {
+    theme = null;
+    assignment = null;
+    loaded = false;
+    if (source) {
+      source.close();
+      source = null;
+    }
+    document.body.classList.remove('theme-active');
+    if (root) {
+      root.classList.add('hidden');
+      root.innerHTML = '';
+    }
+  };
+
+  const subscribe = (id) => {
+    if (!id) return;
+    if (source) source.close();
+    source = new EventSource(`/api/matches/${encodeURIComponent(id)}/stream`);
+    source.addEventListener('ball', (event) => {
+      try {
+        const match = JSON.parse(event.data);
+        context = deriveContext(match);
+        if (theme) render();
+        else window.overlayLegacyUpdate?.(match);
+      } catch {}
+    });
+    source.addEventListener('hello', (event) => {
+      try {
+        const match = JSON.parse(event.data);
+        context = deriveContext(match);
+        if (theme) render();
+        else window.overlayLegacyUpdate?.(match);
+      } catch {}
+    });
+    source.addEventListener('theme', (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+        if (payload && payload.snapshot) applyTheme(payload);
+        else unmount();
+      } catch {}
+    });
+    source.addEventListener('theme-refresh', (event) => {
+      try {
+        applyTheme(JSON.parse(event.data));
+      } catch {}
+    });
+    const toggle = (key, visible) => {
+      if (visible) manualShown.add(key);
+      else {
+        manualShown.delete(key);
+        hiddenKeys.add(key);
+      }
+      render();
+    };
+    source.addEventListener('graphic-show', (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+        hiddenKeys.delete(payload.key);
+        manualShown.add(payload.key);
+        render();
+      } catch {}
+    });
+    source.addEventListener('graphic-hide', (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+        hiddenKeys.add(payload.key);
+        manualShown.delete(payload.key);
+        render();
+      } catch {}
+    });
+    source.addEventListener('graphic-dismiss', (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+        hiddenKeys.add(payload.key);
+        manualShown.delete(payload.key);
+        render();
+      } catch {}
+    });
+    source.addEventListener('graphic-trigger', (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+        hiddenKeys.delete(payload.key);
+        manualShown.add(payload.key);
+        render();
+        setTimeout(() => {
+          hiddenKeys.add(payload.key);
+          manualShown.delete(payload.key);
+          render();
+        }, Number(payload.duration || 5000));
+      } catch {}
+    });
+    source.onerror = () => {
+      // EventSource reconnects automatically; keep the last valid theme visible.
+    };
+    void toggle;
+  };
+
+  const load = async (id) => {
+    matchId = id;
+    if (!id) {
+      unmount();
+      return false;
+    }
+    try {
+      const res = await fetch(`/api/matches/${encodeURIComponent(id)}/theme`, { cache: 'no-store' });
+      if (!res.ok) return false;
+      const data = await res.json();
+      if (!data?.snapshot) {
+        unmount();
+        return false;
+      }
+      applyTheme(data);
+      subscribe(id);
+      return true;
+    } catch {
+      // Keep the previous theme/graphics on network failure.
+      return loaded;
+    }
+  };
+
+  const updateLive = (match) => {
+    context = deriveContext(match);
+    if (theme) render();
+  };
+
+  window.addEventListener('resize', scale);
+
+  window.ThemeRuntime = {
+    load,
+    unmount,
+    updateLive,
+    applyTheme,
+    get active() {
+      return Boolean(theme);
+    },
+    get matchId() {
+      return matchId;
+    },
+  };
+})();

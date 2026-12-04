@@ -8,6 +8,9 @@
 </head>
 <body class="theme-dark">
   <div id="stage">
+    <!-- Theme runtime canvas -->
+    <div id="theme-root" class="theme-root hidden"></div>
+
     <!-- Broadcast scorebar -->
     <div id="scorebar" class="scorebar hidden">
       <div class="sb-batters" id="battersPanel">
@@ -94,6 +97,7 @@
     </div>
   </div>
 
+  <script src="./theme-runtime.js"></script>
   <script src="./overlay.js"></script>
 </body>
 </html>

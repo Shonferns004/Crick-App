@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { adminLogin, api, clearSession, defaultBase, fmtDate, persist, savedKey } from './api.js';
 import Designer from './Designer.jsx';
+import ThemeStudio from './ThemeStudio.jsx';
 
 /* ------------------------------------------------------------------ login */
 
@@ -634,6 +635,7 @@ const TABS = [
   ['posts', 'Posts'],
   ['tickers', 'Tickers'],
   ['graphics', 'Graphics'],
+  ['themes', 'Themes'],
   ['designer', 'Designer'],
   ['matches', 'Matches'],
   ['users', 'Users'],
@@ -656,7 +658,7 @@ export default function App() {
 
   const load = useCallback(async () => {
     if (!authed) return;
-    if (tab === 'designer') {
+    if (tab === 'designer' || tab === 'themes') {
       setData([]);
       setLoading(false);
       return;
@@ -723,7 +725,7 @@ export default function App() {
         </nav>
         <a
           className="nav overlay-link"
-          href={`${base}/overlay/setup`}
+          href={`${base}/overlay/setup.html`}
           target="_blank"
           rel="noreferrer"
         >
@@ -758,6 +760,7 @@ export default function App() {
         {data && tab === 'posts' && <Posts rows={data} onChanged={load} notify={notify} />}
         {data && tab === 'tickers' && <Tickers rows={data} onChanged={load} notify={notify} base={base} />}
         {data && tab === 'graphics' && <Graphics rows={data} onChanged={load} notify={notify} base={base} />}
+        {data && tab === 'themes' && <ThemeStudio base={base} notify={notify} />}
         {data && tab === 'designer' && <Designer base={base} notify={notify} onSaved={load} />}
         {data && tab === 'matches' && <Matches rows={data} onChanged={load} notify={notify} base={base} />}
         {data && tab === 'users' && <Users rows={data} />}
