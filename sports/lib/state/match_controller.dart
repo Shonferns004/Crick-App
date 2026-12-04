@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 
 import '../data/models.dart';
-import '../data/match_sync.dart';
+import '../data/match_api.dart';
 import '../data/repository.dart';
 import '../domain/scoring_engine.dart';
 
@@ -15,7 +15,7 @@ class MatchController extends ChangeNotifier {
   final CricketRepository _repo;
   final String matchId;
 
-  late final MatchSync _syncer = MatchSync(_repo);
+  late final MatchApi _api = MatchApi(_repo);
   Timer? _syncTimer;
 
   final ScoringEngine _engine = const ScoringEngine();
@@ -33,10 +33,14 @@ class MatchController extends ChangeNotifier {
   List<String> bowlingOptions = [];
   bool loading = true;
 
-  Team? teamFor(String id) => teamA?.id == id ? teamA : (teamB?.id == id ? teamB : null);  String nameOf(String? playerId) => playerId == null ? '' : (players[playerId]?.name ?? playerId);
+  Team? teamFor(String id) =>
+      teamA?.id == id ? teamA : (teamB?.id == id ? teamB : null);
+  String nameOf(String? playerId) =>
+      playerId == null ? '' : (players[playerId]?.name ?? playerId);
 
   /// The very first ball needs a striker, non-striker and bowler chosen.
-  bool get needsOpeningSelection => events.isEmpty && !(state?.isComplete ?? false);
+  bool get needsOpeningSelection =>
+      events.isEmpty && !(state?.isComplete ?? false);
 
   /// A new over needs a bowler, but only when the innings is still alive.
   bool get needsNewBowler {
@@ -74,7 +78,9 @@ class MatchController extends ChangeNotifier {
   Future<void> _createFirstInnings() async {
     final m = match!;
     final tossWinnerBats = m.tossDecision == TossDecision.bat;
-    final battingId = tossWinnerBats ? m.tossWinnerId : (m.tossWinnerId == m.teamAId ? m.teamBId : m.teamAId);
+    final battingId = tossWinnerBats
+        ? m.tossWinnerId
+        : (m.tossWinnerId == m.teamAId ? m.teamBId : m.teamAId);
     final bowlingId = battingId == m.teamAId ? m.teamBId : m.teamAId;
     final innings = Innings(
       id: '${m.id}_i1',
@@ -98,16 +104,24 @@ class MatchController extends ChangeNotifier {
       return;
     }
     events = await _repo.getEvents(innings.id);
-    final squad = await _repo.getMatchPlayers(matchId, teamId: innings.battingTeamId);
+    final squad = await _repo.getMatchPlayers(
+      matchId,
+      teamId: innings.battingTeamId,
+    );
     battingOrder = squad.map((e) => e.playerId).toList();
-    final bowlingSquad = await _repo.getMatchPlayers(matchId, teamId: innings.bowlingTeamId);
+    final bowlingSquad = await _repo.getMatchPlayers(
+      matchId,
+      teamId: innings.bowlingTeamId,
+    );
     bowlingOptions = bowlingSquad.map((e) => e.playerId).toList();
     if (battingOrder.isEmpty || bowlingOptions.isEmpty) {
       // Fall back to whatever players exist for those teams.
       final batPlayers = await _repo.getPlayers(teamId: innings.battingTeamId);
       final bowlPlayers = await _repo.getPlayers(teamId: innings.bowlingTeamId);
-      if (battingOrder.isEmpty) battingOrder = batPlayers.map((e) => e.id).toList();
-      if (bowlingOptions.isEmpty) bowlingOptions = bowlPlayers.map((e) => e.id).toList();
+      if (battingOrder.isEmpty)
+        battingOrder = batPlayers.map((e) => e.id).toList();
+      if (bowlingOptions.isEmpty)
+        bowlingOptions = bowlPlayers.map((e) => e.id).toList();
     }
     state = _engine.compute(
       innings: innings,
@@ -120,7 +134,10 @@ class MatchController extends ChangeNotifier {
     if (innings.number == 2 && inningsList.isNotEmpty) {
       final first = inningsList.first;
       final firstEvents = await _repo.getEvents(first.id);
-      final firstSquad = await _repo.getMatchPlayers(matchId, teamId: first.battingTeamId);
+      final firstSquad = await _repo.getMatchPlayers(
+        matchId,
+        teamId: first.battingTeamId,
+      );
       firstInningsState = _engine.compute(
         innings: first,
         battingOrder: firstSquad.map((e) => e.playerId).toList(),
@@ -197,12 +214,18 @@ class MatchController extends ChangeNotifier {
   Future<void> finishMatch() async {
     final m = match!;
     final result = buildResultText();
-    await _repo.upsertMatch(m.copyWith(
+    await _repo.upsertMatch(
+      m.copyWith(
+        status: MatchStatus.completed,
+        completedAt: DateTime.now(),
+        resultText: result,
+      ),
+    );
+    match = m.copyWith(
       status: MatchStatus.completed,
       completedAt: DateTime.now(),
       resultText: result,
-    ));
-    match = m.copyWith(status: MatchStatus.completed, completedAt: DateTime.now(), resultText: result);
+    );
     notifyListeners();
     _scheduleSync();
   }
@@ -211,7 +234,7 @@ class MatchController extends ChangeNotifier {
   void _scheduleSync() {
     _syncTimer?.cancel();
     _syncTimer = Timer(const Duration(milliseconds: 350), () {
-      _syncer.push(matchId);
+      _api.push(matchId);
     });
   }
 
@@ -226,8 +249,10 @@ class MatchController extends ChangeNotifier {
     final first = firstInningsState;
     final second = state;
     if (first == null || second == null) return 'Match ended';
-    final firstTeam = teamFor(inningsList[0].battingTeamId)?.shortName ?? 'Team A';
-    final secondTeam = teamFor(inningsList[1].battingTeamId)?.shortName ?? 'Team B';
+    final firstTeam =
+        teamFor(inningsList[0].battingTeamId)?.shortName ?? 'Team A';
+    final secondTeam =
+        teamFor(inningsList[1].battingTeamId)?.shortName ?? 'Team B';
 
     if (second.runs >= (second.target ?? 1)) {
       final wicketsLeft = (second.batters.length - 1) - second.wickets;

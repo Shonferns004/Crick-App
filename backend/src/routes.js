@@ -322,13 +322,13 @@ api.post('/matches/:id/balls', requireAuth, h(async (req, res) => {
   res.status(201).json(view);
 }));
 
-/* --------------------------------------------------------------- sync (app) */
+/* ------------------------------------------------------------- match (app) */
 
 /**
- * The app scores offline and pushes a snapshot here after each ball.
+ * The app scores locally and sends a snapshot here after each ball.
  * Auth is a shared key (SYNC_KEY) because scoring is device-local.
  */
-api.post('/sync/match', h(async (req, res) => {
+api.post('/match', h(async (req, res) => {
   const key = req.headers['x-sync-key'] || req.query.key;
   if (key !== (process.env.SYNC_KEY || 'cricket')) {
     return res.status(401).json({ error: 'invalid sync key' });
@@ -421,10 +421,10 @@ api.post('/sync/match', h(async (req, res) => {
 }));
 
 /**
- * Push teams + players only. Lets the app upload its local catalogue as soon as
+ * Save teams + players only. Lets the app upload its local catalogue as soon as
  * it starts, without waiting for a match to be scored.
  */
-api.post('/sync/catalog', h(async (req, res) => {
+api.post('/catalog', h(async (req, res) => {
   const key = req.headers['x-sync-key'] || req.query.key;
   if (key !== (process.env.SYNC_KEY || 'cricket')) {
     return res.status(401).json({ error: 'invalid sync key' });

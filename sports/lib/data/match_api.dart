@@ -3,10 +3,10 @@ import 'api_client.dart';
 import 'models.dart';
 import 'repository.dart';
 
-/// Pushes the local match to the backend after each ball so the OBS overlay
-/// and any viewer see the same score. Fire-and-forget: offline use is unaffected.
-class MatchSync {
-  MatchSync(this._repo);
+/// Sends the match to the backend after each ball so the OBS overlay and any
+/// viewer see the same score. Fire-and-forget: local scoring is unaffected.
+class MatchApi {
+  MatchApi(this._repo);
 
   final CricketRepository _repo;
 
@@ -42,7 +42,7 @@ class MatchSync {
   Future<void> pushCatalog() async {
     final teams = await _repo.getTeams();
     final players = await _repo.getPlayers();
-    await ApiClient().syncCatalog({
+    await ApiClient().saveCatalog({
       'teams': teams
           .map(
             (t) => {
@@ -155,6 +155,6 @@ class MatchSync {
           .toList(),
     };
 
-    return ApiClient().syncMatch(payload, key: kSyncKey);
+    return ApiClient().saveMatch(payload, key: kSyncKey);
   }
 }

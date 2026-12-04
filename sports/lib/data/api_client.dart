@@ -152,20 +152,20 @@ class ApiClient {
     }
   }
 
-  /// Push a full match snapshot (device is the source of truth while scoring).
+  /// Save a full match snapshot (device is the source of truth while scoring).
   /// Tries the resolved base first, then every https candidate — a sleeping
   /// Render instance can take longer than a normal probe.
-  Future<bool> syncMatch(Map<String, dynamic> payload, {required String key}) =>
-      _sync('/api/sync/match', payload, key);
+  Future<bool> saveMatch(Map<String, dynamic> payload, {required String key}) =>
+      _post('/api/match', payload, key);
 
-  /// Push teams/players so a freshly created team or match shows up on the
+  /// Upload teams/players so a freshly created team or match shows up on the
   /// backend without waiting for the first ball.
-  Future<bool> syncCatalog(
+  Future<bool> saveCatalog(
     Map<String, dynamic> payload, {
     required String key,
-  }) => _sync('/api/sync/catalog', payload, key);
+  }) => _post('/api/catalog', payload, key);
 
-  Future<bool> _sync(
+  Future<bool> _post(
     String path,
     Map<String, dynamic> payload,
     String key,

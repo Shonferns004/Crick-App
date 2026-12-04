@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'data/match_sync.dart';
+import 'data/match_api.dart';
 import 'data/repository.dart';
 import 'state/app_state.dart';
 import 'app.dart';
@@ -11,6 +11,6 @@ Future<void> main() async {
   final state = AppState(repository);
   await state.load();
   // Push local teams/matches to Neon in the background; never block startup.
-  MatchSync(repository).bootstrap();
+  MatchApi(repository).bootstrap();
   runApp(AppScope(state: state, child: const CricketApp()));
 }
