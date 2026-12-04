@@ -20,9 +20,17 @@ class MatchSync {
     }
     _running = true;
     try {
+      var retries = 0;
       do {
         _again = false;
-        await _pushOnce(matchId);
+        final ok = await _pushOnce(matchId);
+        // Render's free tier sleeps; a failed push usually just needs one more
+        // attempt after the instance has woken up.
+        if (!ok && retries < 2) {
+          retries++;
+          await Future.delayed(const Duration(seconds: 10));
+          _again = true;
+        }
       } while (_again);
     } finally {
       _running = false;
@@ -69,9 +77,9 @@ class MatchSync {
     }
   }
 
-  Future<void> _pushOnce(String matchId) async {
+  Future<bool> _pushOnce(String matchId) async {
     final match = await _repo.getMatch(matchId);
-    if (match == null) return;
+    if (match == null) return true;
 
     final teams = await _repo.getTeams();
     final players = await _repo.getPlayers();
@@ -147,6 +155,6 @@ class MatchSync {
           .toList(),
     };
 
-    await ApiClient().syncMatch(payload, key: kSyncKey);
+    return ApiClient().syncMatch(payload, key: kSyncKey);
   }
 }

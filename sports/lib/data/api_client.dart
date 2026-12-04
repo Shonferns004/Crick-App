@@ -47,13 +47,13 @@ class ApiClient {
   static String? _resolved;
   static DateTime? _failedAt;
 
-  static const _requestTimeout = Duration(seconds: 15);
-  static const _cooldown = Duration(seconds: 20);
+  static const _requestTimeout = Duration(seconds: 30);
+  static const _cooldown = Duration(seconds: 10);
 
   /// LAN answers in milliseconds; a sleeping Render instance can take ~40s,
   /// so https candidates get a longer probe.
   Duration _probeTimeoutFor(String candidate) => candidate.startsWith('https')
-      ? const Duration(seconds: 12)
+      ? const Duration(seconds: 40)
       : const Duration(seconds: 2);
 
   Future<String?> baseUrl({bool force = false}) async {
@@ -191,7 +191,7 @@ class ApiClient {
                 },
                 body: jsonEncode(payload),
               )
-              .timeout(const Duration(seconds: 25));
+              .timeout(const Duration(seconds: 60));
           if (res.statusCode >= 200 && res.statusCode < 300) return true;
         } catch (_) {
           // retry once, then move to the next candidate
