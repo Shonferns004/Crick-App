@@ -66,6 +66,9 @@ export async function initDb() {
       team_b_id TEXT NOT NULL,
       overs INTEGER NOT NULL,
       venue TEXT NOT NULL DEFAULT '',
+      tournament TEXT NOT NULL DEFAULT 'CrikApp League',
+      overlay_slug TEXT NOT NULL DEFAULT '',
+      overlay_name TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'setup',
       result_text TEXT NOT NULL DEFAULT '',
       created_at BIGINT NOT NULL,
@@ -139,6 +142,13 @@ export async function initDb() {
 
     -- Added later: lets the overlay follow the match that was scored last.
     ALTER TABLE matches ADD COLUMN IF NOT EXISTS updated_at BIGINT;
+
+    -- Added later: groups matches into a tournament for the OBS operator list.
+    ALTER TABLE matches ADD COLUMN IF NOT EXISTS tournament TEXT NOT NULL DEFAULT 'CrikApp League';
+
+    -- Added later: the Pro scorer's selected OBS overlay theme.
+    ALTER TABLE matches ADD COLUMN IF NOT EXISTS overlay_slug TEXT NOT NULL DEFAULT '';
+    ALTER TABLE matches ADD COLUMN IF NOT EXISTS overlay_name TEXT NOT NULL DEFAULT '';
 
     -- Flutter colours are 32-bit ARGB (0xFF...), which overflows INTEGER.
     ALTER TABLE teams ALTER COLUMN color TYPE BIGINT;

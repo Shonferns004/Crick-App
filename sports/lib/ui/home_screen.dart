@@ -405,7 +405,7 @@ class _HomeScreenState extends State<HomeScreen> {
   (String, Color) _matchStatus(Match match) => switch (match.status) {
     MatchStatus.live => ('Live', AppColors.red),
     MatchStatus.completed => ('Result', AppColors.green),
-    MatchStatus.setup => ('In review', AppColors.amber),
+    MatchStatus.setup => ('Scheduled', AppColors.amber),
     MatchStatus.abandoned => ('Abandoned', AppColors.grey),
   };
 
@@ -1743,6 +1743,40 @@ class _ProfileSheet extends StatelessWidget {
                           color: scheme.onSurfaceVariant,
                         ),
                       ),
+                    ),
+                  ],
+                ),
+                _section(
+                  context,
+                  scheme,
+                  icon: Icons.logout_rounded,
+                  title: 'Account',
+                  children: [
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(
+                        Icons.logout_rounded,
+                        color: AppColors.red,
+                      ),
+                      title: const Text(
+                        'Sign out',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.red,
+                        ),
+                      ),
+                      subtitle: Text(
+                        state.session?.email ?? '',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      onTap: () async {
+                        Navigator.of(context).pop();
+                        await state.signOut();
+                      },
                     ),
                   ],
                 ),

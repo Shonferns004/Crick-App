@@ -77,6 +77,7 @@ function snapshotView({ match, teams = [], players = [], innings = [], events = 
       toss_winner_id: match.tossWinnerId,
       toss_decision: match.tossDecision,
       result_text: match.resultText,
+      tournament: match.tournament,
     },
     rows,
     current,
@@ -90,6 +91,8 @@ function snapshotView({ match, teams = [], players = [], innings = [], events = 
     status: match.status,
     overs: Number(match.overs ?? 20),
     venue: match.venue ?? '',
+    overlaySlug: match.overlaySlug ?? '',
+    overlayName: match.overlayName ?? '',
     teamA: { id: a.id, name: a.name, shortName: a.shortName, color: a.color },
     teamB: { id: b.id, name: b.name, shortName: b.shortName, color: b.color },
     battingTeamId: current.battingTeamId,
@@ -308,7 +311,10 @@ function extraMatchData(match, events, current, teams, names, matchPlayers = [],
     resultText: match.result_text || '',
     matchDate,
     matchNumber: '',
-    tournament: { name: 'T20 WORLD CUP', short: 'T20 WC' },
+    tournament: {
+      name: String(match.tournament || 'CrikApp League'),
+      short: String(match.tournament || 'CrikApp League').toUpperCase().slice(0, 18),
+    },
     inningsLabel: `${current.number === 1 ? '1ST' : '2ND'} INNINGS`,
     lastSix,
     lastSixHtml,
@@ -386,6 +392,8 @@ async function liveView(match) {
     status: match.status,
     overs: match.overs,
     venue: match.venue,
+    overlaySlug: match.overlay_slug || '',
+    overlayName: match.overlay_name || '',
     teamA,
     teamB,
     battingTeamId: current.batting_team_id,
@@ -512,6 +520,11 @@ api.get('/matches', h(async (_req, res) => {
     views.push((await liveView(m)) ?? {
       matchId: m.id,
       status: m.status,
+      venue: m.venue,
+      overs: m.overs,
+      tournament: m.tournament || 'CrikApp League',
+      overlaySlug: m.overlay_slug || '',
+      overlayName: m.overlay_name || '',
       teamA: await teamById(m.team_a_id),
       teamB: await teamById(m.team_b_id),
     });
@@ -522,7 +535,8 @@ api.get('/matches', h(async (_req, res) => {
 /** Lightweight match picker for the admin overlay/scoring tabs. */
 api.get('/match-options', h(async (_req, res) => {
   const rows = await many(
-    `SELECT m.id, m.status, m.venue, m.overs, m.created_at,
+    `SELECT m.id, m.status, m.venue, m.overs, m.tournament,
+            m.overlay_slug, m.overlay_name, m.created_at,
             a.id AS a_id, a.name AS a_name, a.short_name AS a_short,
             b.id AS b_id, b.name AS b_name, b.short_name AS b_short
      FROM matches m
@@ -536,6 +550,9 @@ api.get('/match-options', h(async (_req, res) => {
       status: row.status,
       venue: row.venue,
       overs: row.overs,
+      tournament: row.tournament || 'CrikApp League',
+      overlaySlug: row.overlay_slug || '',
+      overlayName: row.overlay_name || '',
       createdAt: row.created_at,
       teamA: { id: row.a_id, name: row.a_name, shortName: row.a_short },
       teamB: { id: row.b_id, name: row.b_name, shortName: row.b_short },
@@ -586,7 +603,7 @@ api.get('/matches/:id', h(async (req, res) => {
 }));
 
 api.post('/matches', requireAuth, h(async (req, res) => {
-  const { teamAId, teamBId, overs, venue } = req.body || {};
+  const { teamAId, teamBId, overs, venue, tournament, overlaySlug, overlayName } = req.body || {};
   if (!teamAId || !teamBId || teamAId === teamBId) {
     return res.status(400).json({ error: 'two different teams required' });
   }
@@ -597,6 +614,9 @@ api.post('/matches', requireAuth, h(async (req, res) => {
     team_b_id: teamBId,
     overs: Number(overs ?? 20),
     venue: String(venue || ''),
+    tournament: String(tournament || 'CrikApp League'),
+    overlay_slug: String(overlaySlug || ''),
+    overlay_name: String(overlayName || ''),
     status: 'live',
     result_text: '',
     created_at: now(),
@@ -604,10 +624,13 @@ api.post('/matches', requireAuth, h(async (req, res) => {
   };
 
   await q(
-    `INSERT INTO matches (id, team_a_id, team_b_id, overs, venue, status, result_text, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    `INSERT INTO matches
+       (id, team_a_id, team_b_id, overs, venue, tournament, overlay_slug, overlay_name,
+        status, result_text, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
     [
       match.id, match.team_a_id, match.team_b_id, match.overs, match.venue,
+      match.tournament, match.overlay_slug, match.overlay_name,
       match.status, match.result_text, match.created_at, match.updated_at,
     ],
   );
@@ -834,12 +857,15 @@ api.post('/match', h(async (req, res) => {
 
     await client.query(
       `INSERT INTO matches
-         (id, team_a_id, team_b_id, overs, venue, status, result_text,
-          toss_winner_id, toss_decision, created_at, completed_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+         (id, team_a_id, team_b_id, overs, venue, tournament, overlay_slug, overlay_name,
+          status, result_text, toss_winner_id, toss_decision, created_at, completed_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
        ON CONFLICT (id) DO UPDATE SET
          team_a_id = EXCLUDED.team_a_id, team_b_id = EXCLUDED.team_b_id,
          overs = EXCLUDED.overs, venue = EXCLUDED.venue,
+         tournament = EXCLUDED.tournament,
+         overlay_slug = EXCLUDED.overlay_slug,
+         overlay_name = EXCLUDED.overlay_name,
          status = EXCLUDED.status, result_text = EXCLUDED.result_text,
          toss_winner_id = EXCLUDED.toss_winner_id,
          toss_decision = EXCLUDED.toss_decision,
@@ -847,7 +873,11 @@ api.post('/match', h(async (req, res) => {
          updated_at = EXCLUDED.updated_at`,
       [
         match.id, match.teamAId, match.teamBId, Number(match.overs ?? 20),
-        String(match.venue ?? ''), String(match.status ?? 'live'),
+        String(match.venue ?? ''),
+        String(match.tournament ?? 'CrikApp League'),
+        String(match.overlaySlug ?? ''),
+        String(match.overlayName ?? ''),
+        String(match.status ?? 'live'),
         String(match.resultText ?? ''),
         match.tossWinnerId ?? null,
         String(match.tossDecision ?? 'bat'),
@@ -1383,6 +1413,11 @@ api.get('/admin/matches', requireAdmin, h(async (_req, res) => {
     views.push((await liveView(m)) ?? {
       matchId: m.id,
       status: m.status,
+      venue: m.venue,
+      overs: m.overs,
+      tournament: m.tournament || 'CrikApp League',
+      overlaySlug: m.overlay_slug || '',
+      overlayName: m.overlay_name || '',
       teamA: await teamById(m.team_a_id),
       teamB: await teamById(m.team_b_id),
     });

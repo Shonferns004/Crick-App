@@ -14,6 +14,9 @@ class ApiPaths {
   static const live = '/api/live';
   static const tickers = '/api/tickers';
   static const matches = '/api/matches';
+  static const matchOptions = '/api/match-options';
+  static const packages = '/api/packages';
+  static const authLogin = '/api/auth/login';
   static const posts = '/api/posts';
   static const products = '/api/products';
 }

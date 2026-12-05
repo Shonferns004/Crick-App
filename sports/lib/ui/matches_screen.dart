@@ -46,7 +46,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
   Team? _team(String id) => _teams.where((t) => t.id == id).firstOrNull;
 
   Future<void> _open(Match m) async {
-    final page = m.status == MatchStatus.live
+    final page = m.status == MatchStatus.live || m.status == MatchStatus.setup
         ? ScoringScreen(matchId: m.id)
         : ScorecardScreen(matchId: m.id);
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
@@ -76,7 +76,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
                   const SizedBox(width: 8),
                   _filterChip('Completed', MatchStatus.completed),
                   const SizedBox(width: 8),
-                  _filterChip('Setup', MatchStatus.setup),
+                  _filterChip('Scheduled', MatchStatus.setup),
                 ],
               ),
             ),

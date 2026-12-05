@@ -296,7 +296,7 @@ class _CricketScreenState extends State<CricketScreen> {
             teamA: _team(m.teamAId),
             teamB: _team(m.teamBId),
             onTap: () => _open(
-              m.status == MatchStatus.live
+              m.status == MatchStatus.live || m.status == MatchStatus.setup
                   ? ScoringScreen(matchId: m.id)
                   : ScorecardScreen(matchId: m.id),
             ),

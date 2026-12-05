@@ -163,6 +163,9 @@ class Match {
     required this.tossWinnerId,
     required this.tossDecision,
     this.venue = '',
+    this.tournament = 'CrikApp League',
+    this.overlaySlug = '',
+    this.overlayName = '',
     this.status = MatchStatus.setup,
     this.createdAt,
     this.completedAt,
@@ -176,6 +179,9 @@ class Match {
   final String tossWinnerId;
   final TossDecision tossDecision;
   final String venue;
+  final String tournament;
+  final String overlaySlug;
+  final String overlayName;
   final MatchStatus status;
   final DateTime? createdAt;
   final DateTime? completedAt;
@@ -193,6 +199,9 @@ class Match {
     tossWinnerId: tossWinnerId,
     tossDecision: tossDecision,
     venue: venue,
+    tournament: tournament,
+    overlaySlug: overlaySlug,
+    overlayName: overlayName,
     status: status ?? this.status,
     createdAt: createdAt,
     completedAt: completedAt ?? this.completedAt,
@@ -207,6 +216,9 @@ class Match {
     'toss_winner_id': tossWinnerId,
     'toss_decision': tossDecision.name,
     'venue': venue,
+    'tournament': tournament,
+    'overlay_slug': overlaySlug,
+    'overlay_name': overlayName,
     'status': status.name,
     'created_at': (createdAt ?? DateTime.now()).millisecondsSinceEpoch,
     'completed_at': completedAt?.millisecondsSinceEpoch,
@@ -225,6 +237,9 @@ class Match {
       orElse: () => TossDecision.bat,
     ),
     venue: (m['venue'] as String?) ?? '',
+    tournament: (m['tournament'] as String?) ?? 'CrikApp League',
+    overlaySlug: (m['overlay_slug'] as String?) ?? '',
+    overlayName: (m['overlay_name'] as String?) ?? '',
     status: MatchStatus.values.firstWhere(
       (e) => e.name == m['status'],
       orElse: () => MatchStatus.setup,

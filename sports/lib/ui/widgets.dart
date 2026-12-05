@@ -343,6 +343,8 @@ class MatchCard extends StatelessWidget {
                     const Pill(text: 'LIVE', color: AppColors.red, dot: true)
                   else if (completed)
                     const Pill(text: 'RESULT', color: AppColors.teal)
+                  else if (match.status == MatchStatus.setup)
+                    const Pill(text: 'SCHEDULED', color: AppColors.amber)
                   else
                     Pill(
                       text: match.status.name.toUpperCase(),
@@ -420,7 +422,7 @@ class MatchCard extends StatelessWidget {
               child: Row(
                 children: [
                   Icon(
-                    live
+                    live || match.status == MatchStatus.setup
                         ? Icons.play_circle_outline_rounded
                         : Icons.receipt_long_outlined,
                     size: 15,
@@ -428,7 +430,9 @@ class MatchCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    live ? 'Continue scoring' : 'View scorecard',
+                    live || match.status == MatchStatus.setup
+                        ? 'Continue scoring'
+                        : 'View scorecard',
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,

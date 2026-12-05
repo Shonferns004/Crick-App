@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'state/app_state.dart';
-import 'ui/home_shell.dart';
+import 'ui/auth_gate.dart';
 import 'ui/theme.dart';
 
 class CricketApp extends StatelessWidget {
@@ -35,7 +35,7 @@ class CricketApp extends StatelessWidget {
             child: child ?? const SizedBox.shrink(),
           );
         },
-        home: const HomeShell(),
+        home: const AuthGate(),
       ),
     );
   }

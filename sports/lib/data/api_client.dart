@@ -42,6 +42,93 @@ class RemoteTicker {
   final String kind;
 }
 
+class RemoteMatchOption {
+  const RemoteMatchOption({
+    required this.matchId,
+    required this.status,
+    required this.venue,
+    required this.overs,
+    required this.tournament,
+    required this.overlaySlug,
+    required this.overlayName,
+    required this.teamAName,
+    required this.teamAShort,
+    required this.teamBName,
+    required this.teamBShort,
+    this.createdAt,
+  });
+
+  final String matchId;
+  final String status;
+  final String venue;
+  final int overs;
+  final String tournament;
+  final String overlaySlug;
+  final String overlayName;
+  final String teamAName;
+  final String teamAShort;
+  final String teamBName;
+  final String teamBShort;
+  final DateTime? createdAt;
+
+  bool get isLive => status == 'live';
+  String get title => '$teamAName vs $teamBName';
+  String get shortTitle =>
+      '${teamAShort.isEmpty ? teamAName : teamAShort} vs '
+      '${teamBShort.isEmpty ? teamBName : teamBShort}';
+}
+
+class RemoteOverlayGraphic {
+  const RemoteOverlayGraphic({
+    required this.key,
+    required this.name,
+    required this.file,
+  });
+
+  final String key;
+  final String name;
+  final String file;
+}
+
+class RemoteOverlayPackage {
+  const RemoteOverlayPackage({
+    required this.id,
+    required this.name,
+    required this.slug,
+    required this.version,
+    required this.graphics,
+  });
+
+  final String id;
+  final String name;
+  final String slug;
+  final String version;
+  final List<RemoteOverlayGraphic> graphics;
+}
+
+class LoginResult {
+  const LoginResult({
+    required this.token,
+    required this.name,
+    required this.email,
+    required this.role,
+  });
+
+  final String token;
+  final String name;
+  final String email;
+  final String role;
+}
+
+class ApiException implements Exception {
+  const ApiException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// Client for the bundled backend. The base URL is compiled in (see api.dart);
 /// the client probes the known addresses once and caches the one that answers.
 class ApiClient {
@@ -166,6 +253,151 @@ class ApiClient {
     } catch (_) {
       _markFailed();
       return const [];
+    }
+  }
+
+  Future<List<RemoteMatchOption>> matchOptions() async {
+    final base = await baseUrl();
+    if (base == null) return const [];
+    try {
+      final res = await http
+          .get(Uri.parse('$base${ApiPaths.matchOptions}'))
+          .timeout(_requestTimeout);
+      if (res.statusCode != 200) return const [];
+      final list = jsonDecode(res.body) as List<dynamic>;
+      return list.map((raw) {
+        final map = Map<String, dynamic>.from(raw as Map);
+        final teamA = map['teamA'] is Map
+            ? Map<String, dynamic>.from(map['teamA'] as Map)
+            : const <String, dynamic>{};
+        final teamB = map['teamB'] is Map
+            ? Map<String, dynamic>.from(map['teamB'] as Map)
+            : const <String, dynamic>{};
+        final created = map['createdAt'];
+        return RemoteMatchOption(
+          matchId: map['matchId']?.toString() ?? '',
+          status: map['status']?.toString() ?? 'setup',
+          venue: map['venue']?.toString() ?? '',
+          overs: (map['overs'] as num?)?.toInt() ?? 0,
+          tournament: map['tournament']?.toString().trim().isNotEmpty == true
+              ? map['tournament'].toString()
+              : 'CrikApp League',
+          overlaySlug: map['overlaySlug']?.toString() ?? '',
+          overlayName: map['overlayName']?.toString() ?? '',
+          teamAName: teamA['name']?.toString() ?? 'Team A',
+          teamAShort: teamA['shortName']?.toString() ?? '',
+          teamBName: teamB['name']?.toString() ?? 'Team B',
+          teamBShort: teamB['shortName']?.toString() ?? '',
+          createdAt: created is num
+              ? DateTime.fromMillisecondsSinceEpoch(created.toInt())
+              : null,
+        );
+      }).toList();
+    } catch (_) {
+      _markFailed();
+      return const [];
+    }
+  }
+
+  Future<List<RemoteOverlayPackage>> overlayPackages() async {
+    final base = await baseUrl();
+    if (base == null) return const [];
+    try {
+      final res = await http
+          .get(Uri.parse('$base${ApiPaths.packages}'))
+          .timeout(_requestTimeout);
+      if (res.statusCode != 200) return const [];
+      final list = jsonDecode(res.body) as List<dynamic>;
+      return list
+          .map((raw) {
+            final map = Map<String, dynamic>.from(raw as Map);
+            final manifest = map['manifest'] is Map
+                ? Map<String, dynamic>.from(map['manifest'] as Map)
+                : const <String, dynamic>{};
+            final graphics = manifest['graphics'] is List
+                ? (manifest['graphics'] as List)
+                      .whereType<Map>()
+                      .map((rawGraphic) {
+                        final graphic = Map<String, dynamic>.from(rawGraphic);
+                        final key = graphic['key']?.toString() ?? '';
+                        return RemoteOverlayGraphic(
+                          key: key,
+                          name:
+                              graphic['name']?.toString().trim().isNotEmpty ==
+                                  true
+                              ? graphic['name'].toString()
+                              : key,
+                          file: graphic['file']?.toString() ?? '',
+                        );
+                      })
+                      .where((graphic) => graphic.key.isNotEmpty)
+                      .toList()
+                : const <RemoteOverlayGraphic>[];
+            return RemoteOverlayPackage(
+              id: map['id']?.toString() ?? '',
+              name: map['name']?.toString() ?? 'Overlay',
+              slug: map['slug']?.toString() ?? '',
+              version: map['version']?.toString() ?? '1.0.0',
+              graphics: graphics,
+            );
+          })
+          .where((pkg) => pkg.slug.isNotEmpty)
+          .toList();
+    } catch (_) {
+      _markFailed();
+      return const [];
+    }
+  }
+
+  Future<LoginResult> login({
+    required String email,
+    required String password,
+  }) async {
+    final base = await baseUrl();
+    if (base == null) {
+      throw const ApiException(
+        'Cannot reach the CrikApp server. Check your connection.',
+      );
+    }
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$base${ApiPaths.authLogin}'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({'email': email, 'password': password}),
+          )
+          .timeout(_requestTimeout);
+      final body = _jsonMap(res.body);
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        final user = body['user'] is Map
+            ? Map<String, dynamic>.from(body['user'] as Map)
+            : const <String, dynamic>{};
+        return LoginResult(
+          token: body['token']?.toString() ?? '',
+          name: user['name']?.toString() ?? email,
+          email: user['email']?.toString() ?? email,
+          role: user['role']?.toString() ?? 'player',
+        );
+      }
+      throw ApiException(
+        body['error']?.toString() ?? 'Login failed (${res.statusCode})',
+      );
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      _markFailed();
+      throw const ApiException(
+        'Cannot reach the CrikApp server. Check your connection.',
+      );
+    }
+  }
+
+  static Map<String, dynamic> _jsonMap(String body) {
+    try {
+      final value = jsonDecode(body);
+      return value is Map<String, dynamic> ? value : const {};
+    } catch (_) {
+      return const {};
     }
   }
 
