@@ -401,6 +401,30 @@ class ApiClient {
     }
   }
 
+  Future<bool> triggerTeamIntro({
+    required String matchId,
+    required String side,
+    int duration = 6500,
+  }) async {
+    final base = await baseUrl();
+    if (base == null) return false;
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$base/api/matches/$matchId/intro'),
+            headers: {
+              'Content-Type': 'application/json',
+              'x-sync-key': kSyncKey,
+            },
+            body: jsonEncode({'side': side, 'duration': duration}),
+          )
+          .timeout(const Duration(seconds: 12));
+      return res.statusCode >= 200 && res.statusCode < 300;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Save a full match snapshot (device is the source of truth while scoring).
   /// Tries the resolved base first, then every https candidate — a sleeping
   /// Render instance can take longer than a normal probe.

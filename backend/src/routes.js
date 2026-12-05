@@ -676,6 +676,32 @@ function broadcast(matchId, payload, event = 'ball') {
   for (const res of set) res.write(`event: ${event}\ndata: ${body}\n\n`);
 }
 
+/** OBS operator control: show a team intro on the overlay attached to this match. */
+api.post('/matches/:id/intro', h(async (req, res) => {
+  const key = req.headers['x-sync-key'] || req.query.key;
+  if (key !== (process.env.SYNC_KEY || 'cricket')) {
+    return res.status(401).json({ error: 'invalid sync key' });
+  }
+  const match = await matchRow(req.params.id);
+  if (!match) return res.status(404).json({ error: 'match not found' });
+
+  const side = String(req.body?.side || 'A').toUpperCase() === 'B' ? 'B' : 'A';
+  const team = await teamById(side === 'B' ? match.team_b_id : match.team_a_id);
+  if (!team) return res.status(404).json({ error: 'team not found' });
+
+  broadcast(
+    match.id,
+    {
+      matchId: match.id,
+      side,
+      duration: Math.max(2000, Math.min(15000, Number(req.body?.duration) || 6500)),
+      team,
+    },
+    'team-intro',
+  );
+  res.json({ ok: true, side, team });
+}));
+
 /**
  * Supabase Realtime â†’ overlay. The app writes through this backend, so the
  * direct broadcast above is already fast; this also catches writes made

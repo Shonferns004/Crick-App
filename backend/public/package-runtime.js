@@ -19,8 +19,65 @@
   style.textContent =
     'html,body{margin:0;padding:0;width:100%;height:100%;background:transparent;overflow:hidden;}' +
     'body{position:relative;}' +
-    '*,*::before,*::after{box-sizing:border-box;}';
+    '*,*::before,*::after{box-sizing:border-box;}' +
+    '.crikapp-team-intro{position:fixed;inset:0;z-index:2147483646;display:none;align-items:center;justify-content:center;pointer-events:none;background:radial-gradient(circle at 50% 55%,rgba(0,0,0,.78),rgba(0,0,0,.28) 52%,transparent 76%);}' +
+    '.crikapp-team-intro.show{display:flex;}' +
+    '.crikapp-ti-card{display:flex;align-items:center;gap:28px;min-width:680px;max-width:1100px;padding:28px 44px;border-radius:24px;background:linear-gradient(115deg,var(--ti-team,#e21c28),rgba(5,8,12,.94) 72%);border:1px solid rgba(255,255,255,.18);box-shadow:0 30px 90px rgba(0,0,0,.6);color:#fff;font-family:"Segoe UI",Inter,Roboto,system-ui,sans-serif;animation:crikappTiIn .6s cubic-bezier(.16,1,.3,1) both;}' +
+    '.crikapp-ti-badge{width:130px;height:130px;flex:0 0 130px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:rgba(255,255,255,.14);border:3px solid rgba(255,255,255,.34);font-size:34px;font-weight:900;letter-spacing:.03em;text-transform:uppercase;}' +
+    '.crikapp-ti-kicker{font-size:13px;font-weight:800;letter-spacing:.24em;color:rgba(255,255,255,.64);}' +
+    '.crikapp-ti-name{margin-top:8px;font-size:50px;font-weight:900;letter-spacing:-.03em;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}' +
+    '@keyframes crikappTiIn{from{opacity:0;transform:translateY(40px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}' +
+    '@keyframes crikappTiOut{from{opacity:1;transform:translateY(0) scale(1)}to{opacity:0;transform:translateY(-22px) scale(.98)}}';
   document.head.appendChild(style);
+
+  let introTimer = null;
+  let introHideTimer = null;
+
+  function ensureTeamIntro() {
+    if (document.getElementById('crikappTeamIntro')) return;
+    const el = document.createElement('div');
+    el.id = 'crikappTeamIntro';
+    el.className = 'crikapp-team-intro';
+    el.innerHTML =
+      '<div class="crikapp-ti-card" id="crikappTiCard">' +
+      '<div class="crikapp-ti-badge" id="crikappTiBadge">TEAM</div>' +
+      '<div><div class="crikapp-ti-kicker">TEAM INTRO</div>' +
+      '<div class="crikapp-ti-name" id="crikappTiName">Team</div></div>' +
+      '</div>';
+    document.body.appendChild(el);
+  }
+
+  function showTeamIntro(payload) {
+    ensureTeamIntro();
+    const el = document.getElementById('crikappTeamIntro');
+    const card = document.getElementById('crikappTiCard');
+    const team = payload?.team || {};
+    const color = typeof team.color === 'number'
+      ? `#${(team.color & 0xffffff).toString(16).padStart(6, '0')}`
+      : String(team.color || '#e21c28');
+
+    el.style.setProperty('--ti-team', color);
+    document.getElementById('crikappTiBadge').textContent = String(
+      team.shortName || team.name || 'TEAM',
+    ).toUpperCase();
+    document.getElementById('crikappTiName').textContent = String(team.name || 'Team');
+
+    clearTimeout(introTimer);
+    clearTimeout(introHideTimer);
+    el.classList.add('show');
+    card.style.animation = 'none';
+    void card.offsetWidth;
+    card.style.animation = '';
+
+    const duration = Math.max(2000, Math.min(15000, Number(payload?.duration) || 6500));
+    introTimer = setTimeout(() => {
+      card.style.animation = 'crikappTiOut .45s ease forwards';
+      introHideTimer = setTimeout(() => {
+        el.classList.remove('show');
+        card.style.animation = '';
+      }, 480);
+    }, duration);
+  }
 
   function enrich(raw) {
     if (!raw || typeof raw !== 'object') return raw;
@@ -259,6 +316,7 @@
     api.emit('ready', { matchId, graphic: api.graphic });
     // Show the package's default/static state even before live data arrives.
     try { apply({}); } catch {}
+    if (document.body) ensureTeamIntro();
     if (!matchId) return;
 
     const source = new EventSource(`/api/matches/${encodeURIComponent(matchId)}/stream`);
@@ -283,6 +341,9 @@
     });
     source.addEventListener('graphic-trigger', (event) => {
       try { const payload = JSON.parse(event.data); enter(payload); setTimeout(() => exit(payload), Number(payload.duration || 5000)); } catch { enter({}); }
+    });
+    source.addEventListener('team-intro', (event) => {
+      try { showTeamIntro(JSON.parse(event.data)); } catch { showTeamIntro({}); }
     });
     source.onerror = () => {
       // EventSource reconnects automatically; the package keeps its last state.

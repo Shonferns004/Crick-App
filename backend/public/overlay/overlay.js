@@ -33,8 +33,11 @@
   if (TICKER_POS === 'above') tickerEl.classList.add('above');
 
   let last = null;
+  let lastMatch = null;
   let tickerSignature = '';
   let lastOverSignature = '';
+  let introTimer = null;
+  let introHideTimer = null;
 
   const esc = (s) =>
     String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -184,7 +187,45 @@
   }
 
   function applyMatch(match) {
+    lastMatch = match;
     renderBar(match);
+  }
+
+  function teamColor(team) {
+    if (!team) return '#e21c28';
+    if (typeof team.color === 'number') {
+      return `#${(team.color & 0xffffff).toString(16).padStart(6, '0')}`;
+    }
+    return String(team.color || '#e21c28');
+  }
+
+  function showTeamIntro(payload) {
+    const introEl = $('teamIntro');
+    const cardEl = $('tiCard');
+    if (!introEl || !cardEl) return;
+
+    const side = String(payload?.side || '').toUpperCase() === 'B' ? 'B' : 'A';
+    const fallbackTeam = side === 'B' ? lastMatch?.teamB : lastMatch?.teamA;
+    const team = payload?.team || fallbackTeam || {};
+    const name = String(team.name || 'Team');
+    const short = String(team.shortName || team.name || 'TEAM').toUpperCase();
+
+    introEl.style.setProperty('--ti-team', teamColor(team));
+    $('tiBadge').textContent = short;
+    $('tiName').textContent = name;
+
+    clearTimeout(introTimer);
+    clearTimeout(introHideTimer);
+    introEl.classList.remove('hidden', 'out');
+    cardEl.style.animation = 'none';
+    void cardEl.offsetWidth;
+    cardEl.style.animation = '';
+
+    const duration = Math.max(2000, Math.min(15000, Number(payload?.duration) || 6500));
+    introTimer = setTimeout(() => {
+      introEl.classList.add('out');
+      introHideTimer = setTimeout(() => introEl.classList.add('hidden'), 520);
+    }, duration);
   }
 
   let liveSource = null;
@@ -204,6 +245,9 @@
     });
     es.addEventListener('ball', (ev) => {
       try { applyMatch(JSON.parse(ev.data)); } catch {}
+    });
+    es.addEventListener('team-intro', (ev) => {
+      try { showTeamIntro(JSON.parse(ev.data)); } catch {}
     });
     es.onerror = () => {
       // EventSource reconnects automatically; polling below is the fallback.

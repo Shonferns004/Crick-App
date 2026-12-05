@@ -24,96 +24,59 @@ class ObsOverlayScreen extends StatefulWidget {
 }
 
 class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
-  String _selectedId = 'builtin-full';
+  String? _introBusy;
 
   String get _baseUrl => kApiBaseUrl.endsWith('/')
       ? kApiBaseUrl.substring(0, kApiBaseUrl.length - 1)
       : kApiBaseUrl;
 
-  List<_OverlayChoice> get _choices {
+  _OverlayLink get _link {
     final matchId = Uri.encodeQueryComponent(widget.match.matchId);
-    final selectedSlug = widget.match.overlaySlug.trim();
-    final selectedPackage = selectedSlug.isEmpty || selectedSlug == 'builtin'
-        ? null
-        : widget.packages.where((pkg) => pkg.slug == selectedSlug).firstOrNull;
-
-    if (selectedSlug == 'builtin') {
-      return _builtInChoices(matchId);
-    }
-
-    if (selectedSlug.isNotEmpty) {
-      if (selectedPackage != null && selectedPackage.graphics.isNotEmpty) {
-        return _packageChoices(selectedPackage, matchId);
-      }
-      // The scorer selected a theme that has since been unpublished.
-      return _builtInChoices(matchId);
-    }
-
-    return [
-      ..._builtInChoices(matchId),
-      for (final pkg in widget.packages) ..._packageChoices(pkg, matchId),
-    ];
-  }
-
-  List<_OverlayChoice> _builtInChoices(String matchId) => [
-    _OverlayChoice(
-      id: 'builtin-full',
-      label: 'Scorebar + ticker',
-      detail: 'CrikApp broadcast overlay',
+    final slug = widget.match.overlaySlug.trim();
+    final builtIn = _OverlayLink(
+      group: 'SCORE + TICKER',
+      label: 'CrikApp scorebar & ticker',
+      detail: 'Scorebar and scrolling score ticker on one OBS browser source.',
       url: '$_baseUrl/overlay/?match=$matchId',
-      group: 'BUILT-IN',
-    ),
-    _OverlayChoice(
-      id: 'builtin-bar',
-      label: 'Scorebar only',
-      detail: 'Broadcast score bug without the ticker',
-      url: '$_baseUrl/overlay/?match=$matchId&ticker=0',
-      group: 'BUILT-IN',
-    ),
-    _OverlayChoice(
-      id: 'builtin-ticker',
-      label: 'Ticker only',
-      detail: 'Scrolling ticker without the scorebar',
-      url: '$_baseUrl/overlay/?match=$matchId&bug=0',
-      group: 'BUILT-IN',
-    ),
-  ];
+    );
 
-  List<_OverlayChoice> _packageChoices(
-    RemoteOverlayPackage pkg,
-    String matchId,
-  ) {
-    return [
-      for (final graphic in pkg.graphics)
-        _OverlayChoice(
-          id: 'pkg:${pkg.slug}:${graphic.key}',
-          label: graphic.name,
-          detail: '${pkg.name} · ${graphic.key}',
-          url:
-              '$_baseUrl/output/package/${Uri.encodeComponent(pkg.slug)}/'
-              '${Uri.encodeComponent(graphic.key)}?match=$matchId',
-          group: 'SELECTED THEME',
-        ),
-    ];
+    if (slug.isEmpty || slug == 'builtin') return builtIn;
+
+    final pkg = widget.packages
+        .where((package) => package.slug == slug)
+        .firstOrNull;
+    if (pkg == null || pkg.graphics.isEmpty) return builtIn;
+
+    // The single OBS link uses the theme's ticker graphic when it has one;
+    // otherwise it uses the theme's first published graphic.
+    final graphic =
+        pkg.graphics
+            .where((item) => item.key.toLowerCase().contains('ticker'))
+            .firstOrNull ??
+        pkg.graphics.first;
+
+    final isTicker = graphic.key.toLowerCase().contains('ticker');
+    return _OverlayLink(
+      group: 'SELECTED THEME',
+      label: pkg.name,
+      detail: isTicker
+          ? 'Score ticker · single OBS browser source'
+          : '${graphic.name} · single OBS browser source',
+      url:
+          '$_baseUrl/output/package/${Uri.encodeComponent(pkg.slug)}/'
+          '${Uri.encodeComponent(graphic.key)}?match=$matchId',
+    );
   }
 
-  bool get _selectedThemeMissing =>
+  bool get _themeMissing =>
       widget.match.overlaySlug.trim().isNotEmpty &&
       widget.match.overlaySlug.trim() != 'builtin' &&
       widget.packages.every(
         (pkg) => pkg.slug != widget.match.overlaySlug.trim(),
       );
 
-  _OverlayChoice get _selected {
-    final choices = _choices;
-    for (final choice in choices) {
-      if (choice.id == _selectedId) return choice;
-    }
-    return choices.first;
-  }
-
-  Future<void> _copy(String value) async {
-    await Clipboard.setData(ClipboardData(text: value));
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: _link.url));
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
@@ -125,11 +88,39 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
       );
   }
 
+  Future<void> _showIntro(String side) async {
+    if (_introBusy != null) return;
+    setState(() => _introBusy = side);
+    final ok = await ApiClient().triggerTeamIntro(
+      matchId: widget.match.matchId,
+      side: side,
+    );
+    if (!mounted) return;
+    setState(() => _introBusy = null);
+    final teamName = side == 'B'
+        ? widget.match.teamBName
+        : widget.match.teamAName;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? '$teamName intro sent to OBS'
+                : 'Could not reach the overlay. Try again.',
+          ),
+          duration: const Duration(milliseconds: 1800),
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final choices = _choices;
-    final selected = _selected;
+    final link = _link;
+    final groupColor = link.group == 'SELECTED THEME'
+        ? AppColors.amber
+        : scheme.primary;
 
     return Scaffold(
       appBar: AppBar(title: const Text('OBS overlay')),
@@ -137,10 +128,30 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
           _matchHeader(),
+          if (_themeMissing) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(11),
+              decoration: BoxDecoration(
+                color: AppColors.red.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                'The scorer selected ${widget.match.overlayName.trim().isEmpty ? 'a custom theme' : widget.match.overlayName.trim()}, '
+                'but it is not published. The built-in scorebar and ticker link is shown instead.',
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  height: 1.4,
+                  color: AppColors.red,
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 18),
           ObsSectionTitle(
-            'OBS browser source',
-            trailing: const Pill(text: 'COPY LINK', color: AppColors.red),
+            'Single OBS link',
+            trailing: const Pill(text: 'ONE LINK', color: AppColors.red),
           ),
           const SizedBox(height: 9),
           Container(
@@ -161,27 +172,23 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: selected.group == 'BUILT-IN'
-                            ? scheme.primary.withValues(alpha: 0.12)
-                            : AppColors.red.withValues(alpha: 0.12),
+                        color: groupColor.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(5),
                       ),
                       child: Text(
-                        selected.group,
+                        link.group,
                         style: TextStyle(
                           fontSize: 8,
                           fontWeight: FontWeight.w900,
                           letterSpacing: 0.6,
-                          color: selected.group == 'BUILT-IN'
-                              ? scheme.primary
-                              : AppColors.red,
+                          color: groupColor,
                         ),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        selected.label,
+                        link.label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -191,6 +198,15 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  link.detail,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    height: 1.35,
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 11),
                 Container(
@@ -202,7 +218,7 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
                     border: Border.all(color: scheme.outlineVariant),
                   ),
                   child: SelectableText(
-                    selected.url,
+                    link.url,
                     style: const TextStyle(
                       fontFamily: 'monospace',
                       fontSize: 10.5,
@@ -216,7 +232,7 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
                   width: double.infinity,
                   height: 46,
                   child: FilledButton.icon(
-                    onPressed: () => _copy(selected.url),
+                    onPressed: _copy,
                     icon: const Icon(Icons.copy_rounded, size: 18),
                     label: const Text('Copy OBS link'),
                   ),
@@ -226,24 +242,63 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
           ),
           const SizedBox(height: 20),
           ObsSectionTitle(
-            'Show on stream',
+            'Team intro',
             trailing: Text(
-              '${choices.length} options',
-              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
-            ),
-          ),
-          const SizedBox(height: 9),
-          ...choices.map(
-            (choice) => Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: _OverlayChoiceTile(
-                choice: choice,
-                selected: choice.id == selected.id,
-                onTap: () => setState(() => _selectedId = choice.id),
+              'LIVE TRIGGER',
+              style: TextStyle(
+                fontSize: 9,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.6,
+                color: scheme.onSurfaceVariant,
               ),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 9),
+          Container(
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainer,
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(color: scheme.outlineVariant),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Show a full-screen team intro on the OBS link above. '
+                  'It hides automatically after a few seconds.',
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1.4,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _IntroButton(
+                        label: widget.match.teamAName,
+                        color: AppColors.teal,
+                        busy: _introBusy == 'A',
+                        onTap: () => _showIntro('A'),
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: _IntroButton(
+                        label: widget.match.teamBName,
+                        color: const Color(0xFF7B61FF),
+                        busy: _introBusy == 'B',
+                        onTap: () => _showIntro('B'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
           ObsSectionTitle(
             'Active ticker lines',
             trailing: Text(
@@ -345,26 +400,6 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
               ),
             ],
           ),
-          if (_selectedThemeMissing) ...[
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(9),
-              decoration: BoxDecoration(
-                color: AppColors.red.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: Text(
-                'The scorer selected ${widget.match.overlayName.trim().isEmpty ? 'a custom theme' : widget.match.overlayName.trim()}, '
-                'but it is not published. The built-in overlay is shown instead.',
-                style: const TextStyle(
-                  fontSize: 10.5,
-                  height: 1.35,
-                  color: AppColors.red,
-                ),
-              ),
-            ),
-          ],
           if (!widget.match.isLive) ...[
             const SizedBox(height: 12),
             Container(
@@ -374,7 +409,7 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
                 color: AppColors.amber.withValues(alpha: 0.10),
                 borderRadius: BorderRadius.circular(9),
               ),
-              child: Text(
+              child: const Text(
                 'This match is not live yet. The link will work once scoring starts.',
                 style: TextStyle(
                   fontSize: 10.5,
@@ -484,8 +519,9 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
           ),
           const SizedBox(height: 7),
           Text(
-            'Sources → + → Browser. Paste the copied link, set 1920 × 1080 and '
-            'keep the background transparent. The ticker and scorebar update live.',
+            'Sources → + → Browser. Paste this one link, set 1920 × 1080 and '
+            'keep the background transparent. Use the team intro buttons above '
+            'to show a team on the same browser source.',
             style: TextStyle(
               fontSize: 11,
               height: 1.45,
@@ -498,104 +534,75 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
   }
 }
 
-class _OverlayChoice {
-  const _OverlayChoice({
-    required this.id,
+class _OverlayLink {
+  const _OverlayLink({
+    required this.group,
     required this.label,
     required this.detail,
     required this.url,
-    required this.group,
   });
 
-  final String id;
+  final String group;
   final String label;
   final String detail;
   final String url;
-  final String group;
 }
 
-class _OverlayChoiceTile extends StatelessWidget {
-  const _OverlayChoiceTile({
-    required this.choice,
-    required this.selected,
+class _IntroButton extends StatelessWidget {
+  const _IntroButton({
+    required this.label,
+    required this.color,
+    required this.busy,
     required this.onTap,
   });
 
-  final _OverlayChoice choice;
-  final bool selected;
+  final String label;
+  final Color color;
+  final bool busy;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: selected
-          ? scheme.primary.withValues(alpha: 0.08)
-          : scheme.surfaceContainer,
-      borderRadius: BorderRadius.circular(12),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(11, 10, 11, 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: selected ? scheme.primary : scheme.outlineVariant,
-              width: selected ? 1.2 : 1,
-            ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  color: selected ? scheme.primary : Colors.transparent,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: selected ? scheme.primary : scheme.onSurfaceVariant,
-                    width: 1.3,
-                  ),
+    return SizedBox(
+      height: 46,
+      child: FilledButton(
+        onPressed: busy ? null : onTap,
+        style: FilledButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: color.withValues(alpha: 0.45),
+          disabledForegroundColor: Colors.white70,
+          minimumSize: const Size(0, 46),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          shape: const StadiumBorder(),
+        ),
+        child: busy
+            ? const SizedBox(
+                width: 17,
+                height: 17,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
                 ),
-                child: selected
-                    ? const Icon(
-                        Icons.check_rounded,
-                        size: 14,
-                        color: Colors.black,
-                      )
-                    : null,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      choice.label,
+              )
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.play_arrow_rounded, size: 18),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      choice.detail,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
       ),
     );
   }
