@@ -721,14 +721,15 @@ api.post('/matches/:id/graphic', h(async (req, res) => {
     return res.status(400).json({ error: 'graphic key required' });
   }
   const transient = Boolean(req.body?.transient);
+  const hold = Boolean(req.body?.hold);
   const duration = Math.max(1000, Math.min(20000, Number(req.body?.duration) || 6500));
 
   broadcast(
     match.id,
-    { matchId: match.id, key: graphicKey, transient, duration },
+    { matchId: match.id, key: graphicKey, transient, hold, duration },
     'graphic-control',
   );
-  res.json({ ok: true, key: graphicKey, transient, duration });
+  res.json({ ok: true, key: graphicKey, transient, hold, duration });
 }));
 
 /**

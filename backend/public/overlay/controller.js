@@ -2,7 +2,7 @@
   const params = new URLSearchParams(location.search);
   const slug = String(params.get('slug') || '').trim();
   const matchId = String(params.get('match') || '').trim();
-  const requestedBase = String(params.get('base') || 'ticker').trim();
+  const requestedBase = String(params.get('base') || 'scoreboard').trim();
 
   const rendererFrame = document.getElementById('rendererFrame');
   const tickerFrame = document.getElementById('tickerFrame');
@@ -10,9 +10,10 @@
   let rendererKey = 'scoreboard';
   let tickerKey = 'ticker';
   let hasTicker = false;
-  let baseKey = requestedBase || 'ticker';
+  let baseKey = requestedBase || 'scoreboard';
   let currentKey = '';
   let revertTimer = null;
+  let swapTimer = null;
 
   function isTransient(key) {
     const value = String(key || '').toLowerCase();
@@ -45,6 +46,8 @@
 
   function showTicker() {
     tickerFrame.classList.remove('hidden');
+    clearTimeout(swapTimer);
+    rendererFrame.classList.remove('switching');
     // Keep the renderer laid out (not display:none) so its 1920x1080 fit()
     // is correct when we switch back to a scoreboard later.
     rendererFrame.classList.add('inactive');
@@ -54,8 +57,21 @@
     // The score ticker stays as the base layer; scoreboards and event
     // graphics render above it on the second iframe.
     if (hasTicker) tickerFrame.classList.remove('hidden');
+    const wasInactive = rendererFrame.classList.contains('inactive');
+    clearTimeout(swapTimer);
+    rendererFrame.classList.remove('switching');
     rendererFrame.classList.remove('inactive');
-    postGraphic(key);
+
+    if (!wasInactive && currentKey && currentKey !== 'ticker' && currentKey !== key) {
+      // Fade the old graphic out before showing the next one.
+      rendererFrame.classList.add('switching');
+      swapTimer = setTimeout(function () {
+        postGraphic(key);
+        rendererFrame.classList.remove('switching');
+      }, 220);
+    } else {
+      postGraphic(key);
+    }
   }
 
   function showKey(key, options) {
@@ -76,6 +92,7 @@
     const transient = options && options.transient !== undefined
       ? Boolean(options.transient)
       : isTransient(value);
+    const hold = Boolean(options && options.hold);
     const duration = Math.max(
       1500,
       Math.min(20000, Number(options && options.duration) || 6500),
@@ -85,7 +102,7 @@
       revertTimer = setTimeout(function () {
         showKey(baseKey, { transient: false });
       }, duration);
-    } else {
+    } else if (!hold) {
       baseKey = currentKey;
     }
   }
@@ -179,6 +196,7 @@
         const data = JSON.parse(event.data);
         showKey(data.key, {
           transient: data.transient,
+          hold: data.hold,
           duration: data.duration,
         });
       } catch (_) {

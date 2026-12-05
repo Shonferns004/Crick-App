@@ -17,8 +17,9 @@
     pointer-events: none;
   }
   #tickerFrame { z-index: 1; }
-  #rendererFrame { z-index: 2; opacity: 1; transition: opacity .12s linear; }
+  #rendererFrame { z-index: 2; opacity: 1; transition: opacity .22s ease; }
   #rendererFrame.inactive { opacity: 0; }
+  #rendererFrame.switching { opacity: 0; }
   .hidden { display: none !important; }
 </style>
 </head>

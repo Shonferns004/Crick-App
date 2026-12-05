@@ -414,10 +414,12 @@ class ApiClient {
     required String matchId,
     required String graphic,
     bool transient = false,
+    bool hold = false,
     int duration = 6500,
   }) => _postControl(matchId, 'graphic', {
     'graphic': graphic,
     'transient': transient,
+    'hold': hold,
     'duration': duration,
   });
 

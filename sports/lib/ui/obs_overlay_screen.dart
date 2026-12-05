@@ -25,6 +25,7 @@ class ObsOverlayScreen extends StatefulWidget {
 
 class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
   String? _introBusy;
+  bool _holdOverlay = false;
 
   String get _baseUrl => kApiBaseUrl.endsWith('/')
       ? kApiBaseUrl.substring(0, kApiBaseUrl.length - 1)
@@ -58,11 +59,12 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
       group: 'MAIN · ${pkg.name.toUpperCase()}',
       label: '${pkg.name} live controller',
       detail:
-          'Starts with the score ticker. Use the controls below to switch '
-          'scoreboards, events and intros live.',
+          'Starts with the main scoreboard and score ticker. Use the controls '
+          'below to switch overlays live.',
       url:
           '$_baseUrl/overlay/controller.html?slug=${Uri.encodeQueryComponent(pkg.slug)}'
-          '&match=${Uri.encodeQueryComponent(widget.match.matchId)}&base=ticker',
+          '&match=${Uri.encodeQueryComponent(widget.match.matchId)}'
+          '&base=scoreboard',
     );
   }
 
@@ -146,11 +148,14 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
   }
 
   Future<void> _showGraphic(String name, String key) async {
+    final isTransient = _isTransientGraphic(key);
+    final hold = _holdOverlay && isTransient;
     final ok = await ApiClient().showOverlayGraphic(
       matchId: widget.match.matchId,
       graphic: key,
-      transient: _isTransientGraphic(key),
-      duration: 6500,
+      transient: isTransient && !hold,
+      hold: hold,
+      duration: 5000,
     );
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -329,6 +334,65 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
               ),
             ),
             const SizedBox(height: 8),
+            if (usesControls) ...[
+              Container(
+                padding: const EdgeInsets.fromLTRB(11, 7, 7, 7),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainer,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: scheme.outlineVariant),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.push_pin_outlined,
+                      size: 17,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Hold overlay',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Keep it on screen until you switch or return to '
+                            'the scoreboard.',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              height: 1.3,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      value: _holdOverlay,
+                      onChanged: (value) =>
+                          setState(() => _holdOverlay = value),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () =>
+                      _showGraphic('Main scoreboard', 'scoreboard'),
+                  icon: const Icon(Icons.restart_alt_rounded, size: 16),
+                  label: const Text('Back to scoreboard'),
+                ),
+              ),
+            ],
             for (final pkg in packageGroups)
               ...pkg.graphics.map((graphic) {
                 return Padding(
@@ -338,7 +402,7 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
                     subtitle: packageGroups.length > 1
                         ? '${pkg.name} · ${graphic.key}'
                         : graphic.key,
-                    isMain: usesControls && graphic.key == 'ticker',
+                    isMain: usesControls && graphic.key == 'scoreboard',
                     color: scheme.primary,
                     actionIcon: usesControls
                         ? Icons.play_arrow_rounded
