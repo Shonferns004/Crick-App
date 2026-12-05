@@ -228,6 +228,15 @@
     }, duration);
   }
 
+  function hideTeamIntro() {
+    const introEl = $('teamIntro');
+    if (!introEl) return;
+    clearTimeout(introTimer);
+    clearTimeout(introHideTimer);
+    introEl.classList.add('out');
+    introHideTimer = setTimeout(() => introEl.classList.add('hidden'), 520);
+  }
+
   let liveSource = null;
   let liveSourceId = null;
 
@@ -249,6 +258,7 @@
     es.addEventListener('team-intro', (ev) => {
       try { showTeamIntro(JSON.parse(ev.data)); } catch {}
     });
+    es.addEventListener('team-intro-hide', hideTeamIntro);
     es.onerror = () => {
       // EventSource reconnects automatically; polling below is the fallback.
     };

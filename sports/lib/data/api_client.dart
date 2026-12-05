@@ -405,18 +405,38 @@ class ApiClient {
     required String matchId,
     required String side,
     int duration = 6500,
-  }) async {
+  }) => _postControl(matchId, 'intro', {'side': side, 'duration': duration});
+
+  Future<bool> hideTeamIntro(String matchId) =>
+      _postControl(matchId, 'intro', {'hide': true});
+
+  Future<bool> showOverlayGraphic({
+    required String matchId,
+    required String graphic,
+    bool transient = false,
+    int duration = 6500,
+  }) => _postControl(matchId, 'graphic', {
+    'graphic': graphic,
+    'transient': transient,
+    'duration': duration,
+  });
+
+  Future<bool> _postControl(
+    String matchId,
+    String action,
+    Map<String, Object?> payload,
+  ) async {
     final base = await baseUrl();
     if (base == null) return false;
     try {
       final res = await http
           .post(
-            Uri.parse('$base/api/matches/$matchId/intro'),
+            Uri.parse('$base/api/matches/$matchId/$action'),
             headers: {
               'Content-Type': 'application/json',
               'x-sync-key': kSyncKey,
             },
-            body: jsonEncode({'side': side, 'duration': duration}),
+            body: jsonEncode(payload),
           )
           .timeout(const Duration(seconds: 12));
       return res.statusCode >= 200 && res.statusCode < 300;

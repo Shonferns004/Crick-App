@@ -83,6 +83,10 @@ const packageOutput = async (req, res, next) => {
     if (req.query.match) query.set('match', String(req.query.match));
     query.set('graphic', graphic.key);
     query.set('output', String(req.query.output || 'obs'));
+    // Preserve playback options so the controller can replay event graphics.
+    for (const name of ['loop', 'play', 'v', 'tickerPos', 'theme', 'speed', 'scale', 'accent']) {
+      if (req.query[name] !== undefined) query.set(name, String(req.query[name]));
+    }
     res.redirect(302, `/package-files/${encodeURIComponent(pkg.slug)}/${graphic.file}?${query.toString()}`);
   } catch (err) {
     next(err);

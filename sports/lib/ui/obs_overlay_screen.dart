@@ -30,9 +30,20 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
       ? kApiBaseUrl.substring(0, kApiBaseUrl.length - 1)
       : kApiBaseUrl;
 
+  RemoteOverlayPackage? get _selectedPackage {
+    final slug = widget.match.overlaySlug.trim();
+    if (slug.isEmpty || slug == 'builtin') return null;
+    return widget.packages.where((package) => package.slug == slug).firstOrNull;
+  }
+
+  String _graphicUrl(RemoteOverlayPackage pkg, RemoteOverlayGraphic graphic) {
+    final matchId = Uri.encodeQueryComponent(widget.match.matchId);
+    return '$_baseUrl/output/package/${Uri.encodeComponent(pkg.slug)}/'
+        '${Uri.encodeComponent(graphic.key)}?match=$matchId';
+  }
+
   _OverlayLink get _link {
     final matchId = Uri.encodeQueryComponent(widget.match.matchId);
-    final slug = widget.match.overlaySlug.trim();
     final builtIn = _OverlayLink(
       group: 'SCORE + TICKER',
       label: 'CrikApp scorebar & ticker',
@@ -40,31 +51,18 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
       url: '$_baseUrl/overlay/?match=$matchId',
     );
 
-    if (slug.isEmpty || slug == 'builtin') return builtIn;
-
-    final pkg = widget.packages
-        .where((package) => package.slug == slug)
-        .firstOrNull;
+    final pkg = _selectedPackage;
     if (pkg == null || pkg.graphics.isEmpty) return builtIn;
 
-    // The single OBS link uses the theme's ticker graphic when it has one;
-    // otherwise it uses the theme's first published graphic.
-    final graphic =
-        pkg.graphics
-            .where((item) => item.key.toLowerCase().contains('ticker'))
-            .firstOrNull ??
-        pkg.graphics.first;
-
-    final isTicker = graphic.key.toLowerCase().contains('ticker');
     return _OverlayLink(
-      group: 'SELECTED THEME',
-      label: pkg.name,
-      detail: isTicker
-          ? 'Score ticker · single OBS browser source'
-          : '${graphic.name} · single OBS browser source',
+      group: 'MAIN · ${pkg.name.toUpperCase()}',
+      label: '${pkg.name} live controller',
+      detail:
+          'Starts with the score ticker. Use the controls below to switch '
+          'scoreboards, events and intros live.',
       url:
-          '$_baseUrl/output/package/${Uri.encodeComponent(pkg.slug)}/'
-          '${Uri.encodeComponent(graphic.key)}?match=$matchId',
+          '$_baseUrl/overlay/controller.html?slug=${Uri.encodeQueryComponent(pkg.slug)}'
+          '&match=${Uri.encodeQueryComponent(widget.match.matchId)}&base=ticker',
     );
   }
 
@@ -75,15 +73,17 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
         (pkg) => pkg.slug != widget.match.overlaySlug.trim(),
       );
 
-  Future<void> _copy() async {
-    await Clipboard.setData(ClipboardData(text: _link.url));
+  Future<void> _copy() => _copyValue(_link.url, 'OBS link copied');
+
+  Future<void> _copyValue(String value, String message) async {
+    await Clipboard.setData(ClipboardData(text: value));
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..showSnackBar(
-        const SnackBar(
-          content: Text('OBS link copied'),
-          duration: Duration(milliseconds: 1300),
+        SnackBar(
+          content: Text(message),
+          duration: const Duration(milliseconds: 1400),
         ),
       );
   }
@@ -114,13 +114,78 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
       );
   }
 
+  Future<void> _hideIntro() async {
+    if (_introBusy != null) return;
+    setState(() => _introBusy = 'hide');
+    final ok = await ApiClient().hideTeamIntro(widget.match.matchId);
+    if (!mounted) return;
+    setState(() => _introBusy = null);
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            ok ? 'Team intro hidden' : 'Could not clear the intro.',
+          ),
+          duration: const Duration(milliseconds: 1400),
+        ),
+      );
+  }
+
+  bool _isTransientGraphic(String key) {
+    final value = key.toLowerCase();
+    return value == 'team-intro' ||
+        value == 'player-intro' ||
+        value == 'toss' ||
+        value.startsWith('event-') ||
+        value.contains('intro') ||
+        value.contains('result') ||
+        value.contains('break') ||
+        value.contains('timeout') ||
+        value.contains('milestone');
+  }
+
+  Future<void> _showGraphic(String name, String key) async {
+    final ok = await ApiClient().showOverlayGraphic(
+      matchId: widget.match.matchId,
+      graphic: key,
+      transient: _isTransientGraphic(key),
+      duration: 6500,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? '$name sent to OBS'
+                : 'Could not reach the overlay. Try again.',
+          ),
+          duration: const Duration(milliseconds: 1500),
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final link = _link;
-    final groupColor = link.group == 'SELECTED THEME'
+    final groupColor = link.group.startsWith('MAIN')
         ? AppColors.amber
         : scheme.primary;
+    final selectedPackage = _selectedPackage;
+    final usesControls =
+        selectedPackage != null && selectedPackage.graphics.isNotEmpty;
+    final packageGroups = widget.match.overlaySlug.trim().isEmpty
+        ? widget.packages
+        : (usesControls
+              ? <RemoteOverlayPackage>[selectedPackage]
+              : const <RemoteOverlayPackage>[]);
+    final packageGraphicCount = packageGroups.fold<int>(
+      0,
+      (sum, pkg) => sum + pkg.graphics.length,
+    );
 
     return Scaffold(
       appBar: AppBar(title: const Text('OBS overlay')),
@@ -240,6 +305,57 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
               ],
             ),
           ),
+          if (packageGroups.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            ObsSectionTitle(
+              usesControls ? 'Overlay controls' : 'Package overlays',
+              trailing: Text(
+                '$packageGraphicCount',
+                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+              ),
+            ),
+            const SizedBox(height: 9),
+            Text(
+              usesControls
+                  ? 'Tap any overlay to show it instantly on the single OBS '
+                        'link. Event graphics return to the last scoreboard '
+                        'automatically.'
+                  : 'Every graphic is a separate OBS browser source. Copy any '
+                        'link and add it to OBS.',
+              style: TextStyle(
+                fontSize: 10.5,
+                height: 1.35,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (final pkg in packageGroups)
+              ...pkg.graphics.map((graphic) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _PackageOverlayRow(
+                    graphic: graphic,
+                    subtitle: packageGroups.length > 1
+                        ? '${pkg.name} · ${graphic.key}'
+                        : graphic.key,
+                    isMain: usesControls && graphic.key == 'ticker',
+                    color: scheme.primary,
+                    actionIcon: usesControls
+                        ? Icons.play_arrow_rounded
+                        : Icons.copy_rounded,
+                    actionTooltip: usesControls
+                        ? 'Show on OBS'
+                        : 'Copy OBS link',
+                    onTap: usesControls
+                        ? () => _showGraphic(graphic.name, graphic.key)
+                        : () => _copyValue(
+                            _graphicUrl(pkg, graphic),
+                            '${graphic.name} OBS link copied',
+                          ),
+                  ),
+                );
+              }),
+          ],
           const SizedBox(height: 20),
           ObsSectionTitle(
             'Team intro',
@@ -294,6 +410,20 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
                       ),
                     ),
                   ],
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: _introBusy == null ? _hideIntro : null,
+                    icon: _introBusy == 'hide'
+                        ? const SizedBox(
+                            width: 13,
+                            height: 13,
+                            child: CircularProgressIndicator(strokeWidth: 1.8),
+                          )
+                        : const Icon(Icons.close_rounded, size: 15),
+                    label: const Text('Hide intro'),
+                  ),
                 ),
               ],
             ),
@@ -546,6 +676,113 @@ class _OverlayLink {
   final String label;
   final String detail;
   final String url;
+}
+
+class _PackageOverlayRow extends StatelessWidget {
+  const _PackageOverlayRow({
+    required this.graphic,
+    required this.subtitle,
+    required this.isMain,
+    required this.color,
+    required this.actionIcon,
+    required this.actionTooltip,
+    required this.onTap,
+  });
+
+  final RemoteOverlayGraphic graphic;
+  final String subtitle;
+  final bool isMain;
+  final Color color;
+  final IconData actionIcon;
+  final String actionTooltip;
+  final VoidCallback onTap;
+
+  IconData get _icon {
+    final key = '${graphic.key} ${graphic.name}'.toLowerCase();
+    if (key.contains('intro')) return Icons.person_outline_rounded;
+    if (key.contains('ticker')) return Icons.swap_horiz_rounded;
+    if (key.contains('score')) return Icons.scoreboard_outlined;
+    if (key.contains('wagon')) return Icons.radar_rounded;
+    return Icons.layers_outlined;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surfaceContainer,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 9, 8, 9),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: isMain
+                  ? color.withValues(alpha: 0.55)
+                  : scheme.outlineVariant,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(_icon, size: 18, color: color),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      graphic.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontFamily: 'monospace',
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (isMain) ...[
+                const SizedBox(width: 6),
+                Pill(text: 'MAIN', color: color),
+              ],
+              IconButton(
+                tooltip: actionTooltip,
+                onPressed: onTap,
+                icon: Icon(
+                  actionIcon,
+                  size: 17,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _IntroButton extends StatelessWidget {

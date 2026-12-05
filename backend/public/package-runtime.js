@@ -5,6 +5,7 @@
   const api = (window.BroadcastGraphics = window.BroadcastGraphics || {});
   api.matchId = matchId;
   api.graphic = api.graphic || graphicKey;
+  api.currentGraphic = api.currentGraphic || api.graphic || 'scoreboard';
   api.data = api.data || {};
   api.ready = false;
   api.on = (name, fn) => window.addEventListener(`broadcast:${name}`, (event) => fn(event.detail));
@@ -77,6 +78,19 @@
         card.style.animation = '';
       }, 480);
     }, duration);
+  }
+
+  function hideTeamIntro() {
+    const el = document.getElementById('crikappTeamIntro');
+    const card = document.getElementById('crikappTiCard');
+    if (!el || !card) return;
+    clearTimeout(introTimer);
+    clearTimeout(introHideTimer);
+    card.style.animation = 'crikappTiOut .45s ease forwards';
+    introHideTimer = setTimeout(() => {
+      el.classList.remove('show');
+      card.style.animation = '';
+    }, 480);
   }
 
   function enrich(raw) {
@@ -261,10 +275,30 @@
     ]);
     if (api.cmsSignature === signature) return;
     api.cmsSignature = signature;
-    try { cms.show(api.graphic || 'scoreboard'); } catch (err) {
+    try { cms.show(api.currentGraphic || api.graphic || 'scoreboard'); } catch (err) {
       console.error('[BroadcastGraphics] CMS render failed', err);
     }
   }
+
+  function setGraphic(key) {
+    const value = String(key || '').trim();
+    if (!value) return;
+    api.currentGraphic = value;
+    api.graphic = api.graphic || value;
+    try {
+      if (window.CMS_RENDERER && typeof window.CMS_RENDERER.show === 'function') {
+        window.CMS_RENDERER.show(value);
+        if (typeof window.CMS_RENDERER.replay === 'function') window.CMS_RENDERER.replay();
+      }
+    } catch (err) {
+      console.error('[BroadcastGraphics] graphic switch failed', err);
+    }
+  }
+
+  window.addEventListener('message', (event) => {
+    const data = event.data || {};
+    if (data.type === 'crikapp:graphic' && data.graphic) setGraphic(data.graphic);
+  });
 
   function apply(raw) {
     if (!raw || typeof raw !== 'object') return;
@@ -345,6 +379,7 @@
     source.addEventListener('team-intro', (event) => {
       try { showTeamIntro(JSON.parse(event.data)); } catch { showTeamIntro({}); }
     });
+    source.addEventListener('team-intro-hide', hideTeamIntro);
     source.onerror = () => {
       // EventSource reconnects automatically; the package keeps its last state.
     };

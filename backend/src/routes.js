@@ -685,6 +685,11 @@ api.post('/matches/:id/intro', h(async (req, res) => {
   const match = await matchRow(req.params.id);
   if (!match) return res.status(404).json({ error: 'match not found' });
 
+  if (req.body?.hide) {
+    broadcast(match.id, { matchId: match.id }, 'team-intro-hide');
+    return res.json({ ok: true, hidden: true });
+  }
+
   const side = String(req.body?.side || 'A').toUpperCase() === 'B' ? 'B' : 'A';
   const team = await teamById(side === 'B' ? match.team_b_id : match.team_a_id);
   if (!team) return res.status(404).json({ error: 'team not found' });
@@ -700,6 +705,30 @@ api.post('/matches/:id/intro', h(async (req, res) => {
     'team-intro',
   );
   res.json({ ok: true, side, team });
+}));
+
+/** OBS operator control: switch the single controller link to another graphic. */
+api.post('/matches/:id/graphic', h(async (req, res) => {
+  const key = req.headers['x-sync-key'] || req.query.key;
+  if (key !== (process.env.SYNC_KEY || 'cricket')) {
+    return res.status(401).json({ error: 'invalid sync key' });
+  }
+  const match = await matchRow(req.params.id);
+  if (!match) return res.status(404).json({ error: 'match not found' });
+
+  const graphicKey = String(req.body?.graphic || req.body?.key || '').trim();
+  if (!graphicKey || graphicKey.length > 120) {
+    return res.status(400).json({ error: 'graphic key required' });
+  }
+  const transient = Boolean(req.body?.transient);
+  const duration = Math.max(1000, Math.min(20000, Number(req.body?.duration) || 6500));
+
+  broadcast(
+    match.id,
+    { matchId: match.id, key: graphicKey, transient, duration },
+    'graphic-control',
+  );
+  res.json({ ok: true, key: graphicKey, transient, duration });
 }));
 
 /**

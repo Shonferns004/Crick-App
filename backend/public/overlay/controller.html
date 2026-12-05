@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CrikApp OBS Controller</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
+  iframe {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: transparent;
+    pointer-events: none;
+  }
+  #tickerFrame { z-index: 1; }
+  #rendererFrame { z-index: 2; opacity: 1; transition: opacity .12s linear; }
+  #rendererFrame.inactive { opacity: 0; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+  <iframe id="rendererFrame" class="inactive" allowtransparency="true" title="Package overlay"></iframe>
+  <iframe id="tickerFrame" allowtransparency="true" title="Package ticker"></iframe>
+  <script src="./controller.js"></script>
+</body>
+</html>

@@ -1,0 +1,195 @@
+(function () {
+  const params = new URLSearchParams(location.search);
+  const slug = String(params.get('slug') || '').trim();
+  const matchId = String(params.get('match') || '').trim();
+  const requestedBase = String(params.get('base') || 'ticker').trim();
+
+  const rendererFrame = document.getElementById('rendererFrame');
+  const tickerFrame = document.getElementById('tickerFrame');
+
+  let rendererKey = 'scoreboard';
+  let tickerKey = 'ticker';
+  let hasTicker = false;
+  let baseKey = requestedBase || 'ticker';
+  let currentKey = '';
+  let revertTimer = null;
+
+  function isTransient(key) {
+    const value = String(key || '').toLowerCase();
+    return (
+      value === 'team-intro' ||
+      value === 'player-intro' ||
+      value === 'toss' ||
+      value.startsWith('event-') ||
+      value.includes('intro') ||
+      value.includes('result') ||
+      value.includes('break') ||
+      value.includes('timeout') ||
+      value.includes('milestone')
+    );
+  }
+
+  function postGraphic(key) {
+    if (!rendererFrame.contentWindow) return;
+    try {
+      // package-runtime keeps this as the active graphic so live score
+      // updates do not reset it back to the URL default.
+      rendererFrame.contentWindow.postMessage(
+        { type: 'crikapp:graphic', graphic: key },
+        '*',
+      );
+    } catch (_) {
+      /* iframe not ready yet; the load listener retries */
+    }
+  }
+
+  function showTicker() {
+    tickerFrame.classList.remove('hidden');
+    // Keep the renderer laid out (not display:none) so its 1920x1080 fit()
+    // is correct when we switch back to a scoreboard later.
+    rendererFrame.classList.add('inactive');
+  }
+
+  function showRenderer(key) {
+    // The score ticker stays as the base layer; scoreboards and event
+    // graphics render above it on the second iframe.
+    if (hasTicker) tickerFrame.classList.remove('hidden');
+    rendererFrame.classList.remove('inactive');
+    postGraphic(key);
+  }
+
+  function showKey(key, options) {
+    const value = String(key || '').trim();
+    if (!value) return;
+
+    clearTimeout(revertTimer);
+    const wantsTicker = value === 'ticker' || value === tickerKey;
+    if (wantsTicker && hasTicker) {
+      showTicker();
+      currentKey = 'ticker';
+    } else {
+      const graphic = wantsTicker ? rendererKey : value;
+      showRenderer(graphic);
+      currentKey = graphic;
+    }
+
+    const transient = options && options.transient !== undefined
+      ? Boolean(options.transient)
+      : isTransient(value);
+    const duration = Math.max(
+      1500,
+      Math.min(20000, Number(options && options.duration) || 6500),
+    );
+
+    if (transient) {
+      revertTimer = setTimeout(function () {
+        showKey(baseKey, { transient: false });
+      }, duration);
+    } else {
+      baseKey = currentKey;
+    }
+  }
+
+  function setSources() {
+    const match = new URLSearchParams();
+    if (matchId) match.set('match', matchId);
+    match.set('loop', '0');
+    match.set('play', '1');
+
+    rendererFrame.src =
+      '/output/package/' +
+      encodeURIComponent(slug) +
+      '/' +
+      encodeURIComponent(rendererKey) +
+      '?' +
+      match.toString();
+
+    if (hasTicker) {
+      const tickerQuery = new URLSearchParams();
+      if (matchId) tickerQuery.set('match', matchId);
+      tickerFrame.src =
+        '/output/package/' +
+        encodeURIComponent(slug) +
+        '/' +
+        encodeURIComponent(tickerKey) +
+        '?' +
+        tickerQuery.toString();
+    } else {
+      tickerFrame.classList.add('hidden');
+    }
+  }
+
+  async function loadPackage() {
+    if (!slug) {
+      baseKey = 'ticker';
+      return;
+    }
+
+    rendererFrame.addEventListener('load', function () {
+      if (currentKey && currentKey !== 'ticker') postGraphic(currentKey);
+    });
+
+    try {
+      const res = await fetch(
+        '/api/packages/' + encodeURIComponent(slug),
+        { cache: 'no-store' },
+      );
+      if (res.ok) {
+        const pkg = await res.json();
+        const graphics = Array.isArray(pkg && pkg.manifest && pkg.manifest.graphics)
+          ? pkg.manifest.graphics
+          : [];
+        const ticker =
+          graphics.find(function (graphic) {
+            return graphic.key === 'ticker' || /ticker/i.test(graphic.file || '');
+          }) || null;
+        const renderer =
+          graphics.find(function (graphic) {
+            return /renderer\/index\.html/i.test(graphic.file || '');
+          }) ||
+          graphics.find(function (graphic) {
+            return graphic.key === 'scoreboard';
+          }) ||
+          graphics[0];
+
+        if (renderer && renderer.key) rendererKey = renderer.key;
+        if (ticker && ticker.key) {
+          tickerKey = ticker.key;
+          hasTicker = true;
+        }
+      }
+    } catch (_) {
+      /* Keep sensible defaults if the package lookup fails. */
+    }
+
+    setSources();
+    const initial =
+      requestedBase === 'ticker' && hasTicker ? 'ticker' : rendererKey;
+    baseKey = initial;
+    showKey(initial, { transient: false });
+  }
+
+  function subscribe() {
+    if (!matchId) return;
+    const source = new EventSource(
+      '/api/matches/' + encodeURIComponent(matchId) + '/stream',
+    );
+    source.addEventListener('graphic-control', function (event) {
+      try {
+        const data = JSON.parse(event.data);
+        showKey(data.key, {
+          transient: data.transient,
+          duration: data.duration,
+        });
+      } catch (_) {
+        /* ignore malformed control messages */
+      }
+    });
+    source.onerror = function () {
+      /* EventSource reconnects automatically. */
+    };
+  }
+
+  loadPackage();
+  subscribe();
+})();
