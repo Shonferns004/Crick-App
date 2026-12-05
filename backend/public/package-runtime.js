@@ -53,6 +53,162 @@
     };
   }
 
+  const hexColor = (value, fallback) => {
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (typeof value === 'number') return `#${(value & 0xffffff).toString(16).padStart(6, '0')}`;
+    return fallback;
+  };
+
+  const teamView = (team, fallbackColor) => {
+    const short = String(team.shortName || team.name || '—').toUpperCase();
+    const color = hexColor(team.color, fallbackColor);
+    let logo = team.logo || '';
+    if (!logo) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><path d="M200 22 340 82v134c0 92-62 144-140 168C122 360 60 308 60 216V82z" fill="${color}"/><text x="200" y="250" text-anchor="middle" font-family="Arial,sans-serif" font-size="112" font-weight="900" fill="#ffffff">${short.slice(0, 3)}</text></svg>`;
+      logo = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    }
+    return {
+      name: team.name || short,
+      short,
+      abbr: String(team.shortName || short).slice(0, 3),
+      color,
+      color2: color,
+      logo,
+    };
+  };
+
+  // Maps the CrikApp live payload into the Cricket Motion Studio view contract.
+  // Imported Neon Strike graphics read these fields through {tokens}.
+  function applyCms(data) {
+    const cms = window.CMS_RENDERER;
+    if (!cms || !cms.view) return;
+    // Keep the package's static sample until the first real match payload arrives.
+    if (!data.teamA && !data.teamB && !Number(data.score?.runs)) return;
+    const view = cms.view;
+    const teamA = data.teamA || {};
+    const teamB = data.teamB || {};
+    const battingId = data.battingTeamId;
+    const battingIsA = battingId === teamA.id;
+    const batting = battingIsA ? teamA : teamB;
+    const bowling = battingIsA ? teamB : teamA;
+    const batters = Array.isArray(data.batters) ? data.batters : [];
+    const score = data.score || {};
+    const target = data.target ?? view.match?.target ?? null;
+    const oversLimit = Number(data.overs || 20);
+    const legal = Number(score.legalBalls || 0);
+    const ballsRemaining = Math.max(0, oversLimit * 6 - legal);
+    const required = target != null ? Math.max(0, Number(target) - Number(score.runs || 0)) : null;
+    const rrr = target != null && ballsRemaining > 0 ? Number((required / (ballsRemaining / 6)).toFixed(2)) : null;
+    const home = teamView(teamA, '#00e5ff');
+    const away = teamView(teamB, '#ff7a1a');
+    const first = data.comparison?.first || null;
+    const currentScore = `${score.runs ?? 0}/${score.wickets ?? 0}`;
+    const currentOvers = String(score.overs ?? '0.0');
+    const currentRr = Number(score.runRate || 0).toFixed(2);
+    const firstScore = first ? `${first.runs ?? 0}/${first.wickets ?? 0}` : '';
+    const firstOvers = first ? String(first.overs ?? '0.0') : '';
+    const firstRr = first ? Number(first.runRate || 0).toFixed(2) : '';
+    home.score = battingIsA ? currentScore : firstScore;
+    home.overs = battingIsA ? currentOvers : firstOvers;
+    home.rr = battingIsA ? currentRr : firstRr;
+    away.score = battingIsA ? firstScore : currentScore;
+    away.overs = battingIsA ? firstOvers : currentOvers;
+    away.rr = battingIsA ? firstRr : currentRr;
+    const battingView = battingIsA ? home : away;
+    const bowlingView = battingIsA ? away : home;
+    const batter = batters[0] || {};
+    const nonStriker = batters[1] || {};
+    const bowler = data.bowler || {};
+    const battersLeft = Math.max(0, 10 - Number(score.wickets || 0));
+    const equation = required != null && ballsRemaining > 0
+      ? `${battingView.short} NEED ${required} FROM ${ballsRemaining} BALLS`
+      : data.status || 'LIVE';
+
+    Object.assign(view, {
+      home,
+      away,
+      batting: battingView,
+      bowling: bowlingView,
+      match: {
+        ...(view.match || {}),
+        tournament: data.tournament?.name || view.match?.tournament || 'CRICKET',
+        format: `${oversLimit} OVERS`,
+        venue: data.venue || view.match?.venue || '',
+        status: data.status || view.match?.status || 'LIVE',
+        target,
+        required,
+        ballsRemaining,
+        equation,
+        rr: Number(score.runRate || 0).toFixed(2),
+        rrr: rrr == null ? '' : rrr.toFixed(2),
+        innings: Number(data.inningsNumber || 1),
+        inningsLabel: data.inningsLabel || (Number(data.inningsNumber || 1) === 1 ? '1ST INNINGS' : '2ND INNINGS'),
+      },
+      batter: {
+        ...(view.batter || {}),
+        name: batter.name || '—',
+        short: batter.name ? String(batter.name).split(/\s+/).slice(-1)[0] : '—',
+        runs: batter.runs ?? 0,
+        balls: batter.balls ?? 0,
+        fours: batter.fours ?? 0,
+        sixes: batter.sixes ?? 0,
+        strikeRate: batter.balls ? ((Number(batter.runs || 0) / Number(batter.balls)) * 100).toFixed(1) : '0.0',
+        onStrike: true,
+      },
+      nonStriker: {
+        ...(view.nonStriker || {}),
+        name: nonStriker.name || '—',
+        short: nonStriker.name ? String(nonStriker.name).split(/\s+/).slice(-1)[0] : '—',
+        runs: nonStriker.runs ?? 0,
+        balls: nonStriker.balls ?? 0,
+        fours: nonStriker.fours ?? 0,
+        sixes: nonStriker.sixes ?? 0,
+        strikeRate: nonStriker.balls ? ((Number(nonStriker.runs || 0) / Number(nonStriker.balls)) * 100).toFixed(1) : '0.0',
+        onStrike: false,
+      },
+      bowler: {
+        ...(view.bowler || {}),
+        name: bowler.name || '—',
+        short: bowler.name ? String(bowler.name).split(/\s+/).slice(-1)[0] : '—',
+        overs: bowler.overs ?? '0.0',
+        runs: bowler.runs ?? 0,
+        wickets: bowler.wickets ?? 0,
+        economy: bowler.overs ? (Number(bowler.runs || 0) / Number(bowler.overs || 1)).toFixed(2) : '0.00',
+      },
+      partnership: data.partnership || view.partnership || { runs: 0, balls: 0 },
+      score: {
+        ...(view.score || {}),
+        runs: score.runs ?? 0,
+        wickets: score.wickets ?? 0,
+        overs: score.overs ?? '0.0',
+        runRate: Number(score.runRate || 0).toFixed(2),
+        target,
+        required,
+        ballsRemaining,
+        wicketsLeft: battersLeft,
+      },
+      featured: {
+        ...(view.featured || {}),
+        name: batter.name || '—',
+        short: batter.name ? String(batter.name).split(/\s+/).slice(-1)[0] : '—',
+        role: 'Batter',
+        team: battingView.short,
+        teamName: battingView.name,
+        teamColor: battingView.color,
+      },
+    });
+
+    const signature = JSON.stringify([
+      score.runs, score.wickets, score.overs, data.target, batters[0]?.runs, batters[0]?.balls,
+      batters[1]?.runs, bowler?.overs, bowler?.runs, bowler?.wickets,
+    ]);
+    if (api.cmsSignature === signature) return;
+    api.cmsSignature = signature;
+    try { cms.show(api.graphic || 'scoreboard'); } catch (err) {
+      console.error('[BroadcastGraphics] CMS render failed', err);
+    }
+  }
+
   function apply(raw) {
     if (!raw || typeof raw !== 'object') return;
     const data = enrich(raw);
@@ -61,6 +217,7 @@
       if (typeof api.update === 'function') api.update(data);
       if (typeof window.updateScore === 'function') window.updateScore(data);
       if (typeof api.render === 'function') api.render(data);
+      if (window.CMS_RENDERER) applyCms(data);
       api.emit('update', data);
     } catch (err) {
       console.error('[BroadcastGraphics] update failed', err);

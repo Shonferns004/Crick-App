@@ -4,7 +4,6 @@ import '../data/models.dart';
 import '../domain/scoring_engine.dart';
 import '../state/app_state.dart';
 import '../state/match_controller.dart';
-import 'broadcast_screen.dart';
 import 'scorecard_screen.dart';
 import 'skeletons.dart';
 import 'theme.dart';
@@ -462,15 +461,6 @@ class _ScoringScreenState extends State<ScoringScreen> {
           '${battingTeam?.shortName ?? ''} v ${bowlingTeam?.shortName ?? ''}',
         ),
         actions: [
-          IconButton(
-            tooltip: 'Broadcast',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => BroadcastScreen(matchId: widget.matchId),
-              ),
-            ),
-            icon: const Icon(Icons.podcasts_rounded),
-          ),
           IconButton(
             tooltip: 'Undo last ball',
             onPressed: c.events.isEmpty || _busy

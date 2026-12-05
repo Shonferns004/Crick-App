@@ -1,4 +1,4 @@
-import { Router } from 'express';
+﻿import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { createClient } from '@supabase/supabase-js';
 import { many, newId, now, one, pool, q } from './db.js';
@@ -6,20 +6,10 @@ import { requireAdmin, requireAuth, signUser, ADMIN_KEY } from './auth.js';
 import { computeInnings } from './score.js';
 import { buildOverlayStats } from './overlaystats.js';
 import { packageApi } from './packages.js';
-import {
-  componentsOf,
-  createTheme,
-  duplicateTheme,
-  exposeComponent,
-  exposeTheme,
-  publishTheme,
-  themeBundle,
-  themeRow,
-} from './theme_service.js';
 
 export const api = Router();
 
-// Standalone HTML/CSS/JS graphics packages (independent from the theme overlays).
+// Imported OBS overlay packages (HTML/CSS/JS, or Cricket Motion Studio exports).
 api.use(packageApi);
 
 /** Express 4 does not forward async rejections; wrap every handler. */
@@ -28,7 +18,7 @@ const h = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(
 const syncKeyOk = (req) =>
   (req.headers['x-sync-key'] || req.query.key) === (process.env.SYNC_KEY || 'cricket');
 
-/** Scorer (Flutter) or admin may change the theme of a match. */
+/** Scorer (Flutter) or admin may score a match. */
 const requireScorerOrAdmin = (req, res, next) => {
   const admin = req.headers['x-admin-key'] || req.query.adminKey;
   if (admin === ADMIN_KEY || syncKeyOk(req)) return next();
@@ -79,7 +69,7 @@ function snapshotView({ match, teams = [], players = [], innings = [], events = 
     { id: a.id, name: a.name, short_name: a.shortName, color: a.color },
     { id: b.id, name: b.name, short_name: b.shortName, color: b.color },
   ];
-  const extra = themeData(
+  const extra = extraMatchData(
     {
       ...match,
       team_a_id: match.teamAId,
@@ -115,8 +105,8 @@ function snapshotView({ match, teams = [], players = [], innings = [], events = 
   };
 }
 
-/** Extra aggregates the theme components need (scorecard, charts, squads). */
-function themeData(match, events, current, teams, names, matchPlayers = [], allPlayers = []) {
+/** Extra aggregates used by the app and imported overlays (scorecard, charts, squads). */
+function extraMatchData(match, events, current, teams, names, matchPlayers = [], allPlayers = []) {
   const he = (value) =>
     String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const batting = new Map();
@@ -224,7 +214,7 @@ function themeData(match, events, current, teams, names, matchPlayers = [], allP
     : '';
 
   const ballDisplay = (e) => {
-    let label = '•';
+    let label = 'â€¢';
     let kind = 'dot';
     if (e.extra_type === 'wide') {
       label = Number(e.extra_runs) > 1 ? `${e.extra_runs}wd` : 'wd';
@@ -322,7 +312,7 @@ function themeData(match, events, current, teams, names, matchPlayers = [], allP
     inningsLabel: `${current.number === 1 ? '1ST' : '2ND'} INNINGS`,
     lastSix,
     lastSixHtml,
-    lastWicket: fow.length ? fow[fow.length - 1] : { batter: '—', score: 0, wicket: 0, over: '0.0' },
+    lastWicket: fow.length ? fow[fow.length - 1] : { batter: 'â€”', score: 0, wicket: 0, over: '0.0' },
     partnerships,
     powerplay,
     boundaries,
@@ -366,7 +356,7 @@ async function liveView(match) {
       [match.team_a_id, match.team_b_id],
     ]),
   ]);
-  const extra = themeData(match, events, current, [teamA, teamB], names, matchPlayers, allPlayers);
+  const extra = extraMatchData(match, events, current, [teamA, teamB], names, matchPlayers, allPlayers);
 
   if (innings.length > 1) {
     const first = innings[0];
@@ -529,6 +519,30 @@ api.get('/matches', h(async (_req, res) => {
   res.json(views);
 }));
 
+/** Lightweight match picker for the admin overlay/scoring tabs. */
+api.get('/match-options', h(async (_req, res) => {
+  const rows = await many(
+    `SELECT m.id, m.status, m.venue, m.overs, m.created_at,
+            a.id AS a_id, a.name AS a_name, a.short_name AS a_short,
+            b.id AS b_id, b.name AS b_name, b.short_name AS b_short
+     FROM matches m
+     LEFT JOIN teams a ON a.id = m.team_a_id
+     LEFT JOIN teams b ON b.id = m.team_b_id
+     ORDER BY COALESCE(m.updated_at, m.created_at) DESC`,
+  );
+  res.json(
+    rows.map((row) => ({
+      matchId: row.id,
+      status: row.status,
+      venue: row.venue,
+      overs: row.overs,
+      createdAt: row.created_at,
+      teamA: { id: row.a_id, name: row.a_name, shortName: row.a_short },
+      teamB: { id: row.b_id, name: row.b_name, shortName: row.b_short },
+    })),
+  );
+}));
+
 api.get('/live', h(async (_req, res) => {
   // Most recently scored match first, so the overlay follows the game in play
   // instead of whichever match happened to be created last.
@@ -640,7 +654,7 @@ function broadcast(matchId, payload, event = 'ball') {
 }
 
 /**
- * Supabase Realtime → overlay. The app writes through this backend, so the
+ * Supabase Realtime â†’ overlay. The app writes through this backend, so the
  * direct broadcast above is already fast; this also catches writes made
  * elsewhere (admin panel, SQL editor) and forwards them to the OBS overlay.
  */
@@ -784,7 +798,7 @@ api.post('/match', h(async (req, res) => {
       const rows = teams.map((t) => ({
         id: t.id,
         name: t.name,
-        short_name: t.shortName ?? t.name?.slice(0, 3) ?? '—',
+        short_name: t.shortName ?? t.name?.slice(0, 3) ?? 'â€”',
         color: Number(t.color ?? 0x0b6b3a),
         created_at: now(),
       }));
@@ -897,7 +911,7 @@ api.post('/match', h(async (req, res) => {
       [match.id, eventRows.map((e) => e.id)],
     );
 
-    // Match squad (Playing XI / Player Detail graphics).
+    // Match squad used by scoring.
     await client.query('DELETE FROM match_players WHERE match_id = $1', [match.id]);
     if (matchPlayers.length) {
       const rows = matchPlayers.map((p) => ({
@@ -1003,247 +1017,8 @@ api.delete('/match/:id', h(async (req, res) => {
   await q('DELETE FROM ball_events WHERE innings_id IN (SELECT id FROM innings WHERE match_id = $1)', [matchId]);
   await q('DELETE FROM match_players WHERE match_id = $1', [matchId]);
   await q('DELETE FROM innings WHERE match_id = $1', [matchId]);
-  await q('DELETE FROM match_theme_assignments WHERE match_id = $1', [matchId]);
   await q('DELETE FROM matches WHERE id = $1', [matchId]);
   res.json({ ok: true });
-}));
-
-/* ---------------------------------------------------------------- themes */
-
-const assignmentFor = (matchId) =>
-  one(
-    `SELECT a.match_id, a.theme_id, a.theme_version_id, a.created_at, a.updated_at,
-            v.version, v.snapshot, t.name AS theme_name, t.status AS theme_status
-     FROM match_theme_assignments a
-     JOIN theme_versions v ON v.id = a.theme_version_id
-     JOIN broadcast_themes t ON t.id = a.theme_id
-     WHERE a.match_id = $1 AND a.active = TRUE`,
-    [matchId],
-  );
-
-const THEME_TYPES = new Set([
-  'scorebar', 'ticker', 'team_page', 'player_detail', 'team_detail', 'playing_xi',
-  'scorecard', 'batting_stats', 'bowling_stats', 'partnership', 'fall_of_wickets',
-  'match_summary', 'toss', 'match_result', 'wagon_wheel', 'manhattan', 'worm', 'custom',
-]);
-
-function validateComponent(component) {
-  if (!component?.key || !String(component.key).trim()) throw Object.assign(new Error('component key required'), { status: 400 });
-  if (!component?.name || !String(component.name).trim()) throw Object.assign(new Error('component name required'), { status: 400 });
-  const type = String(component.type || 'custom');
-  if (!THEME_TYPES.has(type)) throw Object.assign(new Error(`unknown component type ${type}`), { status: 400 });
-  const config = component.config && typeof component.config === 'object' ? component.config : {};
-  for (const key of ['x', 'y', 'w', 'h']) {
-    if (config[key] != null && !Number.isFinite(Number(config[key]))) {
-      throw Object.assign(new Error(`${key} must be a number`), { status: 400 });
-    }
-  }
-  return { ...component, type, config };
-}
-
-api.get('/themes/available', h(async (_req, res) => {
-  const rows = await many(
-    "SELECT * FROM broadcast_themes WHERE status = 'published' ORDER BY name",
-  );
-  res.json(rows.map(exposeTheme));
-}));
-
-api.get('/matches/:id/theme', h(async (req, res) => {
-  const row = await assignmentFor(req.params.id);
-  if (!row) return res.json({ matchId: req.params.id, theme: null });
-  res.json({
-    matchId: row.match_id,
-    themeId: row.theme_id,
-    themeName: row.theme_name,
-    versionId: row.theme_version_id,
-    version: row.version,
-    snapshot: row.snapshot,
-  });
-}));
-
-api.put('/matches/:id/theme', requireScorerOrAdmin, h(async (req, res) => {
-  const match = await matchRow(req.params.id);
-  if (!match) return res.status(404).json({ error: 'match not found' });
-  const theme = await themeRow(String(req.body?.themeId || ''));
-  if (!theme) return res.status(404).json({ error: 'theme not found' });
-  if (theme.status !== 'published' || !theme.published_version_id) {
-    return res.status(400).json({ error: 'theme is not published' });
-  }
-  const versionId = String(req.body?.versionId || theme.published_version_id);
-  const version = await one(
-    'SELECT * FROM theme_versions WHERE id = $1 AND theme_id = $2',
-    [versionId, theme.id],
-  );
-  if (!version) return res.status(404).json({ error: 'theme version not found' });
-
-  await q('UPDATE match_theme_assignments SET active = FALSE, updated_at = $1 WHERE match_id = $2 AND active = TRUE', [now(), match.id]);
-  const assignmentId = newId('mta_');
-  await q(
-    `INSERT INTO match_theme_assignments
-       (id, match_id, theme_id, theme_version_id, active, created_at, updated_at)
-     VALUES ($1,$2,$3,$4,TRUE,$5,$5)`,
-    [assignmentId, match.id, theme.id, version.id, now()],
-  );
-  const payload = {
-    matchId: match.id,
-    themeId: theme.id,
-    themeName: theme.name,
-    versionId: version.id,
-    version: version.version,
-    snapshot: version.snapshot,
-  };
-  broadcast(match.id, payload, 'theme');
-  res.json(payload);
-}));
-
-api.delete('/matches/:id/theme', requireScorerOrAdmin, h(async (req, res) => {
-  await q('UPDATE match_theme_assignments SET active = FALSE, updated_at = $1 WHERE match_id = $2 AND active = TRUE', [now(), req.params.id]);
-  broadcast(req.params.id, { matchId: req.params.id, theme: null }, 'theme');
-  res.json({ ok: true });
-}));
-
-api.post('/matches/:id/theme/refresh', requireScorerOrAdmin, h(async (req, res) => {
-  const assignment = await assignmentFor(req.params.id);
-  if (!assignment) return res.status(404).json({ error: 'match has no theme' });
-  const theme = await themeRow(assignment.theme_id);
-  if (!theme?.published_version_id) return res.status(400).json({ error: 'theme has no published version' });
-  if (theme.published_version_id === assignment.theme_version_id) {
-    return res.json({ ok: true, versionId: assignment.theme_version_id, version: assignment.version });
-  }
-  const version = await one('SELECT * FROM theme_versions WHERE id = $1', [theme.published_version_id]);
-  await q(
-    'UPDATE match_theme_assignments SET theme_version_id = $1, updated_at = $2 WHERE match_id = $3 AND active = TRUE',
-    [version.id, now(), req.params.id],
-  );
-  const payload = {
-    matchId: req.params.id,
-    themeId: theme.id,
-    themeName: theme.name,
-    versionId: version.id,
-    version: version.version,
-    snapshot: version.snapshot,
-  };
-  broadcast(req.params.id, payload, 'theme-refresh');
-  res.json(payload);
-}));
-
-const GRAPHIC_EVENTS = {
-  show: 'graphic-show',
-  hide: 'graphic-hide',
-  trigger: 'graphic-trigger',
-  dismiss: 'graphic-dismiss',
-};
-
-api.post('/matches/:id/graphics/:key/:action', requireScorerOrAdmin, h(async (req, res) => {
-  const { id, key, action } = req.params;
-  if (!GRAPHIC_EVENTS[action]) return res.status(400).json({ error: 'unknown action' });
-  const assignment = await assignmentFor(id);
-  if (!assignment) return res.status(404).json({ error: 'match has no theme' });
-  const components = assignment.snapshot?.components || [];
-  const component = components.find((c) => c.key === key);
-  if (!component) return res.status(404).json({ error: 'component not in theme' });
-  const payload = {
-    matchId: id,
-    key,
-    action,
-    at: now(),
-    duration: Number(component.config?.duration ?? 5000),
-  };
-  broadcast(id, payload, GRAPHIC_EVENTS[action]);
-  res.json({ ok: true, event: GRAPHIC_EVENTS[action] });
-}));
-
-/* -------------------------------------------------------- broadcast control */
-
-const broadcastState = (matchId) =>
-  one('SELECT * FROM broadcast_state WHERE match_id = $1', [matchId]);
-
-const broadcastView = (matchId, row) => ({
-  matchId,
-  themeId: row?.theme_id ?? null,
-  programKey: row?.program_key ?? null,
-  previewKey: row?.preview_key ?? null,
-  sequence: Number(row?.sequence ?? 0),
-  updatedAt: Number(row?.updated_at ?? 0),
-});
-
-const saveBroadcastState = async (matchId, themeId, patch) => {
-  const current = await broadcastState(matchId);
-  const next = {
-    themeId: themeId ?? current?.theme_id ?? null,
-    programKey: patch.programKey !== undefined ? patch.programKey : current?.program_key ?? null,
-    previewKey: patch.previewKey !== undefined ? patch.previewKey : current?.preview_key ?? null,
-    sequence: Number(current?.sequence ?? 0) + 1,
-    updatedAt: now(),
-  };
-  await q(
-    `INSERT INTO broadcast_state (match_id, theme_id, program_key, preview_key, sequence, updated_at)
-     VALUES ($1,$2,$3,$4,$5,$6)
-     ON CONFLICT (match_id) DO UPDATE SET
-       theme_id = EXCLUDED.theme_id,
-       program_key = EXCLUDED.program_key,
-       preview_key = EXCLUDED.preview_key,
-       sequence = EXCLUDED.sequence,
-       updated_at = EXCLUDED.updated_at`,
-    [matchId, next.themeId, next.programKey, next.previewKey, next.sequence, next.updatedAt],
-  );
-  return broadcastState(matchId);
-};
-
-const componentForBroadcast = async (matchId, key) => {
-  const assignment = await assignmentFor(matchId);
-  if (!assignment) return { assignment: null, component: null };
-  const component = (assignment.snapshot?.components || []).find((c) => c.key === key) ?? null;
-  return { assignment, component };
-};
-
-api.get('/broadcast/:id/state', h(async (req, res) => {
-  res.json(broadcastView(req.params.id, await broadcastState(req.params.id)));
-}));
-
-api.post('/broadcast/:id/preview', requireScorerOrAdmin, h(async (req, res) => {
-  const key = String(req.body?.key || '');
-  const { assignment, component } = await componentForBroadcast(req.params.id, key);
-  if (!assignment) return res.status(404).json({ error: 'match has no theme' });
-  if (!component) return res.status(404).json({ error: 'component not in theme' });
-  const state = await saveBroadcastState(req.params.id, assignment.theme_id, { previewKey: key });
-  res.json(broadcastView(req.params.id, state));
-}));
-
-api.post('/broadcast/:id/take', requireScorerOrAdmin, h(async (req, res) => {
-  const key = String(req.body?.key || '');
-  const { assignment, component } = await componentForBroadcast(req.params.id, key);
-  if (!assignment) return res.status(404).json({ error: 'match has no theme' });
-  if (!component) return res.status(404).json({ error: 'component not in theme' });
-  const state = await saveBroadcastState(req.params.id, assignment.theme_id, { programKey: key });
-  const payload = {
-    ...broadcastView(req.params.id, state),
-    key,
-    duration: Number(component.config?.duration ?? 0),
-  };
-  broadcast(req.params.id, payload, 'broadcast:take');
-  res.json(payload);
-}));
-
-api.post('/broadcast/:id/take-out', requireScorerOrAdmin, h(async (req, res) => {
-  const { assignment } = await componentForBroadcast(req.params.id, '');
-  if (!assignment) return res.status(404).json({ error: 'match has no theme' });
-  const state = await saveBroadcastState(req.params.id, assignment.theme_id, { programKey: null });
-  const payload = { ...broadcastView(req.params.id, state), key: null };
-  broadcast(req.params.id, payload, 'broadcast:take-out');
-  res.json(payload);
-}));
-
-api.post('/broadcast/:id/clear', requireScorerOrAdmin, h(async (req, res) => {
-  const assignment = await assignmentFor(req.params.id);
-  const state = await saveBroadcastState(
-    req.params.id,
-    assignment?.theme_id ?? null,
-    { programKey: null, previewKey: null },
-  );
-  const payload = broadcastView(req.params.id, state);
-  broadcast(req.params.id, payload, 'broadcast:clear');
-  res.json(payload);
 }));
 
 /* ---------------------------------------------------- manual match scoring */
@@ -1392,298 +1167,6 @@ api.post('/broadcast/:id/undo', requireScorerOrAdmin, h(async (req, res) => {
   }
 }));
 
-/* ---------------------------------------------------------- admin themes */
-
-api.get('/admin/themes', requireAdmin, h(async (req, res) => {
-  const status = req.query.status ? String(req.query.status) : null;
-  const qtext = req.query.q ? `%${String(req.query.q).toLowerCase()}%` : null;
-  const rows = await many(
-    `SELECT t.*,
-       (SELECT COUNT(*) FROM theme_components c WHERE c.theme_id = t.id) AS component_count,
-       (SELECT COUNT(*) FROM match_theme_assignments a WHERE a.theme_id = t.id AND a.active = TRUE) AS assigned_matches
-     FROM broadcast_themes t
-     WHERE ($1::text IS NULL OR t.status = $1)
-       AND ($2::text IS NULL OR lower(t.name) LIKE $2 OR lower(t.description) LIKE $2)
-     ORDER BY t.updated_at DESC`,
-    [status, qtext],
-  );
-  res.json(
-    rows.map((row) => ({
-      ...exposeTheme(row),
-      componentCount: Number(row.component_count ?? 0),
-      assignedMatches: Number(row.assigned_matches ?? 0),
-    })),
-  );
-}));
-
-api.post('/admin/themes', requireAdmin, h(async (req, res) => {
-  const name = String(req.body?.name || '').trim();
-  if (!name) return res.status(400).json({ error: 'name required' });
-  const theme = await createTheme(
-    {
-      name,
-      description: String(req.body?.description || ''),
-      category: String(req.body?.category || 'custom'),
-      tokens: req.body?.tokens && typeof req.body.tokens === 'object' ? req.body.tokens : {},
-      background: String(req.body?.background || 'transparent'),
-      components: Array.isArray(req.body?.components) && req.body.components.length
-        ? req.body.components.map(validateComponent)
-        : undefined,
-    },
-    req.headers['x-admin-key'] || null,
-  );
-  res.status(201).json(await themeBundle(theme.id));
-}));
-
-api.get('/admin/themes/:id', requireAdmin, h(async (req, res) => {
-  const bundle = await themeBundle(req.params.id);
-  if (!bundle) return res.status(404).json({ error: 'theme not found' });
-  res.json(bundle);
-}));
-
-api.patch('/admin/themes/:id', requireAdmin, h(async (req, res) => {
-  const theme = await themeRow(req.params.id);
-  if (!theme) return res.status(404).json({ error: 'theme not found' });
-  const body = req.body || {};
-  const canvasWidth = body.canvas?.width ?? body.canvasWidth ?? theme.canvas_width;
-  const canvasHeight = body.canvas?.height ?? body.canvasHeight ?? theme.canvas_height;
-  const width = Number(canvasWidth);
-  const height = Number(canvasHeight);
-  if (!Number.isFinite(width) || width < 320 || width > 4096) return res.status(400).json({ error: 'invalid canvas width' });
-  if (!Number.isFinite(height) || height < 240 || height > 4096) return res.status(400).json({ error: 'invalid canvas height' });
-  await q(
-    `UPDATE broadcast_themes SET
-       name = $1, description = $2, category = $3, thumbnail_url = $4,
-       canvas_width = $5, canvas_height = $6, background = $7,
-       global_tokens = $8, config = $9, updated_at = $10
-     WHERE id = $11`,
-    [
-      String(body.name ?? theme.name).trim() || theme.name,
-      String(body.description ?? theme.description),
-      String(body.category ?? theme.category),
-      String(body.thumbnailUrl ?? theme.thumbnail_url),
-      width,
-      height,
-      String(body.background ?? theme.background),
-      JSON.stringify(body.tokens ?? theme.global_tokens),
-      JSON.stringify(body.config ?? theme.config),
-      now(),
-      theme.id,
-    ],
-  );
-  res.json(await themeBundle(theme.id));
-}));
-
-api.delete('/admin/themes/:id', requireAdmin, h(async (req, res) => {
-  const theme = await themeRow(req.params.id);
-  if (!theme) return res.status(404).json({ error: 'theme not found' });
-  if (theme.status !== 'draft') return res.status(400).json({ error: 'only drafts can be deleted' });
-  await q('DELETE FROM broadcast_themes WHERE id = $1', [theme.id]);
-  res.json({ ok: true });
-}));
-
-api.post('/admin/themes/:id/duplicate', requireAdmin, h(async (req, res) => {
-  const created = await duplicateTheme(req.params.id, req.headers['x-admin-key'] || null);
-  res.status(201).json(await themeBundle(created.id));
-}));
-
-api.post('/admin/themes/:id/publish', requireAdmin, h(async (req, res) => {
-  const version = await publishTheme(req.params.id, req.headers['x-admin-key'] || null);
-  res.json({ ok: true, ...version });
-}));
-
-api.post('/admin/themes/:id/archive', requireAdmin, h(async (req, res) => {
-  const theme = await themeRow(req.params.id);
-  if (!theme) return res.status(404).json({ error: 'theme not found' });
-  await q("UPDATE broadcast_themes SET status='archived', updated_at=$1 WHERE id=$2", [now(), theme.id]);
-  res.json({ ok: true });
-}));
-
-api.get('/admin/themes/:id/versions', requireAdmin, h(async (req, res) => {
-  const rows = await many(
-    'SELECT id, theme_id, version, status, created_by, created_at, snapshot FROM theme_versions WHERE theme_id = $1 ORDER BY version DESC',
-    [req.params.id],
-  );
-  res.json(rows);
-}));
-
-api.post('/admin/themes/:id/versions/:versionId/restore', requireAdmin, h(async (req, res) => {
-  const version = await one(
-    'SELECT * FROM theme_versions WHERE id = $1 AND theme_id = $2',
-    [req.params.versionId, req.params.id],
-  );
-  if (!version) return res.status(404).json({ error: 'version not found' });
-  const snapshot = version.snapshot || {};
-  const theme = await themeRow(req.params.id);
-  if (!theme) return res.status(404).json({ error: 'theme not found' });
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query(
-      `UPDATE broadcast_themes SET
-         name=$1, description=$2, category=$3, thumbnail_url=$4,
-         canvas_width=$5, canvas_height=$6, background=$7,
-         global_tokens=$8, config=$9, status='draft', updated_at=$10
-       WHERE id=$11`,
-      [
-        snapshot.theme?.name ?? theme.name,
-        snapshot.theme?.description ?? theme.description,
-        snapshot.theme?.category ?? theme.category,
-        snapshot.theme?.thumbnailUrl ?? theme.thumbnail_url,
-        snapshot.theme?.canvas?.width ?? theme.canvas_width,
-        snapshot.theme?.canvas?.height ?? theme.canvas_height,
-        snapshot.theme?.canvas?.background ?? theme.background,
-        JSON.stringify(snapshot.tokens ?? snapshot.theme?.tokens ?? {}),
-        JSON.stringify(snapshot.theme?.config ?? {}),
-        now(),
-        theme.id,
-      ],
-    );
-    await client.query('DELETE FROM theme_components WHERE theme_id = $1', [theme.id]);
-    let order = 0;
-    for (const component of snapshot.components || []) {
-      await client.query(
-        `INSERT INTO theme_components (id, theme_id, component_key, name, type, config, sort_order, created_at, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8)`,
-        [
-          newId('tc_'),
-          theme.id,
-          component.key,
-          component.name || component.key,
-          component.type || 'custom',
-          JSON.stringify(component.config || {}),
-          order++,
-          now(),
-        ],
-      );
-    }
-    await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
-  res.json(await themeBundle(theme.id));
-}));
-
-api.put('/admin/themes/:id/components', requireAdmin, h(async (req, res) => {
-  const theme = await themeRow(req.params.id);
-  if (!theme) return res.status(404).json({ error: 'theme not found' });
-  const components = Array.isArray(req.body?.components) ? req.body.components.map(validateComponent) : [];
-  const keys = new Set();
-  for (const component of components) {
-    if (keys.has(component.key)) return res.status(400).json({ error: `duplicate component key ${component.key}` });
-    keys.add(component.key);
-  }
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query('DELETE FROM theme_components WHERE theme_id = $1', [theme.id]);
-    let order = 0;
-    for (const component of components) {
-      await client.query(
-        `INSERT INTO theme_components (id, theme_id, component_key, name, type, config, sort_order, created_at, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8)`,
-        [
-          newId('tc_'),
-          theme.id,
-          component.key,
-          component.name,
-          component.type,
-          JSON.stringify(component.config || {}),
-          Number(component.sortOrder ?? order),
-          now(),
-        ],
-      );
-      order++;
-    }
-    await client.query('UPDATE broadcast_themes SET updated_at=$1 WHERE id=$2', [now(), theme.id]);
-    await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
-  res.json(await themeBundle(theme.id));
-}));
-
-api.post('/admin/themes/:id/components', requireAdmin, h(async (req, res) => {
-  const theme = await themeRow(req.params.id);
-  if (!theme) return res.status(404).json({ error: 'theme not found' });
-  const component = validateComponent(req.body || {});
-  const max = await one('SELECT COALESCE(MAX(sort_order), -1) + 1 AS n FROM theme_components WHERE theme_id = $1', [theme.id]);
-  await q(
-    `INSERT INTO theme_components (id, theme_id, component_key, name, type, config, sort_order, created_at, updated_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8)`,
-    [newId('tc_'), theme.id, component.key, component.name, component.type, JSON.stringify(component.config), Number(max.n), now()],
-  );
-  res.status(201).json(await themeBundle(theme.id));
-}));
-
-api.patch('/admin/themes/:id/components/:componentId', requireAdmin, h(async (req, res) => {
-  const existing = await one('SELECT * FROM theme_components WHERE id = $1 AND theme_id = $2', [req.params.componentId, req.params.id]);
-  if (!existing) return res.status(404).json({ error: 'component not found' });
-  const body = req.body || {};
-  const config = body.config && typeof body.config === 'object' ? body.config : existing.config;
-  await q(
-    `UPDATE theme_components SET name=$1, type=$2, config=$3, sort_order=$4, updated_at=$5 WHERE id=$6`,
-    [
-      String(body.name ?? existing.name),
-      String(body.type ?? existing.type),
-      JSON.stringify(config),
-      Number(body.sortOrder ?? existing.sort_order),
-      now(),
-      existing.id,
-    ],
-  );
-  res.json(await themeBundle(req.params.id));
-}));
-
-api.delete('/admin/themes/:id/components/:componentId', requireAdmin, h(async (req, res) => {
-  await q('DELETE FROM theme_components WHERE id = $1 AND theme_id = $2', [req.params.componentId, req.params.id]);
-  await q('UPDATE broadcast_themes SET updated_at=$1 WHERE id=$2', [now(), req.params.id]);
-  res.json(await themeBundle(req.params.id));
-}));
-
-api.put('/admin/themes/:id/components/order', requireAdmin, h(async (req, res) => {
-  const order = Array.isArray(req.body?.order) ? req.body.order : [];
-  for (let i = 0; i < order.length; i++) {
-    await q('UPDATE theme_components SET sort_order=$1, updated_at=$2 WHERE id=$3 AND theme_id=$4', [i, now(), order[i], req.params.id]);
-  }
-  res.json(await themeBundle(req.params.id));
-}));
-
-api.get('/admin/themes/:id/assets', requireAdmin, h(async (req, res) => {
-  res.json(await many('SELECT id, theme_id, name, mime, size, data_url, created_at FROM theme_assets WHERE theme_id = $1 ORDER BY created_at DESC', [req.params.id]));
-}));
-
-api.post('/admin/themes/:id/assets', requireAdmin, h(async (req, res) => {
-  const theme = await themeRow(req.params.id);
-  if (!theme) return res.status(404).json({ error: 'theme not found' });
-  const dataUrl = String(req.body?.dataUrl || '');
-  if (!dataUrl.startsWith('data:')) return res.status(400).json({ error: 'dataUrl required' });
-  if (dataUrl.length > 3_000_000) return res.status(413).json({ error: 'asset too large (max ~2 MB)' });
-  const asset = {
-    id: newId('ta_'),
-    name: String(req.body?.name || 'asset'),
-    mime: String(req.body?.mime || 'image/png'),
-    size: dataUrl.length,
-  };
-  await q(
-    `INSERT INTO theme_assets (id, theme_id, name, mime, size, data_url, created_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-    [asset.id, theme.id, asset.name, asset.mime, asset.size, dataUrl, now()],
-  );
-  res.status(201).json({ ...asset, dataUrl });
-}));
-
-api.delete('/admin/themes/:id/assets/:assetId', requireAdmin, h(async (req, res) => {
-  await q('DELETE FROM theme_assets WHERE id = $1 AND theme_id = $2', [req.params.assetId, req.params.id]);
-  res.json({ ok: true });
-}));
-
 /* ----------------------------------------------------------------------- posts */
 
 api.get('/posts', h(async (req, res) => {
@@ -1742,7 +1225,7 @@ api.get('/tickers', h(async (_req, res) => {
     const batting = view.battingTeamId === a.id ? a : b;
     const bowling = view.battingTeamId === a.id ? b : a;
     const score = view.score || {};
-    const short = (team) => String(team.shortName || team.name || '—').toUpperCase();
+    const short = (team) => String(team.shortName || team.name || 'â€”').toUpperCase();
     let text =
       `${short(batting)} ${score.runs ?? 0}/${score.wickets ?? 0} ` +
       `(${score.overs ?? '0.0'}) vs ${short(bowling)}`;
@@ -1752,7 +1235,7 @@ api.get('/tickers', h(async (_req, res) => {
         Number(match.overs || 0) * 6 - Number(score.legalBalls || 0),
       );
       const need = Math.max(0, Number(view.target) - Number(score.runs || 0));
-      if (ballsLeft > 0) text += ` · need ${need} off ${ballsLeft}`;
+      if (ballsLeft > 0) text += ` Â· need ${need} off ${ballsLeft}`;
     }
     liveItems.push({
       id: `live:${view.matchId}`,
@@ -1763,23 +1246,6 @@ api.get('/tickers', h(async (_req, res) => {
   }
 
   res.json([...liveItems, ...rows]);
-}));
-
-/* ---------------------------------------------------------------- graphics */
-
-function safeJson(text) {
-  try {
-    return JSON.parse(text || '{}');
-  } catch {
-    return {};
-  }
-}
-
-api.get('/graphics', h(async (req, res) => {
-  const rows = req.query.all === '1'
-    ? await many('SELECT * FROM graphics ORDER BY created_at DESC')
-    : await many('SELECT * FROM graphics WHERE active = 1 ORDER BY created_at DESC');
-  res.json(rows.map((g) => ({ ...g, config: safeJson(g.config) })));
 }));
 
 /* ----------------------------------------------------------------------- store */
@@ -1939,55 +1405,4 @@ api.patch('/admin/matches/:id', requireAdmin, h(async (req, res) => {
 
 api.get('/admin/orders', requireAdmin, h(async (_req, res) => {
   res.json(await many('SELECT * FROM orders ORDER BY created_at DESC'));
-}));
-
-/* Admin: graphics */
-
-api.get('/admin/graphics', requireAdmin, h(async (_req, res) => {
-  const rows = await many('SELECT * FROM graphics ORDER BY created_at DESC');
-  res.json(rows.map((g) => ({ ...g, config: safeJson(g.config) })));
-}));
-
-api.post('/admin/graphics', requireAdmin, h(async (req, res) => {
-  const { name, type, config = {}, active = true } = req.body || {};
-  if (!name || !type) return res.status(400).json({ error: 'name and type required' });
-  const graphic = {
-    id: newId('gr_'),
-    name: String(name),
-    type: String(type),
-    config: JSON.stringify(config ?? {}),
-    active: active ? 1 : 0,
-    created_at: now(),
-  };
-  await q(
-    'INSERT INTO graphics (id, name, type, config, active, created_at) VALUES ($1,$2,$3,$4,$5,$6)',
-    [graphic.id, graphic.name, graphic.type, graphic.config, graphic.active, graphic.created_at],
-  );
-  const row = await one('SELECT * FROM graphics WHERE id = $1', [graphic.id]);
-  res.status(201).json({ ...row, config: safeJson(row.config) });
-}));
-
-api.patch('/admin/graphics/:id', requireAdmin, h(async (req, res) => {
-  const existing = await one('SELECT * FROM graphics WHERE id = $1', [req.params.id]);
-  if (!existing) return res.status(404).json({ error: 'graphic not found' });
-
-  const body = req.body || {};
-  const next = {
-    name: body.name !== undefined ? String(body.name) : existing.name,
-    type: body.type !== undefined ? String(body.type) : existing.type,
-    config: body.config !== undefined ? JSON.stringify(body.config) : existing.config,
-    active: body.active !== undefined ? (body.active ? 1 : 0) : existing.active,
-  };
-
-  const row = await one(
-    'UPDATE graphics SET name = $1, type = $2, config = $3, active = $4 WHERE id = $5 RETURNING *',
-    [next.name, next.type, next.config, next.active, req.params.id],
-  );
-  res.json({ ...row, config: safeJson(row.config) });
-}));
-
-api.delete('/admin/graphics/:id', requireAdmin, h(async (req, res) => {
-  const deleted = await one('DELETE FROM graphics WHERE id = $1 RETURNING id', [req.params.id]);
-  if (!deleted) return res.status(404).json({ error: 'graphic not found' });
-  res.json({ deleted: true });
 }));

@@ -8,9 +8,6 @@
 </head>
 <body class="theme-dark">
   <div id="stage">
-    <!-- Theme runtime canvas -->
-    <div id="theme-root" class="theme-root hidden"></div>
-
     <!-- Broadcast scorebar -->
     <div id="scorebar" class="scorebar hidden">
       <div class="sb-batters" id="battersPanel">
@@ -59,34 +56,6 @@
       </div>
     </div>
 
-    <!-- Announcement banner (OUT, etc.) -->
-    <div id="banner" class="banner hidden">
-      <div class="banner-strip"><span id="bannerText">OUT</span></div>
-      <div class="banner-sub" id="bannerSub"></div>
-    </div>
-
-    <!-- Match summary card -->
-    <div id="summary" class="summary hidden">
-      <div class="sm-head">
-        <span class="sm-title" id="smTitle">MATCH SUMMARY</span>
-        <span class="sm-match" id="smMatch"></span>
-      </div>
-      <div class="sm-teamrow">
-        <span class="sm-team" id="smBatTeam">—</span>
-        <span class="sm-overs" id="smOvers"></span>
-        <span class="sm-score" id="smBatScore">0-0</span>
-      </div>
-      <div class="sm-cols">
-        <div class="sm-list" id="smBatList"></div>
-        <div class="sm-list" id="smBowlList"></div>
-      </div>
-      <div class="sm-foot" id="smFooter"></div>
-    </div>
-
-    <!-- Custom graphic (admin HTML/CSS) -->
-    <div id="custom" class="custom hidden"></div>
-    <style id="customStyle"></style>
-
     <!-- Ticker -->
     <div id="ticker" class="ticker hidden">
       <div class="ticker-tag" id="tickerTag">LIVE</div>
@@ -97,7 +66,6 @@
     </div>
   </div>
 
-  <script src="./theme-runtime.js"></script>
   <script src="./overlay.js"></script>
 </body>
 </html>

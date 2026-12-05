@@ -47,13 +47,6 @@
       <div class="card">
         <h2>Options</h2>
 
-        <label>Saved overlay
-          <select id="opt-graphic">
-            <option value="">Default — scorebar + ticker</option>
-          </select>
-        </label>
-        <p class="hint" style="margin:-2px 0 8px">Pick any overlay you built in the admin panel.</p>
-
         <label>Match
           <select id="opt-match">
             <option value="">Auto — most recently scored</option>
@@ -97,7 +90,7 @@
           <li>Check <b>Shutdown source when not visible</b> off</li>
           <li>Tick <b>Refresh browser when scene becomes active</b></li>
         </ol>
-        <p class="hint">Manage overlays in the admin panel → <b>Graphics</b> / <b>Designer</b> · ticker lines → <b>Tickers</b>. Auto follows the most recently scored live match; picking a match pins the URL with <code>&amp;match=&lt;id&gt;</code>.</p>
+        <p class="hint">Imported Neon Strike / ZIP overlays are managed in the admin panel → <b>Overlays</b> · ticker lines → <b>Tickers</b>. This page is the built-in fallback scorebar + ticker. Auto follows the most recently scored live match; picking a match pins the URL with <code>&amp;match=&lt;id&gt;</code>.</p>
       </div>
     </section>
 
@@ -117,8 +110,6 @@
     function buildUrl() {
       const base = `${location.origin}/overlay/`;
       const q = new URLSearchParams();
-      const graphic = $('opt-graphic').value;
-      if (graphic) q.set('graphic', graphic);
       const match = $('opt-match').value;
       if (match) q.set('match', match);
       if (!$('opt-ticker').checked) q.set('ticker', '0');
@@ -154,7 +145,7 @@
       window.__fitTimer = setTimeout(refresh, 150);
     });
 
-    ['opt-graphic', 'opt-match', 'opt-ticker', 'opt-bug', 'opt-theme', 'opt-pos', 'opt-preview', 'opt-speed', 'opt-scale'].forEach((id) => {
+    ['opt-match', 'opt-ticker', 'opt-bug', 'opt-theme', 'opt-pos', 'opt-preview', 'opt-speed', 'opt-scale'].forEach((id) => {
       $(id).addEventListener('input', refresh);
     });
     $('opt-accent').addEventListener('change', refresh);
@@ -166,20 +157,6 @@
       $('copy').textContent = 'Copied';
       setTimeout(() => ($('copy').textContent = 'Copy'), 1400);
     });
-
-    async function loadGraphics() {
-      try {
-        const res = await fetch('/api/graphics', { cache: 'no-store' });
-        const list = await res.json();
-        const select = $('opt-graphic');
-        select.innerHTML =
-          '<option value="">Default — scorebar + ticker</option>' +
-          list.map((g) => `<option value="${g.id}">${g.name} · ${g.type}</option>`).join('');
-        refresh();
-      } catch (_) {
-        /* keep the default option */
-      }
-    }
 
     async function loadMatches() {
       try {
@@ -203,7 +180,6 @@
       }
     }
 
-    loadGraphics();
     loadMatches();
     setInterval(loadMatches, 10000);
 

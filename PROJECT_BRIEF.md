@@ -10,8 +10,8 @@
 CrikApp is a cricket scoring and streaming product with three clients:
 
 1. **Flutter Android app** (`sports/`) — teams, players, match setup, ball-by-ball scoring, scorecards, stats, community, store, watch/live streaming.
-2. **Admin panel** (`admin/`, React + Vite) — users, matches, posts, tickers, store orders, overlay graphics designer.
-3. **OBS broadcast overlay** (`backend/public/overlay/`) — transparent scorebar + ticker for live streams.
+2. **Admin panel** (`admin/`, React + Vite) — users, matches, posts, tickers, store orders, ZIP overlay importer and match scoring.
+3. **OBS overlays** (`backend/public/overlay/` + imported packages) — transparent scorebar, ticker and imported Neon Strike graphics.
 
 A Node/Express API (`backend/`) owns auth, data, scoring snapshots, live scores, the overlay, and streaming integration.
 
@@ -88,7 +88,8 @@ cricket_app/
 │   └── bin/                 MediaMTX binary/config
 ├── admin/                   React + Vite admin panel (served at /admin)
 │   ├── src/App.jsx
-│   ├── src/Designer.jsx     Canva-style overlay designer
+│   ├── src/Overlays.jsx     ZIP overlay importer + OBS URLs
+│   ├── src/Scoring.jsx      Manual match scoring
 │   └── src/api.js
 ├── sports/                  Flutter Android app
 │   ├── lib/
@@ -135,7 +136,9 @@ posts(id text pk, kind, author, title, body, tag, likes, hidden, created_at)
 products(id text pk, name, category, price, icon)
 orders(id text pk, user_id, total, items_json, created_at)
 tickers(id text pk, text, kind, active, sort_order, created_at)
-graphics(id text pk, name, type, config, active, created_at)
+graphics_packages(id text pk, name, slug, version, description, status, manifest, created_at, updated_at)
+package_files(package_id, path, kind, content, updated_at)
+package_assets(id text pk, package_id, path, name, mime, data_url, size, created_at)
 ```
 
 ### Realtime configuration (already applied)
@@ -182,13 +185,13 @@ The Flutter models/tables have fields the server does not yet store:
 | POST | `/api/posts` | Create post (JWT) |
 | POST | `/api/posts/:id/like` | Like post |
 | GET | `/api/tickers` | Admin tickers + live-match score line |
-| GET | `/api/graphics` | Overlay graphics |
+| GET | `/api/packages` | Published imported overlays |
 | GET | `/api/products` | Store products |
 | POST | `/api/orders` | Place order (JWT) |
 
 ### Admin (JWT admin / `x-admin-key`)
 
-`/api/admin/login`, `/overview`, `/users`, `/posts`, `/tickers`, `/matches`, `/orders`, `/graphics` (GET/POST/PATCH/DELETE).
+`/api/admin/login`, `/overview`, `/users`, `/posts`, `/tickers`, `/matches`, `/orders`, `/overlays` (GET/import/DELETE).
 
 ### Auth model
 

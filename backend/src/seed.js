@@ -1,7 +1,5 @@
 import bcrypt from 'bcryptjs';
 import { initDb, many, newId, now, one, pool, q } from './db.js';
-import { seedDefaultThemes } from './theme_service.js';
-import { seedStarterPackage } from './packages.js';
 
 await initDb();
 
@@ -126,35 +124,6 @@ if (!(await one('SELECT id FROM tickers LIMIT 1'))) {
   }
   console.log('tickers 3 seeded');
 }
-
-if (!(await one('SELECT id FROM graphics LIMIT 1'))) {
-  const graphics = [
-    {
-      name: 'OUT announcement',
-      type: 'banner',
-      config: { text: 'OUT', subtext: 'WICKET', accent: '#e21c28' },
-    },
-    {
-      name: 'Match summary card',
-      type: 'summary',
-      config: {
-        title: 'MATCH SUMMARY',
-        subtitle: '',
-        footer: '{batting} need {need} runs in {balls} balls',
-        accent: '#e21c28',
-      },
-    },
-  ];
-  for (const g of graphics) {
-    await q('INSERT INTO graphics (id, name, type, config, active, created_at) VALUES ($1,$2,$3,$4,1,$5)', [
-      newId('gr_'), g.name, g.type, JSON.stringify(g.config), now(),
-    ]);
-  }
-  console.log('graphics 2 seeded');
-}
-
-await seedDefaultThemes();
-await seedStarterPackage();
 
 console.log('seed complete');
 await pool.end();

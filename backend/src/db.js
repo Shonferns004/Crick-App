@@ -133,15 +133,6 @@ export async function initDb() {
       created_at BIGINT NOT NULL
     );
 
-    CREATE TABLE IF NOT EXISTS graphics (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      type TEXT NOT NULL,
-      config TEXT NOT NULL DEFAULT '{}',
-      active INTEGER NOT NULL DEFAULT 1,
-      created_at BIGINT NOT NULL
-    );
-
     CREATE INDEX IF NOT EXISTS idx_events_innings ON ball_events(innings_id, seq);
     CREATE INDEX IF NOT EXISTS idx_matches_status ON matches(status);
     CREATE INDEX IF NOT EXISTS idx_posts_kind ON posts(kind);
@@ -176,12 +167,12 @@ export async function initDb() {
     END $$;
   `);
 
-  // Broadcast theme system (additive; safe to run on every start).
+  // OBS overlay package system (safe to run on every start).
   const migrationPath = join(
     dirname(fileURLToPath(import.meta.url)),
     '..',
     'migrations',
-    '001_broadcast_themes.sql',
+    '001_overlays.sql',
   );
   await pool.query(readFileSync(migrationPath, 'utf8'));
 }
