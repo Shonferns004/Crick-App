@@ -15,11 +15,13 @@
     border: 0;
     background: transparent;
     pointer-events: none;
+    transition: opacity .2s ease;
   }
   #tickerFrame { z-index: 1; }
   #rendererFrame { z-index: 2; opacity: 1; transition: opacity .22s ease; }
   #rendererFrame.inactive { opacity: 0; }
   #rendererFrame.switching { opacity: 0; }
+  body.overlay-off iframe { opacity: 0 !important; }
   .hidden { display: none !important; }
 </style>
 </head>

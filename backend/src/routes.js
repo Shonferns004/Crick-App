@@ -694,6 +694,7 @@ api.post('/matches/:id/intro', h(async (req, res) => {
   const team = await teamById(side === 'B' ? match.team_b_id : match.team_a_id);
   if (!team) return res.status(404).json({ error: 'team not found' });
 
+  broadcast(match.id, { matchId: match.id, unhide: true }, 'graphic-control');
   broadcast(
     match.id,
     {
@@ -715,6 +716,16 @@ api.post('/matches/:id/graphic', h(async (req, res) => {
   }
   const match = await matchRow(req.params.id);
   if (!match) return res.status(404).json({ error: 'match not found' });
+
+  if (req.body?.hide) {
+    const hideKey = String(req.body?.graphic || req.body?.key || '').trim();
+    broadcast(
+      match.id,
+      { matchId: match.id, hide: true, key: hideKey },
+      'graphic-control',
+    );
+    return res.json({ ok: true, hidden: true, key: hideKey });
+  }
 
   const graphicKey = String(req.body?.graphic || req.body?.key || '').trim();
   if (!graphicKey || graphicKey.length > 120) {

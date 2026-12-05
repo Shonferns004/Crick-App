@@ -25,7 +25,6 @@ class ObsOverlayScreen extends StatefulWidget {
 
 class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
   String? _introBusy;
-  bool _holdOverlay = false;
 
   String get _baseUrl => kApiBaseUrl.endsWith('/')
       ? kApiBaseUrl.substring(0, kApiBaseUrl.length - 1)
@@ -134,6 +133,21 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
       );
   }
 
+  Future<void> _hideAllOverlay() async {
+    final ok = await ApiClient().hideOverlay(widget.match.matchId);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            ok ? 'Overlay hidden from stream' : 'Could not hide the overlay.',
+          ),
+          duration: const Duration(milliseconds: 1400),
+        ),
+      );
+  }
+
   bool _isTransientGraphic(String key) {
     final value = key.toLowerCase();
     return value == 'team-intro' ||
@@ -147,14 +161,18 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
         value.contains('milestone');
   }
 
-  Future<void> _showGraphic(String name, String key) async {
+  Future<void> _showGraphic(
+    String name,
+    String key, {
+    bool hold = false,
+  }) async {
     final isTransient = _isTransientGraphic(key);
-    final hold = _holdOverlay && isTransient;
+    final holdApplied = hold && isTransient;
     final ok = await ApiClient().showOverlayGraphic(
       matchId: widget.match.matchId,
       graphic: key,
-      transient: isTransient && !hold,
-      hold: hold,
+      transient: isTransient && !holdApplied,
+      hold: holdApplied,
       duration: 5000,
     );
     if (!mounted) return;
@@ -164,10 +182,28 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
         SnackBar(
           content: Text(
             ok
-                ? '$name sent to OBS'
+                ? holdApplied
+                      ? '$name held on OBS'
+                      : '$name sent to OBS'
                 : 'Could not reach the overlay. Try again.',
           ),
           duration: const Duration(milliseconds: 1500),
+        ),
+      );
+  }
+
+  Future<void> _hideGraphic(String name, String key) async {
+    final ok = await ApiClient().hideOverlay(
+      widget.match.matchId,
+      graphic: key,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(ok ? '$name hidden' : 'Could not hide the overlay.'),
+          duration: const Duration(milliseconds: 1400),
         ),
       );
   }
@@ -322,8 +358,8 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
             const SizedBox(height: 9),
             Text(
               usesControls
-                  ? 'Tap any overlay to show it instantly on the single OBS '
-                        'link. Event graphics return to the last scoreboard '
+                  ? 'Tap a template to show it. Use the pin to hold it and the '
+                        'eye to hide it. Events return to the scoreboard '
                         'automatically.'
                   : 'Every graphic is a separate OBS browser source. Copy any '
                         'link and add it to OBS.',
@@ -335,62 +371,54 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
             ),
             const SizedBox(height: 8),
             if (usesControls) ...[
-              Container(
-                padding: const EdgeInsets.fromLTRB(11, 7, 7, 7),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainer,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: scheme.outlineVariant),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.push_pin_outlined,
-                      size: 17,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Hold overlay',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                            ),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 40,
+                      child: OutlinedButton.icon(
+                        onPressed: _hideAllOverlay,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 40),
+                          foregroundColor: AppColors.red,
+                          side: BorderSide(
+                            color: AppColors.red.withValues(alpha: 0.35),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Keep it on screen until you switch or return to '
-                            'the scoreboard.',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              height: 1.3,
-                              color: scheme.onSurfaceVariant,
-                            ),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          textStyle: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
                           ),
-                        ],
+                        ),
+                        icon: const Icon(
+                          Icons.visibility_off_rounded,
+                          size: 16,
+                        ),
+                        label: const Text('Hide overlay'),
                       ),
                     ),
-                    Switch(
-                      value: _holdOverlay,
-                      onChanged: (value) =>
-                          setState(() => _holdOverlay = value),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: SizedBox(
+                      height: 40,
+                      child: TextButton.icon(
+                        onPressed: () =>
+                            _showGraphic('Main scoreboard', 'scoreboard'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 40),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          textStyle: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        icon: const Icon(Icons.restart_alt_rounded, size: 16),
+                        label: const Text('Scoreboard'),
+                      ),
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 6),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: () =>
-                      _showGraphic('Main scoreboard', 'scoreboard'),
-                  icon: const Icon(Icons.restart_alt_rounded, size: 16),
-                  label: const Text('Back to scoreboard'),
-                ),
+                  ),
+                ],
               ),
             ],
             for (final pkg in packageGroups)
@@ -404,14 +432,24 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
                         : graphic.key,
                     isMain: usesControls && graphic.key == 'scoreboard',
                     color: scheme.primary,
-                    actionIcon: usesControls
-                        ? Icons.play_arrow_rounded
-                        : Icons.copy_rounded,
-                    actionTooltip: usesControls
-                        ? 'Show on OBS'
-                        : 'Copy OBS link',
                     onTap: usesControls
                         ? () => _showGraphic(graphic.name, graphic.key)
+                        : () => _copyValue(
+                            _graphicUrl(pkg, graphic),
+                            '${graphic.name} OBS link copied',
+                          ),
+                    onHold: usesControls
+                        ? () => _showGraphic(
+                            graphic.name,
+                            graphic.key,
+                            hold: true,
+                          )
+                        : null,
+                    onHide: usesControls
+                        ? () => _hideGraphic(graphic.name, graphic.key)
+                        : null,
+                    onCopy: usesControls
+                        ? null
                         : () => _copyValue(
                             _graphicUrl(pkg, graphic),
                             '${graphic.name} OBS link copied',
@@ -742,24 +780,56 @@ class _OverlayLink {
   final String url;
 }
 
+class _TinyIconButton extends StatelessWidget {
+  const _TinyIconButton({
+    required this.tooltip,
+    required this.icon,
+    required this.color,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final Color color;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 32,
+      height: 32,
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        padding: EdgeInsets.zero,
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+        icon: Icon(icon, size: 16, color: color),
+      ),
+    );
+  }
+}
+
 class _PackageOverlayRow extends StatelessWidget {
   const _PackageOverlayRow({
     required this.graphic,
     required this.subtitle,
     required this.isMain,
     required this.color,
-    required this.actionIcon,
-    required this.actionTooltip,
     required this.onTap,
+    this.onHold,
+    this.onHide,
+    this.onCopy,
   });
 
   final RemoteOverlayGraphic graphic;
   final String subtitle;
   final bool isMain;
   final Color color;
-  final IconData actionIcon;
-  final String actionTooltip;
   final VoidCallback onTap;
+  final VoidCallback? onHold;
+  final VoidCallback? onHide;
+  final VoidCallback? onCopy;
 
   IconData get _icon {
     final key = '${graphic.key} ${graphic.name}'.toLowerCase();
@@ -832,15 +902,26 @@ class _PackageOverlayRow extends StatelessWidget {
                 const SizedBox(width: 6),
                 Pill(text: 'MAIN', color: color),
               ],
-              IconButton(
-                tooltip: actionTooltip,
-                onPressed: onTap,
-                icon: Icon(
-                  actionIcon,
-                  size: 17,
+              if (onHold != null || onHide != null) ...[
+                _TinyIconButton(
+                  tooltip: 'Show and hold',
+                  icon: Icons.push_pin_outlined,
                   color: scheme.onSurfaceVariant,
+                  onPressed: onHold,
                 ),
-              ),
+                _TinyIconButton(
+                  tooltip: 'Hide this overlay',
+                  icon: Icons.visibility_off_outlined,
+                  color: AppColors.red,
+                  onPressed: onHide,
+                ),
+              ] else if (onCopy != null)
+                _TinyIconButton(
+                  tooltip: 'Copy OBS link',
+                  icon: Icons.copy_rounded,
+                  color: scheme.onSurfaceVariant,
+                  onPressed: onCopy,
+                ),
             ],
           ),
         ),

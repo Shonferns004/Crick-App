@@ -423,6 +423,12 @@ class ApiClient {
     'duration': duration,
   });
 
+  Future<bool> hideOverlay(String matchId, {String? graphic}) =>
+      _postControl(matchId, 'graphic', {
+        'hide': true,
+        if (graphic != null && graphic.isNotEmpty) 'graphic': graphic,
+      });
+
   Future<bool> _postControl(
     String matchId,
     String action,

@@ -14,6 +14,7 @@
   let currentKey = '';
   let revertTimer = null;
   let swapTimer = null;
+  let tickerManuallyHidden = false;
 
   function isTransient(key) {
     const value = String(key || '').toLowerCase();
@@ -45,6 +46,7 @@
   }
 
   function showTicker() {
+    tickerManuallyHidden = false;
     tickerFrame.classList.remove('hidden');
     clearTimeout(swapTimer);
     rendererFrame.classList.remove('switching');
@@ -56,7 +58,9 @@
   function showRenderer(key) {
     // The score ticker stays as the base layer; scoreboards and event
     // graphics render above it on the second iframe.
-    if (hasTicker) tickerFrame.classList.remove('hidden');
+    if (hasTicker && !tickerManuallyHidden) {
+      tickerFrame.classList.remove('hidden');
+    }
     const wasInactive = rendererFrame.classList.contains('inactive');
     clearTimeout(swapTimer);
     rendererFrame.classList.remove('switching');
@@ -74,10 +78,33 @@
     }
   }
 
+  function hideGraphic(key) {
+    clearTimeout(revertTimer);
+    clearTimeout(swapTimer);
+    rendererFrame.classList.remove('switching');
+
+    const value = String(key || '').trim();
+    if (!value) {
+      document.body.classList.add('overlay-off');
+      return;
+    }
+
+    if (value === 'ticker' || value === tickerKey) {
+      tickerManuallyHidden = true;
+      tickerFrame.classList.add('hidden');
+      if (baseKey === 'ticker' || baseKey === tickerKey) baseKey = rendererKey;
+      return;
+    }
+
+    rendererFrame.classList.add('inactive');
+    if (value === baseKey) baseKey = 'ticker';
+  }
+
   function showKey(key, options) {
     const value = String(key || '').trim();
     if (!value) return;
 
+    document.body.classList.remove('overlay-off');
     clearTimeout(revertTimer);
     const wantsTicker = value === 'ticker' || value === tickerKey;
     if (wantsTicker && hasTicker) {
@@ -194,6 +221,14 @@
     source.addEventListener('graphic-control', function (event) {
       try {
         const data = JSON.parse(event.data);
+        if (data.hide) {
+          hideGraphic(data.key);
+          return;
+        }
+        if (data.unhide) {
+          document.body.classList.remove('overlay-off');
+          return;
+        }
         showKey(data.key, {
           transient: data.transient,
           hold: data.hold,
