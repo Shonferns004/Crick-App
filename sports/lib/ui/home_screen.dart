@@ -335,12 +335,8 @@ class _HomeScreenState extends State<HomeScreen>
         .toDouble();
     const gap = 2.0;
     final top = topLeft.dy + anchor.size.height + gap;
-    // Keep the spring origin on the plus icon even though the menu sits
-    // against the screen corner.
-    final menuOrigin = Offset(
-      topLeft.dx + anchor.size.width / 2 - left,
-      -(anchor.size.height / 2 + gap),
-    );
+    // Grow downwards from the top edge instead of sideways from the right.
+    const menuOrigin = Offset(menuWidth / 2, 0);
 
     setState(() => _createMenuOpen = true);
     _HomeCreateAction? action;
@@ -383,12 +379,16 @@ class _HomeScreenState extends State<HomeScreen>
                         final progress = value.clamp(0.0, 1.0);
                         final scale = 0.06 + 0.94 * value;
                         final blur = (1 - progress) * 2.4;
+                        final offsetY = (1 - progress) * -18;
                         Widget content = Opacity(
                           opacity: progress,
-                          child: Transform.scale(
-                            scale: scale,
-                            origin: menuOrigin,
-                            child: menuChild,
+                          child: Transform.translate(
+                            offset: Offset(0, offsetY),
+                            child: Transform.scale(
+                              scale: scale,
+                              origin: menuOrigin,
+                              child: menuChild,
+                            ),
                           ),
                         );
                         if (blur > 0.05) {
