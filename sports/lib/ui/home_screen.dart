@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -39,6 +42,7 @@ enum _HomeCreateAction {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _createAnchorKey = GlobalKey();
+  bool _createMenuOpen = false;
   List<Match> _matches = [];
   List<Team> _teams = [];
   List<Player> _players = [];
@@ -266,6 +270,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _showCreateMenu() async {
+    if (_createMenuOpen) return;
     final anchorContext = _createAnchorKey.currentContext;
     if (anchorContext == null) return;
     final anchor = anchorContext.findRenderObject();
@@ -273,6 +278,8 @@ class _HomeScreenState extends State<HomeScreen> {
     if (anchor is! RenderBox || overlay is! RenderBox) return;
 
     const menuWidth = 160.0;
+    final reduceMotion =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     final topLeft = anchor.localToGlobal(Offset.zero, ancestor: overlay);
     final maxLeft = (overlay.size.width - menuWidth - 8).clamp(
       8.0,
@@ -282,50 +289,82 @@ class _HomeScreenState extends State<HomeScreen> {
     final left = (topLeft.dx + anchor.size.width / 2 - menuWidth)
         .clamp(8.0, maxLeft)
         .toDouble();
-    final top = topLeft.dy + anchor.size.height + 4;
+    const gap = 4.0;
+    final top = topLeft.dy + anchor.size.height + gap;
+    // Exact centre of the plus icon, relative to the menu's top-left corner.
+    final menuOrigin = Offset(menuWidth, -(anchor.size.height / 2 + gap));
 
-    final action = await showGeneralDialog<_HomeCreateAction>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Create menu',
-      barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 210),
-      pageBuilder: (dialogContext, animation, secondaryAnimation) {
-        return _CreateMenuCard(
-          onSelected: (value) => Navigator.of(dialogContext).pop(value),
-        );
-      },
-      transitionBuilder: (dialogContext, animation, secondaryAnimation, child) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
-        );
-        return Stack(
-          children: [
-            Positioned(
-              left: left,
-              top: top,
-              width: menuWidth,
-              child: FadeTransition(
-                opacity: curved,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0, -0.1),
-                    end: Offset.zero,
-                  ).animate(curved),
-                  child: ScaleTransition(
-                    scale: Tween<double>(begin: 0.98, end: 1).animate(curved),
-                    alignment: Alignment.topRight,
-                    child: child,
+    setState(() => _createMenuOpen = true);
+    _HomeCreateAction? action;
+    try {
+      action = await showGeneralDialog<_HomeCreateAction>(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: 'Create menu',
+        barrierColor: Colors.transparent,
+        transitionDuration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 340),
+        pageBuilder: (dialogContext, animation, secondaryAnimation) {
+          return _CreateMenuCard(
+            animation: animation,
+            onSelected: (value) {
+              if (mounted) setState(() => _createMenuOpen = false);
+              Navigator.of(dialogContext).pop(value);
+            },
+          );
+        },
+        transitionBuilder:
+            (dialogContext, animation, secondaryAnimation, child) {
+              final spring = CurvedAnimation(
+                parent: animation,
+                curve: const _MenuSpringCurve(),
+                reverseCurve: Curves.easeInCubic,
+              );
+              return Stack(
+                children: [
+                  Positioned(
+                    left: left,
+                    top: top,
+                    width: menuWidth,
+                    child: AnimatedBuilder(
+                      animation: spring,
+                      child: child,
+                      builder: (context, menuChild) {
+                        final value = spring.value;
+                        final progress = value.clamp(0.0, 1.0);
+                        final scale = 0.06 + 0.94 * value;
+                        final blur = (1 - progress) * 2.4;
+                        Widget content = Opacity(
+                          opacity: progress,
+                          child: Transform.scale(
+                            scale: scale,
+                            origin: menuOrigin,
+                            child: menuChild,
+                          ),
+                        );
+                        if (blur > 0.05) {
+                          content = ImageFiltered(
+                            imageFilter: ui.ImageFilter.blur(
+                              sigmaX: blur,
+                              sigmaY: blur,
+                            ),
+                            child: content,
+                          );
+                        }
+                        return content;
+                      },
+                    ),
                   ),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
+                ],
+              );
+            },
+      );
+    } finally {
+      if (mounted && _createMenuOpen) {
+        setState(() => _createMenuOpen = false);
+      }
+    }
     if (!mounted || action == null) return;
 
     switch (action) {
@@ -1276,6 +1315,8 @@ class _HomeScreenState extends State<HomeScreen> {
             label: 'Create',
             onTap: _showCreateMenu,
             filled: true,
+            rotateIcon: true,
+            iconOpen: _createMenuOpen,
           ),
         ],
       ),
@@ -1290,6 +1331,8 @@ class _HomeScreenState extends State<HomeScreen> {
     required VoidCallback onTap,
     bool filled = false,
     bool badge = false,
+    bool rotateIcon = false,
+    bool iconOpen = false,
   }) {
     final scheme = Theme.of(context).colorScheme;
     final background = filled ? scheme.primary : scheme.surfaceContainerLow;
@@ -1297,6 +1340,8 @@ class _HomeScreenState extends State<HomeScreen> {
         ? (background.computeLuminance() > 0.55 ? Colors.black : Colors.white)
         : scheme.onSurface;
     final dotColor = filled ? onBackground : scheme.primary;
+    final reduceMotion =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     return Material(
       key: key,
       color: background,
@@ -1315,7 +1360,17 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                Icon(icon, size: 21, color: onBackground),
+                if (rotateIcon)
+                  AnimatedRotation(
+                    turns: iconOpen ? 0.125 : 0,
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    curve: Curves.easeOutBack,
+                    child: Icon(icon, size: 21, color: onBackground),
+                  )
+                else
+                  Icon(icon, size: 21, color: onBackground),
                 if (badge)
                   Positioned(
                     right: 10,
@@ -2412,14 +2467,42 @@ class _NotificationTile extends StatelessWidget {
   }
 }
 
-class _CreateMenuCard extends StatelessWidget {
-  const _CreateMenuCard({required this.onSelected});
+class _MenuSpringCurve extends Curve {
+  const _MenuSpringCurve();
 
+  @override
+  double transformInternal(double t) {
+    // Framer-style spring: stiffness 420, damping 26, mass 0.7.
+    const stiffness = 420.0;
+    const damping = 26.0;
+    const mass = 0.7;
+    final w0 = math.sqrt(stiffness / mass);
+    final zeta = damping / (2 * math.sqrt(stiffness * mass));
+    final wd = w0 * math.sqrt(1 - zeta * zeta);
+    final time = t * 0.34;
+    return 1 -
+        math.exp(-zeta * w0 * time) *
+            (math.cos(wd * time) + (zeta * w0 / wd) * math.sin(wd * time));
+  }
+}
+
+class _CreateMenuCard extends StatelessWidget {
+  const _CreateMenuCard({required this.animation, required this.onSelected});
+
+  final Animation<double> animation;
   final ValueChanged<_HomeCreateAction> onSelected;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    const items = <(String, _HomeCreateAction)>[
+      ('Start a match', _HomeCreateAction.startMatch),
+      ('Go live', _HomeCreateAction.goLive),
+      ('Add a tournament / series', _HomeCreateAction.tournament),
+      ('Add team', _HomeCreateAction.addTeam),
+      ('Looking for', _HomeCreateAction.looking),
+      ('Get help', _HomeCreateAction.help),
+    ];
     return Material(
       color: const Color(0xFF181A1E),
       elevation: 14,
@@ -2430,18 +2513,33 @@ class _CreateMenuCard extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _row('Start a match', _HomeCreateAction.startMatch, scheme),
-            _row('Go live', _HomeCreateAction.goLive, scheme),
-            _row(
-              'Add a tournament / series',
-              _HomeCreateAction.tournament,
-              scheme,
-            ),
-            _row('Add team', _HomeCreateAction.addTeam, scheme),
-            _row('Looking for', _HomeCreateAction.looking, scheme),
-            _row('Get help', _HomeCreateAction.help, scheme),
+            for (var i = 0; i < items.length; i++)
+              _animatedRow(items[i].$1, items[i].$2, scheme, i),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _animatedRow(
+    String label,
+    _HomeCreateAction action,
+    ColorScheme scheme,
+    int index,
+  ) {
+    final start = (0.04 + index * 0.045).clamp(0.0, 0.55).toDouble();
+    final end = (start + 0.42).clamp(0.0, 1.0).toDouble();
+    final curve = Interval(start, end, curve: Curves.easeOutCubic);
+    final opacity = animation.drive(CurveTween(curve: curve));
+    final scale = animation.drive(
+      Tween<double>(begin: 0.94, end: 1).chain(CurveTween(curve: curve)),
+    );
+    return FadeTransition(
+      opacity: opacity,
+      child: ScaleTransition(
+        scale: scale,
+        alignment: Alignment.centerLeft,
+        child: _row(label, action, scheme),
       ),
     );
   }
