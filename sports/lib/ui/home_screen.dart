@@ -303,19 +303,14 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Future<void> _handleCreateTap() async {
+  void _handleCreateTap() {
     if (_createMenuOpen || _pressController.isAnimating) return;
     final reduceMotion =
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    if (reduceMotion) {
-      _showCreateMenu();
-      return;
-    }
-    // Play the full push-in/pop-back before opening the menu, so a quick tap
-    // still shows the press animation.
-    await _pressController.forward(from: 0);
-    if (!mounted) return;
-    await _showCreateMenu();
+    // Start the push-in and the dropdown together. The button stays visible,
+    // so the press effect is still seen while the menu springs open.
+    if (!reduceMotion) _pressController.forward(from: 0);
+    _showCreateMenu();
   }
 
   Future<void> _showCreateMenu() async {
@@ -357,7 +352,7 @@ class _HomeScreenState extends State<HomeScreen>
         barrierColor: Colors.transparent,
         transitionDuration: reduceMotion
             ? Duration.zero
-            : const Duration(milliseconds: 340),
+            : const Duration(milliseconds: 300),
         pageBuilder: (dialogContext, animation, secondaryAnimation) {
           return _CreateMenuCard(
             animation: animation,
