@@ -4,7 +4,6 @@ import '../data/api_client.dart';
 import '../data/follow_store.dart';
 import '../data/models.dart';
 import '../domain/highlights.dart';
-import '../domain/live_score.dart';
 import '../domain/scoring_engine.dart';
 import '../state/app_state.dart';
 import 'go_live_screen.dart';
@@ -29,7 +28,6 @@ class _WatchScreenState extends State<WatchScreen> {
   final _api = ApiClient();
   List<Match> _liveMatches = [];
   List<Match> _followedLive = [];
-  Map<String, Map<String, LiveScore>> _followedScores = {};
   List<RemoteLive> _remote = [];
   List<_Moment> _moments = [];
   List<Team> _teams = [];
@@ -67,16 +65,6 @@ class _WatchScreenState extends State<WatchScreen> {
                   followedTeamIds.contains(m.teamBId)),
         )
         .toList();
-    final reader = LiveScoreReader(repo);
-    final followedScores = <String, Map<String, LiveScore>>{};
-    for (final match in followedLive) {
-      final innings = await reader.all(match);
-      if (innings.isNotEmpty) {
-        followedScores[match.id] = {
-          for (final score in innings) score.battingTeamId: score,
-        };
-      }
-    }
     final moments = <_Moment>[];
     for (final m
         in matches.where((m) => m.status == MatchStatus.completed).take(6)) {
@@ -114,13 +102,9 @@ class _WatchScreenState extends State<WatchScreen> {
     });
 
     if (!mounted) return;
-    final followedIds = followedLive.map((match) => match.id).toSet();
     setState(() {
-      _liveMatches = live
-          .where((match) => !followedIds.contains(match.id))
-          .toList();
+      _liveMatches = live;
       _followedLive = followedLive;
-      _followedScores = followedScores;
       _moments = moments.take(10).toList();
       _teams = teams;
       _loading = false;
@@ -174,6 +158,7 @@ class _WatchScreenState extends State<WatchScreen> {
     final width = MediaQuery.sizeOf(context).width;
     final liveCount = _liveMatches.length + _remote.length;
     final hasLive = liveCount > 0;
+    final followedIds = _followedLive.map((match) => match.id).toSet();
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, AppLayout.navClearance),
@@ -213,7 +198,13 @@ class _WatchScreenState extends State<WatchScreen> {
                           title: title,
                           subtitle:
                               '${m.overs} overs · ${m.venue.isEmpty ? 'Local ground' : m.venue}',
-                          onTap: () => _watch('Live · $title'),
+                          onTap: () {
+                            if (followedIds.contains(m.id)) {
+                              _open(MatchCenterScreen(matchId: m.id));
+                            } else {
+                              _watch('Live · $title');
+                            }
+                          },
                         ),
                       ),
                     );
@@ -239,45 +230,6 @@ class _WatchScreenState extends State<WatchScreen> {
           StaggeredEntrance(
             index: 0,
             child: _NoLiveCard(onTap: () => _open(const GoLiveScreen())),
-          ),
-          const SizedBox(height: 16),
-        ],
-        if (_followedLive.isNotEmpty) ...[
-          StaggeredEntrance(
-            index: 1,
-            child: SectionHeader(
-              title: 'From people you follow',
-              action: Pill(
-                text: '${_followedLive.length} LIVE',
-                color: AppColors.red,
-                dot: true,
-              ),
-            ),
-          ),
-          StaggeredEntrance(
-            index: 1,
-            child: SizedBox(
-              height: 176,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.none,
-                itemCount: _followedLive.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 12),
-                itemBuilder: (context, i) {
-                  final match = _followedLive[i];
-                  return SizedBox(
-                    width: width - 76,
-                    child: LiveMatchCard(
-                      match: match,
-                      teamA: _team(match.teamAId),
-                      teamB: _team(match.teamBId),
-                      scores: _followedScores[match.id],
-                      onTap: () => _open(MatchCenterScreen(matchId: match.id)),
-                    ),
-                  );
-                },
-              ),
-            ),
           ),
           const SizedBox(height: 16),
         ],
