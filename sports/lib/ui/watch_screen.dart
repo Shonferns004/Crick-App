@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../data/api_client.dart';
+import '../data/follow_store.dart';
 import '../data/models.dart';
 import '../domain/highlights.dart';
+import '../domain/live_score.dart';
 import '../domain/scoring_engine.dart';
 import '../state/app_state.dart';
 import 'go_live_screen.dart';
+import 'match_center_screen.dart';
 import 'skeletons.dart';
 import 'staggered.dart';
 import 'stream_player_screen.dart';
@@ -25,6 +28,8 @@ class _WatchScreenState extends State<WatchScreen> {
 
   final _api = ApiClient();
   List<Match> _liveMatches = [];
+  List<Match> _followedLive = [];
+  Map<String, Map<String, LiveScore>> _followedScores = {};
   List<RemoteLive> _remote = [];
   List<_Moment> _moments = [];
   List<Team> _teams = [];
@@ -46,9 +51,32 @@ class _WatchScreenState extends State<WatchScreen> {
     final teams = await repo.getTeams();
     final players = await repo.getPlayers();
     final names = {for (final p in players) p.id: p.name};
+    final following = await FollowStore().ids();
+    final followedTeamIds = <String>{
+      for (final p in players)
+        if (following.contains(p.id) && p.teamId != null) p.teamId!,
+    };
     final remoteFuture = _api.live();
 
     final live = matches.where((m) => m.status == MatchStatus.live).toList();
+    final followedLive = matches
+        .where(
+          (m) =>
+              m.status == MatchStatus.live &&
+              (followedTeamIds.contains(m.teamAId) ||
+                  followedTeamIds.contains(m.teamBId)),
+        )
+        .toList();
+    final reader = LiveScoreReader(repo);
+    final followedScores = <String, Map<String, LiveScore>>{};
+    for (final match in followedLive) {
+      final innings = await reader.all(match);
+      if (innings.isNotEmpty) {
+        followedScores[match.id] = {
+          for (final score in innings) score.battingTeamId: score,
+        };
+      }
+    }
     final moments = <_Moment>[];
     for (final m
         in matches.where((m) => m.status == MatchStatus.completed).take(6)) {
@@ -86,8 +114,13 @@ class _WatchScreenState extends State<WatchScreen> {
     });
 
     if (!mounted) return;
+    final followedIds = followedLive.map((match) => match.id).toSet();
     setState(() {
-      _liveMatches = live;
+      _liveMatches = live
+          .where((match) => !followedIds.contains(match.id))
+          .toList();
+      _followedLive = followedLive;
+      _followedScores = followedScores;
       _moments = moments.take(10).toList();
       _teams = teams;
       _loading = false;
@@ -206,6 +239,45 @@ class _WatchScreenState extends State<WatchScreen> {
           StaggeredEntrance(
             index: 0,
             child: _NoLiveCard(onTap: () => _open(const GoLiveScreen())),
+          ),
+          const SizedBox(height: 16),
+        ],
+        if (_followedLive.isNotEmpty) ...[
+          StaggeredEntrance(
+            index: 1,
+            child: SectionHeader(
+              title: 'From people you follow',
+              action: Pill(
+                text: '${_followedLive.length} LIVE',
+                color: AppColors.red,
+                dot: true,
+              ),
+            ),
+          ),
+          StaggeredEntrance(
+            index: 1,
+            child: SizedBox(
+              height: 176,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                itemCount: _followedLive.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                itemBuilder: (context, i) {
+                  final match = _followedLive[i];
+                  return SizedBox(
+                    width: width - 76,
+                    child: LiveMatchCard(
+                      match: match,
+                      teamA: _team(match.teamAId),
+                      teamB: _team(match.teamBId),
+                      scores: _followedScores[match.id],
+                      onTap: () => _open(MatchCenterScreen(matchId: match.id)),
+                    ),
+                  );
+                },
+              ),
+            ),
           ),
           const SizedBox(height: 16),
         ],
