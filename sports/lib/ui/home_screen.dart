@@ -272,7 +272,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final overlay = Overlay.of(context).context.findRenderObject();
     if (anchor is! RenderBox || overlay is! RenderBox) return;
 
-    const menuWidth = 210.0;
+    const menuWidth = 190.0;
     final topLeft = anchor.localToGlobal(Offset.zero, ancestor: overlay);
     final maxLeft = (overlay.size.width - menuWidth - 12).clamp(
       12.0,
@@ -296,15 +296,15 @@ class _HomeScreenState extends State<HomeScreen> {
       return PopupMenuItem<_HomeCreateAction>(
         value: action,
         height: 42,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         child: Align(
           alignment: Alignment.centerLeft,
           child: Text(
             label,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 12.5,
               fontWeight: FontWeight.w500,
-              letterSpacing: 0.1,
+              letterSpacing: 0,
               color: Theme.of(context).colorScheme.onSurface,
             ),
           ),
@@ -323,10 +323,7 @@ class _HomeScreenState extends State<HomeScreen> {
         reverseCurve: Curves.easeIn,
         reverseDuration: Duration(milliseconds: 110),
       ),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFF2B2F35)),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       constraints: const BoxConstraints(
         minWidth: menuWidth,
         maxWidth: menuWidth,
