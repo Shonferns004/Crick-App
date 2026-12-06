@@ -289,7 +289,7 @@ class _HomeScreenState extends State<HomeScreen> {
       barrierDismissible: true,
       barrierLabel: 'Create menu',
       barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 170),
+      transitionDuration: const Duration(milliseconds: 210),
       pageBuilder: (dialogContext, animation, secondaryAnimation) {
         return _CreateMenuCard(
           onSelected: (value) => Navigator.of(dialogContext).pop(value),
@@ -298,8 +298,8 @@ class _HomeScreenState extends State<HomeScreen> {
       transitionBuilder: (dialogContext, animation, secondaryAnimation, child) {
         final curved = CurvedAnimation(
           parent: animation,
-          curve: Curves.easeIn,
-          reverseCurve: Curves.easeIn,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
         );
         return Stack(
           children: [
@@ -309,10 +309,16 @@ class _HomeScreenState extends State<HomeScreen> {
               width: menuWidth,
               child: FadeTransition(
                 opacity: curved,
-                child: ScaleTransition(
-                  scale: Tween<double>(begin: 0.78, end: 1).animate(curved),
-                  alignment: Alignment.topRight,
-                  child: child,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, -0.1),
+                    end: Offset.zero,
+                  ).animate(curved),
+                  child: ScaleTransition(
+                    scale: Tween<double>(begin: 0.98, end: 1).animate(curved),
+                    alignment: Alignment.topRight,
+                    child: child,
+                  ),
                 ),
               ),
             ),
