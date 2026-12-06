@@ -148,13 +148,13 @@ class _HomeScreenState extends State<HomeScreen>
 
   Route<T> _bottomUpRoute<T>(Widget page) {
     return PageRouteBuilder<T>(
-      transitionDuration: const Duration(milliseconds: 500),
-      reverseTransitionDuration: const Duration(milliseconds: 340),
+      transitionDuration: const Duration(milliseconds: 340),
+      reverseTransitionDuration: const Duration(milliseconds: 260),
       pageBuilder: (context, animation, secondaryAnimation) => page,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
         final curved = CurvedAnimation(
           parent: animation,
-          curve: Curves.easeInCubic,
+          curve: const _MenuSpringCurve(),
           reverseCurve: Curves.easeInCubic,
         );
         return SlideTransition(
