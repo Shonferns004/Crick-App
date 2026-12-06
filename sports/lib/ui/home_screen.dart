@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/api_client.dart';
 import '../data/models.dart';
@@ -27,7 +28,17 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
+enum _HomeCreateAction {
+  startMatch,
+  goLive,
+  tournament,
+  addTeam,
+  looking,
+  help,
+}
+
 class _HomeScreenState extends State<HomeScreen> {
+  final _createAnchorKey = GlobalKey();
   List<Match> _matches = [];
   List<Team> _teams = [];
   List<Player> _players = [];
@@ -254,7 +265,100 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Future<void> _showCreate() async {
+  Future<void> _showCreateMenu() async {
+    final anchorContext = _createAnchorKey.currentContext;
+    if (anchorContext == null) return;
+    final anchor = anchorContext.findRenderObject();
+    final overlay = Overlay.of(context).context.findRenderObject();
+    if (anchor is! RenderBox || overlay is! RenderBox) return;
+
+    const menuWidth = 210.0;
+    final topLeft = anchor.localToGlobal(Offset.zero, ancestor: overlay);
+    final maxLeft = (overlay.size.width - menuWidth - 12).clamp(
+      12.0,
+      double.infinity,
+    );
+    final left = (topLeft.dx + anchor.size.width - menuWidth)
+        .clamp(12.0, maxLeft)
+        .toDouble();
+    final top = topLeft.dy + anchor.size.height + 6;
+    final position = RelativeRect.fromLTRB(
+      left,
+      top,
+      overlay.size.width - left - menuWidth,
+      0,
+    );
+
+    PopupMenuItem<_HomeCreateAction> item(
+      String label,
+      _HomeCreateAction action,
+    ) {
+      return PopupMenuItem<_HomeCreateAction>(
+        value: action,
+        height: 42,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              letterSpacing: 0.1,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
+          ),
+        ),
+      );
+    }
+
+    final action = await showMenu<_HomeCreateAction>(
+      context: context,
+      position: position,
+      color: const Color(0xFF181A1E),
+      elevation: 14,
+      popUpAnimationStyle: const AnimationStyle(
+        curve: Curves.easeIn,
+        duration: Duration(milliseconds: 170),
+        reverseCurve: Curves.easeIn,
+        reverseDuration: Duration(milliseconds: 110),
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: Color(0xFF2B2F35)),
+      ),
+      constraints: const BoxConstraints(
+        minWidth: menuWidth,
+        maxWidth: menuWidth,
+      ),
+      items: [
+        item('Start a match', _HomeCreateAction.startMatch),
+        item('Go live', _HomeCreateAction.goLive),
+        item('Add a tournament / series', _HomeCreateAction.tournament),
+        item('Add team', _HomeCreateAction.addTeam),
+        item('Looking for', _HomeCreateAction.looking),
+        item('Get help', _HomeCreateAction.help),
+      ],
+    );
+    if (!mounted || action == null) return;
+
+    switch (action) {
+      case _HomeCreateAction.startMatch:
+        _open(const MatchSetupScreen());
+      case _HomeCreateAction.goLive:
+        _open(const GoLiveScreen());
+      case _HomeCreateAction.tournament:
+        _open(const TournamentsScreen());
+      case _HomeCreateAction.addTeam:
+        _open(const TeamsScreen());
+      case _HomeCreateAction.looking:
+        _open(const CommunityScreen(initialTab: 1));
+      case _HomeCreateAction.help:
+        _showHelp();
+    }
+  }
+
+  Future<void> _showHelp() async {
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -264,6 +368,16 @@ class _HomeScreenState extends State<HomeScreen> {
         void go(Widget page) {
           Navigator.of(sheetContext).pop();
           _open(page);
+        }
+
+        Future<void> copySupportEmail() async {
+          await Clipboard.setData(
+            const ClipboardData(text: 'support@crikapp.app'),
+          );
+          if (!mounted) return;
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('Support email copied')));
         }
 
         return ConstrainedBox(
@@ -283,76 +397,104 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       Padding(
                         padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
-                        child: Row(
-                          children: [
-                            const Text(
-                              'Create',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const Spacer(),
-                          ],
+                        child: const Text(
+                          'Get help',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                         child: Text(
-                          'Start something new — everything stays on this phone.',
+                          'Quick answers, or reach the CrikApp team.',
                           style: TextStyle(
                             fontSize: 12,
                             color: scheme.onSurfaceVariant,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 4),
                       _CreateListTile(
                         icon: Icons.sports_cricket_rounded,
                         color: AppColors.red,
-                        title: 'Start match',
-                        subtitle: 'Teams, toss and ball-by-ball scoring',
+                        title: 'Scoring a match',
+                        subtitle: 'Set up teams, toss and score ball by ball',
                         onTap: () => go(const MatchSetupScreen()),
-                      ),
-                      Divider(
-                        height: 1,
-                        indent: 76,
-                        color: scheme.outlineVariant,
-                      ),
-                      _CreateListTile(
-                        icon: Icons.groups_rounded,
-                        color: AppColors.teal,
-                        title: 'Add team',
-                        subtitle: 'Squad and player roles',
-                        onTap: () => go(const TeamsScreen()),
-                      ),
-                      Divider(
-                        height: 1,
-                        indent: 76,
-                        color: scheme.outlineVariant,
                       ),
                       _CreateListTile(
                         icon: Icons.podcasts_rounded,
                         color: AppColors.amber,
-                        title: 'Go Live',
-                        subtitle: 'Stream your match',
-                        badge: 'PRO',
-                        badgeColor: AppColors.amber,
+                        title: 'Go live / OBS',
+                        subtitle: 'Stream from the camera or a browser source',
                         onTap: () => go(const GoLiveScreen()),
                       ),
-                      Divider(
-                        height: 1,
-                        indent: 76,
-                        color: scheme.outlineVariant,
+                      _CreateListTile(
+                        icon: Icons.groups_rounded,
+                        color: AppColors.teal,
+                        title: 'Teams & squads',
+                        subtitle: 'Add players and manage roles',
+                        onTap: () => go(const TeamsScreen()),
                       ),
                       _CreateListTile(
                         icon: Icons.emoji_events_rounded,
                         color: const Color(0xFF7B61FF),
-                        title: 'Tournament',
+                        title: 'Tournaments & series',
                         subtitle: 'Leagues, fixtures and points tables',
-                        badge: 'NEW',
-                        badgeColor: const Color(0xFF7B61FF),
                         onTap: () => go(const TournamentsScreen()),
+                      ),
+                      _CreateListTile(
+                        icon: Icons.person_search_rounded,
+                        color: AppColors.amber,
+                        title: 'Community & looking for',
+                        subtitle: 'Find players, umpires or a ground',
+                        onTap: () => go(const CommunityScreen(initialTab: 1)),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 6),
+                        child: Container(
+                          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerHighest.withValues(
+                              alpha: 0.45,
+                            ),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.support_agent_rounded,
+                                color: scheme.primary,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Still stuck?',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'support@crikapp.app',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: copySupportEmail,
+                                child: const Text('Copy'),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                       const SizedBox(height: 14),
                     ],
@@ -1143,9 +1285,10 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(width: 8),
           _headerAction(
             context,
+            key: _createAnchorKey,
             icon: Icons.add_rounded,
             label: 'Create',
-            onTap: _showCreate,
+            onTap: _showCreateMenu,
             filled: true,
           ),
         ],
@@ -1155,6 +1298,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _headerAction(
     BuildContext context, {
+    Key? key,
     required IconData icon,
     required String label,
     required VoidCallback onTap,
@@ -1168,6 +1312,7 @@ class _HomeScreenState extends State<HomeScreen> {
         : scheme.onSurface;
     final dotColor = filled ? onBackground : scheme.primary;
     return Material(
+      key: key,
       color: background,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
@@ -2288,8 +2433,6 @@ class _CreateListTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
-    this.badge,
-    this.badgeColor,
   });
 
   final IconData icon;
@@ -2297,8 +2440,6 @@ class _CreateListTile extends StatelessWidget {
   final String title;
   final String subtitle;
   final VoidCallback onTap;
-  final String? badge;
-  final Color? badgeColor;
 
   @override
   Widget build(BuildContext context) {
@@ -2341,10 +2482,6 @@ class _CreateListTile extends StatelessWidget {
                 ],
               ),
             ),
-            if (badge != null) ...[
-              Pill(text: badge!, color: badgeColor ?? color),
-              const SizedBox(width: 6),
-            ],
             Icon(
               Icons.chevron_right_rounded,
               size: 18,
