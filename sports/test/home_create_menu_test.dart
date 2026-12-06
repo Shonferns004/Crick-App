@@ -26,7 +26,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
-    final menu = find.byWidgetPredicate((widget) => widget is PopupMenuItem);
+    final menu = find.byWidgetPredicate(
+      (widget) => widget is Material && widget.color == const Color(0xFF181A1E),
+    );
     Finder menuText(String label) =>
         find.descendant(of: menu, matching: find.text(label));
 

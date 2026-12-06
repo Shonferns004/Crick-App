@@ -274,68 +274,51 @@ class _HomeScreenState extends State<HomeScreen> {
 
     const menuWidth = 160.0;
     final topLeft = anchor.localToGlobal(Offset.zero, ancestor: overlay);
-    final maxLeft = (overlay.size.width - menuWidth - 12).clamp(
-      12.0,
+    final maxLeft = (overlay.size.width - menuWidth - 8).clamp(
+      8.0,
       double.infinity,
     );
-    final left = (topLeft.dx + anchor.size.width - menuWidth)
-        .clamp(12.0, maxLeft)
+    // Anchor the menu's top-right corner under the centre of the plus icon.
+    final left = (topLeft.dx + anchor.size.width / 2 - menuWidth)
+        .clamp(8.0, maxLeft)
         .toDouble();
-    final top = topLeft.dy + anchor.size.height + 6;
-    final position = RelativeRect.fromLTRB(
-      left,
-      top,
-      overlay.size.width - left - menuWidth,
-      0,
-    );
+    final top = topLeft.dy + anchor.size.height + 4;
 
-    PopupMenuItem<_HomeCreateAction> item(
-      String label,
-      _HomeCreateAction action,
-    ) {
-      return PopupMenuItem<_HomeCreateAction>(
-        value: action,
-        height: 42,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w500,
-              letterSpacing: 0,
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-          ),
-        ),
-      );
-    }
-
-    final action = await showMenu<_HomeCreateAction>(
+    final action = await showGeneralDialog<_HomeCreateAction>(
       context: context,
-      position: position,
-      color: const Color(0xFF181A1E),
-      elevation: 14,
-      popUpAnimationStyle: const AnimationStyle(
-        curve: Curves.easeIn,
-        duration: Duration(milliseconds: 170),
-        reverseCurve: Curves.easeIn,
-        reverseDuration: Duration(milliseconds: 110),
-      ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      constraints: const BoxConstraints(
-        minWidth: menuWidth,
-        maxWidth: menuWidth,
-      ),
-      items: [
-        item('Start a match', _HomeCreateAction.startMatch),
-        item('Go live', _HomeCreateAction.goLive),
-        item('Add a tournament / series', _HomeCreateAction.tournament),
-        item('Add team', _HomeCreateAction.addTeam),
-        item('Looking for', _HomeCreateAction.looking),
-        item('Get help', _HomeCreateAction.help),
-      ],
+      barrierDismissible: true,
+      barrierLabel: 'Create menu',
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 170),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        return _CreateMenuCard(
+          onSelected: (value) => Navigator.of(dialogContext).pop(value),
+        );
+      },
+      transitionBuilder: (dialogContext, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeIn,
+          reverseCurve: Curves.easeIn,
+        );
+        return Stack(
+          children: [
+            Positioned(
+              left: left,
+              top: top,
+              width: menuWidth,
+              child: FadeTransition(
+                opacity: curved,
+                child: ScaleTransition(
+                  scale: Tween<double>(begin: 0.78, end: 1).animate(curved),
+                  alignment: Alignment.topRight,
+                  child: child,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
     if (!mounted || action == null) return;
 
@@ -2417,6 +2400,65 @@ class _NotificationTile extends StatelessWidget {
               color: scheme.onSurfaceVariant,
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CreateMenuCard extends StatelessWidget {
+  const _CreateMenuCard({required this.onSelected});
+
+  final ValueChanged<_HomeCreateAction> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: const Color(0xFF181A1E),
+      elevation: 14,
+      borderRadius: BorderRadius.circular(18),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _row('Start a match', _HomeCreateAction.startMatch, scheme),
+            _row('Go live', _HomeCreateAction.goLive, scheme),
+            _row(
+              'Add a tournament / series',
+              _HomeCreateAction.tournament,
+              scheme,
+            ),
+            _row('Add team', _HomeCreateAction.addTeam, scheme),
+            _row('Looking for', _HomeCreateAction.looking, scheme),
+            _row('Get help', _HomeCreateAction.help, scheme),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _row(String label, _HomeCreateAction action, ColorScheme scheme) {
+    return InkWell(
+      onTap: () => onSelected(action),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 42),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                height: 1.2,
+                color: scheme.onSurface,
+              ),
+            ),
+          ),
         ),
       ),
     );
