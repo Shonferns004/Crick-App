@@ -272,7 +272,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final overlay = Overlay.of(context).context.findRenderObject();
     if (anchor is! RenderBox || overlay is! RenderBox) return;
 
-    const menuWidth = 190.0;
+    const menuWidth = 160.0;
     final topLeft = anchor.localToGlobal(Offset.zero, ancestor: overlay);
     final maxLeft = (overlay.size.width - menuWidth - 12).clamp(
       12.0,
