@@ -43,6 +43,7 @@ enum _HomeCreateAction {
 class _HomeScreenState extends State<HomeScreen> {
   final _createAnchorKey = GlobalKey();
   bool _createMenuOpen = false;
+  bool _createPressed = false;
   List<Match> _matches = [];
   List<Team> _teams = [];
   List<Player> _players = [];
@@ -285,14 +286,18 @@ class _HomeScreenState extends State<HomeScreen> {
       8.0,
       double.infinity,
     );
-    // Anchor the menu's top-right corner under the centre of the plus icon.
-    final left = (topLeft.dx + anchor.size.width / 2 - menuWidth)
+    // Fit the menu to the top-right corner, under the plus icon.
+    final left = (overlay.size.width - menuWidth - 8)
         .clamp(8.0, maxLeft)
         .toDouble();
-    const gap = 4.0;
+    const gap = 2.0;
     final top = topLeft.dy + anchor.size.height + gap;
-    // Exact centre of the plus icon, relative to the menu's top-left corner.
-    final menuOrigin = Offset(menuWidth, -(anchor.size.height / 2 + gap));
+    // Keep the spring origin on the plus icon even though the menu sits
+    // against the screen corner.
+    final menuOrigin = Offset(
+      topLeft.dx + anchor.size.width / 2 - left,
+      -(anchor.size.height / 2 + gap),
+    );
 
     setState(() => _createMenuOpen = true);
     _HomeCreateAction? action;
@@ -1271,6 +1276,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _header(BuildContext context, AppState state, bool hasUpdates) {
     final scheme = Theme.of(context).colorScheme;
+    final reduceMotion =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 14, 10),
       child: Row(
@@ -1308,15 +1315,23 @@ class _HomeScreenState extends State<HomeScreen> {
             badge: hasUpdates,
           ),
           const SizedBox(width: 8),
-          _headerAction(
-            context,
-            key: _createAnchorKey,
-            icon: Icons.add_rounded,
-            label: 'Create',
-            onTap: _showCreateMenu,
-            filled: true,
-            rotateIcon: true,
-            iconOpen: _createMenuOpen,
+          AnimatedScale(
+            scale: _createPressed ? 0.86 : 1,
+            duration: reduceMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 120),
+            curve: Curves.easeOutBack,
+            child: _headerAction(
+              context,
+              key: _createAnchorKey,
+              icon: Icons.add_rounded,
+              label: 'Create',
+              onTap: _showCreateMenu,
+              onTapDown: () => setState(() => _createPressed = true),
+              onTapUp: () => setState(() => _createPressed = false),
+              onTapCancel: () => setState(() => _createPressed = false),
+              filled: true,
+            ),
           ),
         ],
       ),
@@ -1329,10 +1344,11 @@ class _HomeScreenState extends State<HomeScreen> {
     required IconData icon,
     required String label,
     required VoidCallback onTap,
+    VoidCallback? onTapDown,
+    VoidCallback? onTapUp,
+    VoidCallback? onTapCancel,
     bool filled = false,
     bool badge = false,
-    bool rotateIcon = false,
-    bool iconOpen = false,
   }) {
     final scheme = Theme.of(context).colorScheme;
     final background = filled ? scheme.primary : scheme.surfaceContainerLow;
@@ -1340,8 +1356,6 @@ class _HomeScreenState extends State<HomeScreen> {
         ? (background.computeLuminance() > 0.55 ? Colors.black : Colors.white)
         : scheme.onSurface;
     final dotColor = filled ? onBackground : scheme.primary;
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     return Material(
       key: key,
       color: background,
@@ -1354,23 +1368,16 @@ class _HomeScreenState extends State<HomeScreen> {
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: onTap,
+          onTapDown: onTapDown == null ? null : (_) => onTapDown(),
+          onTapUp: onTapUp == null ? null : (_) => onTapUp(),
+          onTapCancel: onTapCancel,
           child: SizedBox(
             width: 40,
             height: 40,
             child: Stack(
               alignment: Alignment.center,
               children: [
-                if (rotateIcon)
-                  AnimatedRotation(
-                    turns: iconOpen ? 0.125 : 0,
-                    duration: reduceMotion
-                        ? Duration.zero
-                        : const Duration(milliseconds: 220),
-                    curve: Curves.easeOutBack,
-                    child: Icon(icon, size: 21, color: onBackground),
-                  )
-                else
-                  Icon(icon, size: 21, color: onBackground),
+                Icon(icon, size: 21, color: onBackground),
                 if (badge)
                   Positioned(
                     right: 10,
