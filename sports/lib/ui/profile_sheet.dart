@@ -3,8 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/discovery_api.dart';
 import '../state/app_state.dart';
-import 'friends_screen.dart';
+import 'connections_screen.dart';
+import 'discover_screen.dart';
+import 'discovery_settings_screen.dart';
 import 'stats_screen.dart';
 import 'store_screen.dart';
 import 'teams_screen.dart';
@@ -192,7 +195,15 @@ class _ProfileSheetState extends State<ProfileSheet> {
           children: [
             InkWell(
               borderRadius: BorderRadius.circular(20),
-              onTap: () => _push(context, const FriendsScreen()),
+              onTap: () => state.userId.isEmpty
+                  ? _push(context, const DiscoverScreen())
+                  : _push(
+                      context,
+                      ConnectionsScreen(
+                        userId: state.userId,
+                        token: state.session?.token,
+                      ),
+                    ),
               child: Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
@@ -611,6 +622,12 @@ class _ProfileSheetState extends State<ProfileSheet> {
           children: [
             _subTile(
               context,
+              Icons.tune_rounded,
+              'Discovery settings',
+              () => _push(context, const DiscoverySettingsScreen()),
+            ),
+            _subTile(
+              context,
               Icons.notifications_none_rounded,
               'Notification Settings',
               () => _push(context, const _NotificationSettingsScreen()),
@@ -833,8 +850,17 @@ class _ProfileSheetState extends State<ProfileSheet> {
       ),
     );
     if (saved == true) {
-      await state.setUserName(name.text);
+      final trimmed = name.text.trim();
+      await state.setUserName(trimmed);
       await state.setPhone(phone.text);
+      final token = state.session?.token;
+      if (token != null && trimmed.isNotEmpty) {
+        try {
+          await DiscoveryApi().updateCricketProfile(token, {'name': trimmed});
+        } catch (_) {
+          // The local name is still updated if the server is unavailable.
+        }
+      }
     }
     name.dispose();
     phone.dispose();

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/api_client.dart';
-import '../data/follow_store.dart';
+import '../data/discovery_api.dart';
 import '../data/models.dart';
 import '../domain/highlights.dart';
 import '../domain/scoring_engine.dart';
@@ -44,16 +44,24 @@ class _WatchScreenState extends State<WatchScreen> {
   }
 
   Future<void> _load() async {
-    final repo = AppScope.of(context).repository;
+    final app = AppScope.of(context);
+    final repo = app.repository;
+    final token = app.session?.token;
     final matches = await repo.getMatches();
     final teams = await repo.getTeams();
     final players = await repo.getPlayers();
     final names = {for (final p in players) p.id: p.name};
-    final following = await FollowStore().ids();
-    final followedTeamIds = <String>{
-      for (final p in players)
-        if (following.contains(p.id) && p.teamId != null) p.teamId!,
-    };
+    final followedTeamIds = <String>{};
+    if (token != null) {
+      try {
+        final following = await DiscoveryApi().myFollowing(token);
+        for (final user in following.items) {
+          if (user.teamId != null) followedTeamIds.add(user.teamId!);
+        }
+      } catch (_) {
+        // The live stream list still works without discovery.
+      }
+    }
     final remoteFuture = _api.live();
 
     final live = matches.where((m) => m.status == MatchStatus.live).toList();

@@ -10,11 +10,12 @@ if (!(await one('SELECT id FROM users LIMIT 1'))) {
     email: 'demo@crikapp.dev',
     password_hash: bcrypt.hashSync('demo1234', 10),
     role: 'player',
+    username: 'demo_player',
     created_at: now(),
   };
   await q(
-    'INSERT INTO users (id, name, email, password_hash, role, created_at) VALUES ($1,$2,$3,$4,$5,$6)',
-    [demo.id, demo.name, demo.email, demo.password_hash, demo.role, demo.created_at],
+    'INSERT INTO users (id, name, email, password_hash, role, created_at, username) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+    [demo.id, demo.name, demo.email, demo.password_hash, demo.role, demo.created_at, demo.username],
   );
   console.log('user    demo@crikapp.dev / demo1234');
 }

@@ -4,19 +4,18 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../data/follow_store.dart';
+import '../data/discovery_api.dart';
 import '../data/models.dart';
 import '../data/social_store.dart';
 import '../domain/live_score.dart';
 import '../state/app_state.dart';
 import 'community_screen.dart';
-import 'friends_screen.dart';
+import 'discover_screen.dart';
 import 'go_live_screen.dart';
 import 'profile_sheet.dart';
 import 'match_center_screen.dart';
 import 'match_setup_screen.dart';
 import 'matches_screen.dart';
-import 'player_profile_screen.dart';
 import 'scorecard_screen.dart';
 import 'scoring_screen.dart';
 import 'skeletons.dart';
@@ -53,7 +52,7 @@ class _HomeScreenState extends State<HomeScreen>
   List<Match> _matches = [];
   List<Team> _teams = [];
   List<Player> _players = [];
-  Set<String> _following = {};
+  Set<String> _followingTeamIds = {};
   List<SocialPost> _feed = [];
   Map<String, Map<String, LiveScore>> _scores = {};
   bool _loading = true;
@@ -100,7 +99,9 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _load() async {
-    final repo = AppScope.of(context).repository;
+    final app = AppScope.of(context);
+    final repo = app.repository;
+    final token = app.session?.token;
     final results = await Future.wait([
       repo.getMatches(),
       repo.getTeams(),
@@ -108,7 +109,17 @@ class _HomeScreenState extends State<HomeScreen>
     ]);
     final matches = results[0] as List<Match>;
     final feed = await SocialStore().posts();
-    final following = await FollowStore().ids();
+    final followingTeamIds = <String>{};
+    if (token != null) {
+      try {
+        final following = await DiscoveryApi().myFollowing(token);
+        for (final user in following.items) {
+          if (user.teamId != null) followingTeamIds.add(user.teamId!);
+        }
+      } catch (_) {
+        // Discovery can fail independently of the home feed.
+      }
+    }
     final reader = LiveScoreReader(repo);
     final scores = <String, Map<String, LiveScore>>{};
     final toScore = [
@@ -126,7 +137,7 @@ class _HomeScreenState extends State<HomeScreen>
       _matches = matches;
       _teams = results[1] as List<Team>;
       _players = results[2] as List<Player>;
-      _following = following;
+      _followingTeamIds = followingTeamIds;
       _feed = feed.take(2).toList();
       _scores = scores;
       _loading = false;
@@ -244,6 +255,30 @@ class _HomeScreenState extends State<HomeScreen>
         ),
       );
     }
+    final token = AppScope.of(context).session?.token;
+    if (token != null) {
+      try {
+        final social = await DiscoveryApi().notifications(token);
+        for (final item
+            in social.where((item) => item.type == 'follow').take(5)) {
+          tiles.add(
+            _NotificationTile(
+              icon: Icons.person_add_alt_1_rounded,
+              color: AppColors.teal,
+              title: 'New follower',
+              body: '${item.actorName} started following you',
+              onTap: () {
+                Navigator.of(context).pop();
+                _open(const DiscoverScreen());
+              },
+            ),
+          );
+        }
+      } catch (_) {
+        // Social notifications are optional for the local feed.
+      }
+    }
+    if (!mounted) return;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -441,7 +476,7 @@ class _HomeScreenState extends State<HomeScreen>
       case _HomeCreateAction.addTeam:
         _open(const TeamsScreen(), fromBottom: true);
       case _HomeCreateAction.addFriends:
-        _open(const FriendsScreen(), fromBottom: true);
+        _open(const DiscoverScreen(), fromBottom: true);
       case _HomeCreateAction.looking:
         _open(const CommunityScreen(initialTab: 1), fromBottom: true);
       case _HomeCreateAction.help:
@@ -1266,7 +1301,7 @@ class _HomeScreenState extends State<HomeScreen>
                                 const SizedBox(height: 16),
                                 StaggeredEntrance(
                                   index: 5,
-                                  child: _friendsSection(context),
+                                  child: _discoverCard(context),
                                 ),
                                 if (recent.isNotEmpty) ...[
                                   const SizedBox(height: 16),
@@ -1593,155 +1628,85 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   List<Match> get _followedLiveMatches {
-    if (_following.isEmpty) return const [];
-    final teamIds = <String>{};
-    for (final player in _players) {
-      if (_following.contains(player.id) && player.teamId != null) {
-        teamIds.add(player.teamId!);
-      }
-    }
-    if (teamIds.isEmpty) return const [];
+    if (_followingTeamIds.isEmpty) return const [];
     return _matches
         .where(
           (m) =>
               m.status == MatchStatus.live &&
-              (teamIds.contains(m.teamAId) || teamIds.contains(m.teamBId)),
+              (_followingTeamIds.contains(m.teamAId) ||
+                  _followingTeamIds.contains(m.teamBId)),
         )
         .toList();
   }
 
-  Future<void> _followPlayer(Player player) async {
-    final store = FollowStore();
-    await store.follow(player.id);
-    final following = await store.ids();
-    if (!mounted) return;
-    setState(() => _following = following);
-  }
-
-  Widget _friendsSection(BuildContext context) {
+  Widget _discoverCard(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final followed = _players.where((p) => _following.contains(p.id)).toList()
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    final matchTeamIds = <String>{
-      for (final match in _matches) ...[match.teamAId, match.teamBId],
-    };
-    final suggestions =
-        _players
-            .where(
-              (p) =>
-                  !_following.contains(p.id) &&
-                  (matchTeamIds.isEmpty ||
-                      (p.teamId != null && matchTeamIds.contains(p.teamId))),
-            )
-            .toList()
-          ..sort(
-            (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-          );
-    final visibleSuggestions = suggestions.take(8).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
-          title: 'Friends',
+          title: 'Discover',
           action: TextButton(
-            onPressed: () => _open(const FriendsScreen()),
-            child: Text(_following.isEmpty ? 'Add friends' : 'Add'),
+            onPressed: () => _open(const DiscoverScreen()),
+            child: const Text('Open'),
           ),
         ),
-        if (followed.isNotEmpty)
-          SizedBox(
-            height: 112,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              itemCount: followed.length + 1,
-              separatorBuilder: (_, __) => const SizedBox(width: 10),
-              itemBuilder: (context, i) {
-                if (i == followed.length) {
-                  return _AddFriendCard(
-                    onTap: () => _open(const FriendsScreen()),
-                  );
-                }
-                final player = followed[i];
-                return _FriendCard(
-                  player: player,
-                  team: _team(player.teamId),
-                  onTap: () => _open(PlayerProfileScreen(player: player)),
-                );
-              },
-            ),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainer,
+            borderRadius: BorderRadius.circular(16),
           ),
-        if (visibleSuggestions.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Row(
+          child: Row(
             children: [
-              Expanded(
-                child: Text(
-                  'Suggested friends',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: scheme.onSurfaceVariant,
-                  ),
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.explore_outlined,
+                  color: scheme.primary,
+                  size: 22,
                 ),
               ),
-              TextButton(
-                onPressed: () => _open(const FriendsScreen()),
-                child: const Text('See all'),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Find your cricket people',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      'Suggested players, mutual connections, creators and cricket communities.',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 34),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: () => _open(const DiscoverScreen()),
+                child: const Text('Explore'),
               ),
             ],
           ),
-          SizedBox(
-            height: 124,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              itemCount: visibleSuggestions.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 10),
-              itemBuilder: (context, i) {
-                final player = visibleSuggestions[i];
-                return _SuggestedFriendCard(
-                  player: player,
-                  team: _team(player.teamId),
-                  onTap: () => _open(PlayerProfileScreen(player: player)),
-                  onFollow: () => _followPlayer(player),
-                );
-              },
-            ),
-          ),
-        ],
-        if (followed.isEmpty && visibleSuggestions.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.group_add_outlined, color: scheme.primary),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Players from your teams and matches will appear here.',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 34),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  onPressed: () => _open(const FriendsScreen()),
-                  child: const Text('Add'),
-                ),
-              ],
-            ),
-          ),
+        ),
       ],
     );
   }
@@ -1996,238 +1961,6 @@ class _TopCardSpec {
   final double widthFactor;
   final double minWidth;
   final double maxWidth;
-}
-
-class _FriendCard extends StatelessWidget {
-  const _FriendCard({
-    required this.player,
-    required this.team,
-    required this.onTap,
-  });
-
-  final Player player;
-  final Team? team;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      width: 150,
-      child: Material(
-        color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 18,
-                      backgroundColor: (team?.color ?? scheme.primary)
-                          .withValues(alpha: 0.22),
-                      child: Text(
-                        player.name.isEmpty
-                            ? '?'
-                            : player.name.substring(0, 1).toUpperCase(),
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w900,
-                          color: team?.color ?? scheme.primary,
-                        ),
-                      ),
-                    ),
-                    const Spacer(),
-                    Icon(
-                      Icons.check_circle_rounded,
-                      size: 15,
-                      color: scheme.primary,
-                    ),
-                  ],
-                ),
-                const Spacer(),
-                Text(
-                  player.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                Text(
-                  team?.name ?? player.role.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SuggestedFriendCard extends StatelessWidget {
-  const _SuggestedFriendCard({
-    required this.player,
-    required this.team,
-    required this.onTap,
-    required this.onFollow,
-  });
-
-  final Player player;
-  final Team? team;
-  final VoidCallback onTap;
-  final VoidCallback onFollow;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      width: 156,
-      child: Material(
-        color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 17,
-                      backgroundColor: (team?.color ?? scheme.primary)
-                          .withValues(alpha: 0.22),
-                      child: Text(
-                        player.name.isEmpty
-                            ? '?'
-                            : player.name.substring(0, 1).toUpperCase(),
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w900,
-                          color: team?.color ?? scheme.primary,
-                        ),
-                      ),
-                    ),
-                    const Spacer(),
-                    Icon(
-                      Icons.person_add_alt_1_rounded,
-                      size: 15,
-                      color: scheme.primary,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  player.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                Text(
-                  team?.name ?? player.role.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-                const Spacer(),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 28),
-                      padding: EdgeInsets.zero,
-                      visualDensity: VisualDensity.compact,
-                      textStyle: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    onPressed: onFollow,
-                    child: const Text('Follow'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AddFriendCard extends StatelessWidget {
-  const _AddFriendCard({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      width: 132,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Container(
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: 0.10),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.person_add_alt_1_rounded,
-                    color: scheme.primary,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Add friends',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: scheme.primary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _NotificationTile extends StatelessWidget {

@@ -177,12 +177,13 @@ export async function initDb() {
     END $$;
   `);
 
-  // OBS overlay package system (safe to run on every start).
-  const migrationPath = join(
+  // Idempotent feature migrations. Add new files to this list.
+  const migrationsDir = join(
     dirname(fileURLToPath(import.meta.url)),
     '..',
     'migrations',
-    '001_overlays.sql',
   );
-  await pool.query(readFileSync(migrationPath, 'utf8'));
+  for (const file of ['001_overlays.sql', '002_social_discovery.sql']) {
+    await pool.query(readFileSync(join(migrationsDir, file), 'utf8'));
+  }
 }

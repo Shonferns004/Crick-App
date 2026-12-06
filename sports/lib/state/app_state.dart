@@ -7,12 +7,14 @@ enum AuthRole { scorer, obsOperator }
 
 class AuthSession {
   const AuthSession({
+    required this.id,
     required this.name,
     required this.email,
     required this.token,
     required this.role,
   });
 
+  final String id;
   final String name;
   final String email;
   final String token;
@@ -35,6 +37,7 @@ class AppState extends ChangeNotifier {
 
   bool get isPro => _pro;
   String get userName => _userName;
+  String get userId => _session?.id ?? '';
   String get phone => _phone;
   int get followers => _followers;
   DateTime? get proUntil => _proUntil;
@@ -56,11 +59,13 @@ class AppState extends ChangeNotifier {
     }
 
     final role = prefs.getString('auth_role');
+    final authId = prefs.getString('auth_id') ?? '';
     final authName = prefs.getString('auth_name');
     final authEmail = prefs.getString('auth_email');
     final authToken = prefs.getString('auth_token') ?? '';
     if (role == AuthRole.obsOperator.name) {
       _session = AuthSession(
+        id: authId.isEmpty ? 'obs' : authId,
         name: authName ?? 'OBS Operator',
         email: authEmail ?? 'obs_123',
         token: authToken,
@@ -68,6 +73,7 @@ class AppState extends ChangeNotifier {
       );
     } else if (role == AuthRole.scorer.name && (authName ?? '').isNotEmpty) {
       _session = AuthSession(
+        id: authId,
         name: authName!,
         email: authEmail ?? '',
         token: authToken,
@@ -82,11 +88,13 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> signInScorer({
+    required String id,
     required String name,
     required String email,
     required String token,
   }) async {
     _session = AuthSession(
+      id: id,
       name: name.trim().isEmpty ? 'Scorer' : name.trim(),
       email: email.trim(),
       token: token,
@@ -97,6 +105,7 @@ class AppState extends ChangeNotifier {
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('auth_role', AuthRole.scorer.name);
+    await prefs.setString('auth_id', id);
     await prefs.setString('auth_name', _session!.name);
     await prefs.setString('auth_email', _session!.email);
     await prefs.setString('auth_token', token);
@@ -105,6 +114,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> signInObs() async {
     _session = const AuthSession(
+      id: 'obs',
       name: 'OBS Operator',
       email: 'obs_123',
       token: 'obs-secret-session',
@@ -114,6 +124,7 @@ class AppState extends ChangeNotifier {
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('auth_role', AuthRole.obsOperator.name);
+    await prefs.setString('auth_id', 'obs');
     await prefs.setString('auth_name', _session!.name);
     await prefs.setString('auth_email', _session!.email);
     await prefs.setString('auth_token', _session!.token);
@@ -125,6 +136,7 @@ class AppState extends ChangeNotifier {
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('auth_role');
+    await prefs.remove('auth_id');
     await prefs.remove('auth_name');
     await prefs.remove('auth_email');
     await prefs.remove('auth_token');

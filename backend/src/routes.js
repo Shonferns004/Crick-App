@@ -6,11 +6,15 @@ import { requireAdmin, requireAuth, signUser, ADMIN_KEY } from './auth.js';
 import { computeInnings } from './score.js';
 import { buildOverlayStats } from './overlaystats.js';
 import { packageApi } from './packages.js';
+import { discoveryApi, ensureUsername } from './discovery.js';
 
 export const api = Router();
 
 // Imported OBS overlay packages (HTML/CSS/JS, or Cricket Motion Studio exports).
 api.use(packageApi);
+
+// Follow-only social discovery: suggestions, follows, profiles and settings.
+api.use(discoveryApi);
 
 /** Express 4 does not forward async rejections; wrap every handler. */
 const h = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -440,10 +444,17 @@ api.post('/auth/register', h(async (req, res) => {
      VALUES ($1, $2, $3, $4, $5, $6)`,
     [user.id, user.name, user.email, user.password_hash, user.role, user.created_at],
   );
+  const username = await ensureUsername(user);
 
   return res.status(201).json({
     token: signUser(user),
-    user: { id: user.id, name: user.name, email: user.email, role: user.role },
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      username,
+      role: user.role,
+    },
   });
 }));
 
@@ -453,16 +464,38 @@ api.post('/auth/login', h(async (req, res) => {
   if (!user || !bcrypt.compareSync(String(password || ''), user.password_hash)) {
     return res.status(401).json({ error: 'wrong email or password' });
   }
+  const username = await ensureUsername(user);
   return res.json({
     token: signUser(user),
-    user: { id: user.id, name: user.name, email: user.email, role: user.role },
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      username,
+      role: user.role,
+    },
   });
 }));
 
 api.get('/me', requireAuth, h(async (req, res) => {
-  const user = await one('SELECT id, name, email, role FROM users WHERE id = $1', [req.user.sub]);
+  const user = await one(
+    `SELECT id, name, email, username, avatar_url, bio, city, account_type, role
+     FROM users WHERE id = $1`,
+    [req.user.sub],
+  );
   if (!user) return res.status(404).json({ error: 'user not found' });
-  return res.json(user);
+  if (!user.username) user.username = await ensureUsername({ ...user, email: user.email });
+  return res.json({
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    username: user.username,
+    avatarUrl: user.avatar_url || '',
+    bio: user.bio || '',
+    city: user.city || '',
+    accountType: user.account_type || 'player',
+    role: user.role,
+  });
 }));
 
 /* ----------------------------------------------------------------------- state */

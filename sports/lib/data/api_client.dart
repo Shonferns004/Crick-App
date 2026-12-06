@@ -108,12 +108,14 @@ class RemoteOverlayPackage {
 
 class LoginResult {
   const LoginResult({
+    required this.id,
     required this.token,
     required this.name,
     required this.email,
     required this.role,
   });
 
+  final String id;
   final String token;
   final String name;
   final String email;
@@ -373,6 +375,7 @@ class ApiClient {
             ? Map<String, dynamic>.from(body['user'] as Map)
             : const <String, dynamic>{};
         return LoginResult(
+          id: user['id']?.toString() ?? '',
           token: body['token']?.toString() ?? '',
           name: user['name']?.toString() ?? email,
           email: user['email']?.toString() ?? email,

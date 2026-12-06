@@ -10,6 +10,7 @@ import { initDb, pool } from './db.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
+app.set('trust proxy', 1);
 
 app.use(cors());
 app.use(express.json({ limit: '40mb' }));

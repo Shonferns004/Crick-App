@@ -53,6 +53,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final result = await ApiClient().login(email: email, password: password);
       if (!mounted) return;
       await AppScope.of(context).signInScorer(
+        id: result.id,
         name: result.name,
         email: result.email,
         token: result.token,
