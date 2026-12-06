@@ -40,10 +40,12 @@ enum _HomeCreateAction {
   help,
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen>
+    with SingleTickerProviderStateMixin {
   final _createAnchorKey = GlobalKey();
+  late final AnimationController _pressController;
+  late final Animation<double> _pressScale;
   bool _createMenuOpen = false;
-  bool _createPressed = false;
   List<Match> _matches = [];
   List<Team> _teams = [];
   List<Player> _players = [];
@@ -51,6 +53,37 @@ class _HomeScreenState extends State<HomeScreen> {
   Map<String, Map<String, LiveScore>> _scores = {};
   bool _loading = true;
   bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _pressController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+    );
+    _pressScale = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 1,
+          end: 0.8,
+        ).chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 35,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 0.8,
+          end: 1,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 65,
+      ),
+    ]).animate(_pressController);
+  }
+
+  @override
+  void dispose() {
+    _pressController.dispose();
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {
@@ -268,6 +301,21 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _handleCreateTap() async {
+    if (_createMenuOpen || _pressController.isAnimating) return;
+    final reduceMotion =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (reduceMotion) {
+      _showCreateMenu();
+      return;
+    }
+    // Play the full push-in/pop-back before opening the menu, so a quick tap
+    // still shows the press animation.
+    await _pressController.forward(from: 0);
+    if (!mounted) return;
+    await _showCreateMenu();
   }
 
   Future<void> _showCreateMenu() async {
@@ -1276,8 +1324,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _header(BuildContext context, AppState state, bool hasUpdates) {
     final scheme = Theme.of(context).colorScheme;
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 14, 10),
       child: Row(
@@ -1315,21 +1361,14 @@ class _HomeScreenState extends State<HomeScreen> {
             badge: hasUpdates,
           ),
           const SizedBox(width: 8),
-          AnimatedScale(
-            scale: _createPressed ? 0.86 : 1,
-            duration: reduceMotion
-                ? Duration.zero
-                : const Duration(milliseconds: 120),
-            curve: Curves.easeOutBack,
+          ScaleTransition(
+            scale: _pressScale,
             child: _headerAction(
               context,
               key: _createAnchorKey,
               icon: Icons.add_rounded,
               label: 'Create',
-              onTap: _showCreateMenu,
-              onTapDown: () => setState(() => _createPressed = true),
-              onTapUp: () => setState(() => _createPressed = false),
-              onTapCancel: () => setState(() => _createPressed = false),
+              onTap: _handleCreateTap,
               filled: true,
             ),
           ),
@@ -1344,9 +1383,6 @@ class _HomeScreenState extends State<HomeScreen> {
     required IconData icon,
     required String label,
     required VoidCallback onTap,
-    VoidCallback? onTapDown,
-    VoidCallback? onTapUp,
-    VoidCallback? onTapCancel,
     bool filled = false,
     bool badge = false,
   }) {
@@ -1368,9 +1404,6 @@ class _HomeScreenState extends State<HomeScreen> {
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: onTap,
-          onTapDown: onTapDown == null ? null : (_) => onTapDown(),
-          onTapUp: onTapUp == null ? null : (_) => onTapUp(),
-          onTapCancel: onTapCancel,
           child: SizedBox(
             width: 40,
             height: 40,

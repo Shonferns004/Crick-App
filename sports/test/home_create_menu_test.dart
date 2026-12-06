@@ -24,7 +24,8 @@ void main() {
 
     await tester.tap(find.byTooltip('Create'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 260));
+    await tester.pump(const Duration(milliseconds: 300));
 
     final menu = find.byWidgetPredicate(
       (widget) => widget is Material && widget.color == const Color(0xFF181A1E),
