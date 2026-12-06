@@ -7,7 +7,9 @@ import 'staggered.dart';
 import 'widgets.dart';
 
 class StatsScreen extends StatefulWidget {
-  const StatsScreen({super.key});
+  const StatsScreen({super.key, this.title = 'Stats'});
+
+  final String title;
 
   @override
   State<StatsScreen> createState() => _StatsScreenState();
@@ -59,7 +61,7 @@ class _StatsScreenState extends State<StatsScreen> {
     };
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Stats')),
+      appBar: AppBar(title: Text(widget.title)),
       body: _loading
           ? const StatsSkeleton()
           : ListView(

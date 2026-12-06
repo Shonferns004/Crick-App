@@ -28,10 +28,16 @@ class AppState extends ChangeNotifier {
 
   bool _pro = false;
   String _userName = 'You';
+  String _phone = '';
+  int _followers = 0;
+  DateTime? _proUntil;
   AuthSession? _session;
 
   bool get isPro => _pro;
   String get userName => _userName;
+  String get phone => _phone;
+  int get followers => _followers;
+  DateTime? get proUntil => _proUntil;
   AuthSession? get session => _session;
   bool get isLoggedIn => _session != null;
   bool get isObsOperator => _session?.role == AuthRole.obsOperator;
@@ -39,6 +45,15 @@ class AppState extends ChangeNotifier {
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     _pro = prefs.getBool('pro') ?? false;
+    _phone = prefs.getString('phone') ?? '';
+    _followers = prefs.getInt('followers') ?? 0;
+    final proUntil = prefs.getString('pro_until');
+    _proUntil = proUntil == null ? null : DateTime.tryParse(proUntil);
+    if (_pro && _proUntil == null) {
+      final now = DateTime.now();
+      _proUntil = DateTime(now.year + 1, now.month, now.day);
+      await prefs.setString('pro_until', _proUntil!.toIso8601String());
+    }
 
     final role = prefs.getString('auth_role');
     final authName = prefs.getString('auth_name');
@@ -126,9 +141,18 @@ class AppState extends ChangeNotifier {
 
   Future<void> setPro(bool value) async {
     _pro = value;
+    if (value && _proUntil == null) {
+      final now = DateTime.now();
+      _proUntil = DateTime(now.year + 1, now.month, now.day);
+    }
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('pro', value);
+    if (_proUntil == null) {
+      await prefs.remove('pro_until');
+    } else {
+      await prefs.setString('pro_until', _proUntil!.toIso8601String());
+    }
   }
 
   Future<void> setUserName(String name) async {
@@ -138,6 +162,37 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('userName', trimmed);
+  }
+
+  Future<void> setPhone(String phone) async {
+    _phone = phone.trim();
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('phone', _phone);
+  }
+
+  /// Clears local preferences. With [keepSession], the account stays signed in.
+  Future<void> clearLocalData({bool keepSession = false}) async {
+    final session = _session;
+    final userName = _userName;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
+    if (keepSession && session != null) {
+      await prefs.setString('auth_role', session.role.name);
+      await prefs.setString('auth_name', session.name);
+      await prefs.setString('auth_email', session.email);
+      await prefs.setString('auth_token', session.token);
+      await prefs.setString('userName', userName);
+      _userName = userName;
+    } else {
+      _session = null;
+      _userName = 'You';
+    }
+    _pro = false;
+    _proUntil = null;
+    _phone = '';
+    _followers = 0;
+    notifyListeners();
   }
 }
 
