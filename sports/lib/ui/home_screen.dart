@@ -137,9 +137,35 @@ class _HomeScreenState extends State<HomeScreen>
   int _squadCount(Team team) =>
       _players.where((p) => p.teamId == team.id).length;
 
-  Future<void> _open(Widget page) async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+  Future<void> _open(Widget page, {bool fromBottom = false}) async {
+    await Navigator.of(context).push(
+      fromBottom
+          ? _bottomUpRoute(page)
+          : MaterialPageRoute(builder: (_) => page),
+    );
     if (mounted) _load();
+  }
+
+  Route<T> _bottomUpRoute<T>(Widget page) {
+    return PageRouteBuilder<T>(
+      transitionDuration: const Duration(milliseconds: 320),
+      reverseTransitionDuration: const Duration(milliseconds: 240),
+      pageBuilder: (context, animation, secondaryAnimation) => page,
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 1),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        );
+      },
+    );
   }
 
   Future<void> _openProfileSheet() async {
@@ -417,15 +443,15 @@ class _HomeScreenState extends State<HomeScreen>
 
     switch (action) {
       case _HomeCreateAction.startMatch:
-        _open(const MatchSetupScreen());
+        _open(const MatchSetupScreen(), fromBottom: true);
       case _HomeCreateAction.goLive:
-        _open(const GoLiveScreen());
+        _open(const GoLiveScreen(), fromBottom: true);
       case _HomeCreateAction.tournament:
-        _open(const TournamentsScreen());
+        _open(const TournamentsScreen(), fromBottom: true);
       case _HomeCreateAction.addTeam:
-        _open(const TeamsScreen());
+        _open(const TeamsScreen(), fromBottom: true);
       case _HomeCreateAction.looking:
-        _open(const CommunityScreen(initialTab: 1));
+        _open(const CommunityScreen(initialTab: 1), fromBottom: true);
       case _HomeCreateAction.help:
         _showHelp();
     }
@@ -440,7 +466,7 @@ class _HomeScreenState extends State<HomeScreen>
         final scheme = Theme.of(sheetContext).colorScheme;
         void go(Widget page) {
           Navigator.of(sheetContext).pop();
-          _open(page);
+          _open(page, fromBottom: true);
         }
 
         Future<void> copySupportEmail() async {
