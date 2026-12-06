@@ -318,343 +318,337 @@ class _ProfileSheetState extends State<ProfileSheet> {
   }
 
   Widget _menu(BuildContext context, AppState state, ColorScheme scheme) {
-    return Container(
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          _tile(
+    return Column(
+      children: [
+        _tile(
+          context,
+          Icons.new_releases_outlined,
+          "What's New",
+          () => _showWhatsNew(context),
+        ),
+        _divider(scheme),
+        _tile(
+          context,
+          Icons.person_outline_rounded,
+          'Your Cricket Profile',
+          () => _editProfile(context, state),
+        ),
+        _divider(scheme),
+        _tile(
+          context,
+          Icons.insights_outlined,
+          'My Performance',
+          () => _push(context, const StatsScreen(title: 'My Performance')),
+        ),
+        _divider(scheme),
+        _tile(
+          context,
+          Icons.storefront_outlined,
+          'CricHeroes Store',
+          () => _push(context, const StoreScreen()),
+        ),
+        _divider(scheme),
+        _tile(
+          context,
+          Icons.leaderboard_outlined,
+          'Leaderboards',
+          () => _push(context, const StatsScreen(title: 'Leaderboards')),
+        ),
+        _divider(scheme),
+        _tile(
+          context,
+          Icons.emoji_events_outlined,
+          'CricHeroes Awards',
+          () => _push(
             context,
-            Icons.new_releases_outlined,
-            "What's New",
-            () => _showWhatsNew(context),
-          ),
-          _divider(scheme),
-          _tile(
-            context,
-            Icons.person_outline_rounded,
-            'Your Cricket Profile',
-            () => _editProfile(context, state),
-          ),
-          _divider(scheme),
-          _tile(
-            context,
-            Icons.insights_outlined,
-            'My Performance',
-            () => _push(context, const StatsScreen(title: 'My Performance')),
-          ),
-          _divider(scheme),
-          _tile(
-            context,
-            Icons.storefront_outlined,
-            'CricHeroes Store',
-            () => _push(context, const StoreScreen()),
-          ),
-          _divider(scheme),
-          _tile(
-            context,
-            Icons.leaderboard_outlined,
-            'Leaderboards',
-            () => _push(context, const StatsScreen(title: 'Leaderboards')),
-          ),
-          _divider(scheme),
-          _tile(
-            context,
-            Icons.emoji_events_outlined,
-            'CricHeroes Awards',
-            () => _push(
-              context,
-              const _InfoScreen(
-                title: 'CricHeroes Awards',
-                icon: Icons.emoji_events_outlined,
-                intro: 'Awards unlock as you score matches and build your cricket profile.',
-                sections: [
-                  _InfoSection(
-                    title: 'Player of the Match',
-                    body: 'Your best individual performance in a completed match.',
-                  ),
-                  _InfoSection(
-                    title: 'Most Runs',
-                    body: 'Top run-scorer across your scored matches.',
-                  ),
-                  _InfoSection(
-                    title: 'Most Wickets',
-                    body: 'Leading wicket-taker across your scored matches.',
-                  ),
-                ],
-              ),
+            const _InfoScreen(
+              title: 'CricHeroes Awards',
+              icon: Icons.emoji_events_outlined,
+              intro: 'Awards unlock as you score matches and build your cricket profile.',
+              sections: [
+                _InfoSection(
+                  title: 'Player of the Match',
+                  body:
+                      'Your best individual performance in a completed match.',
+                ),
+                _InfoSection(
+                  title: 'Most Runs',
+                  body: 'Top run-scorer across your scored matches.',
+                ),
+                _InfoSection(
+                  title: 'Most Wickets',
+                  body: 'Leading wicket-taker across your scored matches.',
+                ),
+              ],
             ),
           ),
-          _divider(scheme),
-          _tile(
+        ),
+        _divider(scheme),
+        _tile(
+          context,
+          Icons.hub_outlined,
+          'Associations',
+          () => _push(
             context,
-            Icons.hub_outlined,
-            'Associations',
-            () => _push(
-              context,
-              const _InfoScreen(
-                title: 'Associations',
-                icon: Icons.hub_outlined,
-                intro: 'District and league associations you create or follow will appear here.',
-                sections: [
-                  _InfoSection(
-                    title: 'No associations yet',
-                    body: 'Create a tournament or follow a league to keep fixtures, points tables and officials in one place.',
-                  ),
-                ],
-              ),
+            const _InfoScreen(
+              title: 'Associations',
+              icon: Icons.hub_outlined,
+              intro: 'District and league associations you create or follow will appear here.',
+              sections: [
+                _InfoSection(
+                  title: 'No associations yet',
+                  body: 'Create a tournament or follow a league to keep fixtures, points tables and officials in one place.',
+                ),
+              ],
             ),
           ),
-          _divider(scheme),
-          _tile(
-            context,
-            Icons.groups_outlined,
-            'Clubs',
-            () => _push(context, const TeamsScreen()),
-          ),
-          _divider(scheme),
-          _tile(
-            context,
-            Icons.palette_outlined,
-            'Appearance',
-            () => _showAppearance(context),
-          ),
-          _divider(scheme),
-          _expandable(
-            context,
-            scheme,
-            icon: Icons.support_agent_outlined,
-            title: 'Support',
-            children: [
-              _subTile(
+        ),
+        _divider(scheme),
+        _tile(
+          context,
+          Icons.groups_outlined,
+          'Clubs',
+          () => _push(context, const TeamsScreen()),
+        ),
+        _divider(scheme),
+        _tile(
+          context,
+          Icons.palette_outlined,
+          'Appearance',
+          () => _showAppearance(context),
+        ),
+        _divider(scheme),
+        _expandable(
+          context,
+          scheme,
+          icon: Icons.support_agent_outlined,
+          title: 'Support',
+          children: [
+            _subTile(
+              context,
+              Icons.call_outlined,
+              'Contact',
+              () => _showContact(context),
+            ),
+            _subTile(
+              context,
+              Icons.help_outline_rounded,
+              'Help / FAQs',
+              () => _push(context, const _FaqScreen()),
+            ),
+          ],
+        ),
+        _divider(scheme),
+        _expandable(
+          context,
+          scheme,
+          icon: Icons.more_horiz_rounded,
+          title: 'Others',
+          children: [
+            _subTile(
+              context,
+              Icons.share_outlined,
+              'Share the app',
+              () => _shareApp(context, state),
+            ),
+            _subTile(
+              context,
+              Icons.star_border_rounded,
+              'Rate us',
+              () => _rateApp(context),
+            ),
+            _subTile(
+              context,
+              Icons.info_outline_rounded,
+              'About Us',
+              () => _push(
                 context,
-                Icons.call_outlined,
-                'Contact',
-                () => _showContact(context),
-              ),
-              _subTile(
-                context,
-                Icons.help_outline_rounded,
-                'Help / FAQs',
-                () => _push(context, const _FaqScreen()),
-              ),
-            ],
-          ),
-          _divider(scheme),
-          _expandable(
-            context,
-            scheme,
-            icon: Icons.more_horiz_rounded,
-            title: 'Others',
-            children: [
-              _subTile(
-                context,
-                Icons.share_outlined,
-                'Share the app',
-                () => _shareApp(context, state),
-              ),
-              _subTile(
-                context,
-                Icons.star_border_rounded,
-                'Rate us',
-                () => _rateApp(context),
-              ),
-              _subTile(
-                context,
-                Icons.info_outline_rounded,
-                'About Us',
-                () => _push(
-                  context,
-                  const _InfoScreen(
-                    title: 'About Us',
-                    icon: Icons.info_outline_rounded,
-                    intro: 'CrikApp is a cricket scoring and broadcast app for clubs, scorers and streamers.',
-                    sections: [
-                      _InfoSection(
-                        title: 'Score every ball',
-                        body: 'Run the scorecard from your phone with squads, toss, extras, wickets and undo.',
-                      ),
-                      _InfoSection(
-                        title: 'Show the game',
-                        body: 'Share a live scorecard and run imported overlays in OBS with a ticker and scoreboard.',
-                      ),
-                      _InfoSection(
-                        title: 'Built for clubs',
-                        body: 'Teams, tournaments, leaderboards and match history stay together in one place.',
-                      ),
-                    ],
-                  ),
+                const _InfoScreen(
+                  title: 'About Us',
+                  icon: Icons.info_outline_rounded,
+                  intro: 'CrikApp is a cricket scoring and broadcast app for clubs, scorers and streamers.',
+                  sections: [
+                    _InfoSection(
+                      title: 'Score every ball',
+                      body: 'Run the scorecard from your phone with squads, toss, extras, wickets and undo.',
+                    ),
+                    _InfoSection(
+                      title: 'Show the game',
+                      body: 'Share a live scorecard and run imported overlays in OBS with a ticker and scoreboard.',
+                    ),
+                    _InfoSection(
+                      title: 'Built for clubs',
+                      body: 'Teams, tournaments, leaderboards and match history stay together in one place.',
+                    ),
+                  ],
                 ),
               ),
-              _subTile(
+            ),
+            _subTile(
+              context,
+              Icons.article_outlined,
+              'Blog',
+              () => _push(
                 context,
-                Icons.article_outlined,
-                'Blog',
-                () => _push(
-                  context,
-                  const _InfoScreen(
-                    title: 'Blog',
-                    icon: Icons.article_outlined,
-                    intro: 'Guides and stories from the CrikApp community.',
-                    sections: [
-                      _InfoSection(
-                        title: 'How to score your first match',
-                        body: 'Set up two teams, add your squads, choose the overs and start scoring ball by ball.',
-                      ),
-                      _InfoSection(
-                        title: 'Running a live stream with OBS',
-                        body: 'Open the overlay URL as a browser source at 1920×1080 and keep the ticker fed from the admin panel.',
-                      ),
-                      _InfoSection(
-                        title: 'Building a club page',
-                        body: 'Add your club, invite players and keep every fixture and result in one place.',
-                      ),
-                    ],
-                  ),
+                const _InfoScreen(
+                  title: 'Blog',
+                  icon: Icons.article_outlined,
+                  intro: 'Guides and stories from the CrikApp community.',
+                  sections: [
+                    _InfoSection(
+                      title: 'How to score your first match',
+                      body: 'Set up two teams, add your squads, choose the overs and start scoring ball by ball.',
+                    ),
+                    _InfoSection(
+                      title: 'Running a live stream with OBS',
+                      body: 'Open the overlay URL as a browser source at 1920×1080 and keep the ticker fed from the admin panel.',
+                    ),
+                    _InfoSection(
+                      title: 'Building a club page',
+                      body: 'Add your club, invite players and keep every fixture and result in one place.',
+                    ),
+                  ],
                 ),
               ),
-              _subTile(
+            ),
+            _subTile(
+              context,
+              Icons.privacy_tip_outlined,
+              'Privacy Policy',
+              () => _push(
                 context,
-                Icons.privacy_tip_outlined,
-                'Privacy Policy',
-                () => _push(
-                  context,
-                  const _InfoScreen(
-                    title: 'Privacy Policy',
-                    icon: Icons.privacy_tip_outlined,
-                    intro: 'CrikApp stores the match, team and profile data needed to run scoring and live overlays.',
-                    sections: [
-                      _InfoSection(
-                        title: 'What we store',
-                        body: 'Account details, teams, players, matches and ball-by-ball events. Scores you publish may be visible to followers and in overlays.',
-                      ),
-                      _InfoSection(
-                        title: 'What we do not do',
-                        body: 'We do not sell personal data. We only use your data to run the scoring and broadcast features you use.',
-                      ),
-                      _InfoSection(
-                        title: 'Data requests',
-                        body: 'Contact support@crikapp.app to request a copy or deletion of your data.',
-                      ),
-                    ],
-                  ),
+                const _InfoScreen(
+                  title: 'Privacy Policy',
+                  icon: Icons.privacy_tip_outlined,
+                  intro: 'CrikApp stores the match, team and profile data needed to run scoring and live overlays.',
+                  sections: [
+                    _InfoSection(
+                      title: 'What we store',
+                      body: 'Account details, teams, players, matches and ball-by-ball events. Scores you publish may be visible to followers and in overlays.',
+                    ),
+                    _InfoSection(
+                      title: 'What we do not do',
+                      body: 'We do not sell personal data. We only use your data to run the scoring and broadcast features you use.',
+                    ),
+                    _InfoSection(
+                      title: 'Data requests',
+                      body: 'Contact support@crikapp.app to request a copy or deletion of your data.',
+                    ),
+                  ],
                 ),
               ),
-              _subTile(
+            ),
+            _subTile(
+              context,
+              Icons.description_outlined,
+              'Terms of Service',
+              () => _push(
                 context,
-                Icons.description_outlined,
-                'Terms of Service',
-                () => _push(
-                  context,
-                  const _InfoScreen(
-                    title: 'Terms of Service',
-                    icon: Icons.description_outlined,
-                    intro: 'By using CrikApp you agree to score fairly and keep your account secure.',
-                    sections: [
-                      _InfoSection(
-                        title: 'Using the app',
-                        body: 'Scores and posts you publish are your responsibility. Do not enter content that is abusive, misleading or unlawful.',
-                      ),
-                      _InfoSection(
-                        title: 'Match data',
-                        body: 'Ball-by-ball data powers the scorecard, app and overlays. Keep a stable connection while scoring live.',
-                      ),
-                      _InfoSection(
-                        title: 'Account',
-                        body: 'You are responsible for activity on your account. Contact support if you believe it has been compromised.',
-                      ),
-                    ],
-                  ),
+                const _InfoScreen(
+                  title: 'Terms of Service',
+                  icon: Icons.description_outlined,
+                  intro: 'By using CrikApp you agree to score fairly and keep your account secure.',
+                  sections: [
+                    _InfoSection(
+                      title: 'Using the app',
+                      body: 'Scores and posts you publish are your responsibility. Do not enter content that is abusive, misleading or unlawful.',
+                    ),
+                    _InfoSection(
+                      title: 'Match data',
+                      body: 'Ball-by-ball data powers the scorecard, app and overlays. Keep a stable connection while scoring live.',
+                    ),
+                    _InfoSection(
+                      title: 'Account',
+                      body: 'You are responsible for activity on your account. Contact support if you believe it has been compromised.',
+                    ),
+                  ],
                 ),
               ),
-              _subTile(
+            ),
+            _subTile(
+              context,
+              Icons.receipt_long_outlined,
+              'Paid Service Terms',
+              () => _push(
                 context,
-                Icons.receipt_long_outlined,
-                'Paid Service Terms',
-                () => _push(
-                  context,
-                  const _InfoScreen(
-                    title: 'Paid Service Terms',
-                    icon: Icons.receipt_long_outlined,
-                    intro: 'PRO unlocks streaming, highlights and broadcast features.',
-                    sections: [
-                      _InfoSection(
-                        title: 'Subscription',
-                        body: 'PRO is billed for the period shown in your profile. It renews unless cancelled before the renewal date.',
-                      ),
-                      _InfoSection(
-                        title: 'Refunds',
-                        body: 'Contact support@crikapp.app for billing questions or a refund request.',
-                      ),
-                      _InfoSection(
-                        title: 'Fair use',
-                        body: 'Streaming and overlay features are for matches you own or are authorised to broadcast.',
-                      ),
-                    ],
-                  ),
+                const _InfoScreen(
+                  title: 'Paid Service Terms',
+                  icon: Icons.receipt_long_outlined,
+                  intro: 'PRO unlocks streaming, highlights and broadcast features.',
+                  sections: [
+                    _InfoSection(
+                      title: 'Subscription',
+                      body: 'PRO is billed for the period shown in your profile. It renews unless cancelled before the renewal date.',
+                    ),
+                    _InfoSection(
+                      title: 'Refunds',
+                      body: 'Contact support@crikapp.app for billing questions or a refund request.',
+                    ),
+                    _InfoSection(
+                      title: 'Fair use',
+                      body: 'Streaming and overlay features are for matches you own or are authorised to broadcast.',
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-          _divider(scheme),
-          _expandable(
-            context,
-            scheme,
-            icon: Icons.settings_outlined,
-            title: 'Account Settings',
-            children: [
-              _subTile(
-                context,
-                Icons.notifications_none_rounded,
-                'Notification Settings',
-                () => _push(context, const _NotificationSettingsScreen()),
-              ),
-              _subTile(
-                context,
-                Icons.language_rounded,
-                'Change Language',
-                () => _changeLanguage(context),
-                subtitle: _language,
-              ),
-              _subTile(
-                context,
-                Icons.receipt_outlined,
-                'Purchase History',
-                () => _push(context, const _PurchaseHistoryScreen()),
-              ),
-              _subTile(
-                context,
-                Icons.qr_code_2_rounded,
-                'App code',
-                () => _showAppCode(context, state),
-              ),
-              _subTile(
-                context,
-                Icons.delete_outline_rounded,
-                'Delete account',
-                () => _deleteAccount(context, state),
-                color: AppColors.red,
-              ),
-              _subTile(
-                context,
-                Icons.cleaning_services_outlined,
-                'Clear data',
-                () => _clearData(context, state),
-              ),
-              _subTile(
-                context,
-                Icons.logout_rounded,
-                'Logout',
-                () => _logout(context, state),
-                color: AppColors.red,
-              ),
-            ],
-          ),
-        ],
-      ),
+            ),
+          ],
+        ),
+        _divider(scheme),
+        _expandable(
+          context,
+          scheme,
+          icon: Icons.settings_outlined,
+          title: 'Account Settings',
+          children: [
+            _subTile(
+              context,
+              Icons.notifications_none_rounded,
+              'Notification Settings',
+              () => _push(context, const _NotificationSettingsScreen()),
+            ),
+            _subTile(
+              context,
+              Icons.language_rounded,
+              'Change Language',
+              () => _changeLanguage(context),
+              subtitle: _language,
+            ),
+            _subTile(
+              context,
+              Icons.receipt_outlined,
+              'Purchase History',
+              () => _push(context, const _PurchaseHistoryScreen()),
+            ),
+            _subTile(
+              context,
+              Icons.qr_code_2_rounded,
+              'App code',
+              () => _showAppCode(context, state),
+            ),
+            _subTile(
+              context,
+              Icons.delete_outline_rounded,
+              'Delete account',
+              () => _deleteAccount(context, state),
+              color: AppColors.red,
+            ),
+            _subTile(
+              context,
+              Icons.cleaning_services_outlined,
+              'Clear data',
+              () => _clearData(context, state),
+            ),
+            _subTile(
+              context,
+              Icons.logout_rounded,
+              'Logout',
+              () => _logout(context, state),
+              color: AppColors.red,
+            ),
+          ],
+        ),
+      ],
     );
   }
 
