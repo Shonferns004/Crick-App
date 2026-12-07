@@ -1010,8 +1010,8 @@ class _PlayerPerformanceScreenState extends State<PlayerPerformanceScreen> {
         const SizedBox(height: 6),
         Text(
           name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          maxLines: 2,
+          textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
         ),
         if (career != null && career.isLinked)
@@ -1222,8 +1222,7 @@ class _PlayerPerformanceScreenState extends State<PlayerPerformanceScreen> {
                           textAlign: i == 0
                               ? TextAlign.start
                               : TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                          maxLines: i == 1 ? 4 : 2,
                           style: TextStyle(
                             fontSize: i == 1 ? 10 : 10.5,
                             fontWeight: i == 0 || i == 1

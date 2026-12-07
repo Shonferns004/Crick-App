@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:cricket_app/data/models.dart';
@@ -115,6 +115,22 @@ void main() {
     }
   }
 
+  testWidgets('long team names are shown in full, not ellipsized', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(_harness(width: 390, textScale: 1.0));
+    await tester.pumpAndSettle();
+
+    final text = tester.widget<Text>(find.text('Royal Challengers Bangalore'));
+    expect(text.overflow, isNot(TextOverflow.ellipsis));
+    expect(text.maxLines, 2);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('cards share the same height in the row', (tester) async {
     tester.view.physicalSize = const Size(390, 900);
     tester.view.devicePixelRatio = 1;
@@ -145,4 +161,3 @@ void main() {
     expect(size.width, lessThanOrEqualTo(330));
   });
 }
-

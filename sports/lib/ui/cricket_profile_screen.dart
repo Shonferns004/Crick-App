@@ -649,8 +649,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
                         Flexible(
                           child: Text(
                             _name.isEmpty ? 'Your name' : _name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            maxLines: 2,
                             style: const TextStyle(
                               fontSize: 21,
                               fontWeight: FontWeight.w800,
@@ -1473,8 +1472,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
                             children: [
                               Text(
                                 user.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                                maxLines: 2,
                                 style: const TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
@@ -1941,8 +1939,7 @@ class _ProfileMatchCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       matchLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      maxLines: 2,
                       style: const TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
@@ -2007,8 +2004,7 @@ class _ProfileMatchCard extends StatelessWidget {
         Expanded(
           child: Text(
             team?.name ?? 'Team',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            maxLines: 2,
             style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
           ),
         ),

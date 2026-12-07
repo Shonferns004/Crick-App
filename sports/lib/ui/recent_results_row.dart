@@ -137,8 +137,7 @@ class RecentResultCard extends StatelessWidget {
                         Expanded(
                           child: Text(
                             meta,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            maxLines: 2,
                             textAlign: TextAlign.end,
                             style: TextStyle(
                               fontSize: 10,
@@ -175,8 +174,6 @@ class RecentResultCard extends StatelessWidget {
                           Expanded(
                             child: Text(
                               match.resultText,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w600,
@@ -197,8 +194,6 @@ class RecentResultCard extends StatelessWidget {
                     Flexible(
                       child: Text(
                         'View scorecard',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
@@ -231,21 +226,16 @@ class RecentResultCard extends StatelessWidget {
         Expanded(
           child: Text(
             team?.name ?? 'Team',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            maxLines: 2,
             style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
           ),
         ),
         const SizedBox(width: 6),
         if (score != null)
-          Flexible(
-            child: Text(
-              score.text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.end,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900),
-            ),
+          Text(
+            score.text,
+            textAlign: TextAlign.end,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900),
           ),
       ],
     );

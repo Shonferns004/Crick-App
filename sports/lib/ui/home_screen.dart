@@ -1,4 +1,4 @@
-﻿import 'dart:math' as math;
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -47,9 +47,10 @@ enum _HomeCreateAction {
 
 /// Shared by the measuring pass and the menu rows so the width always fits.
 const _createMenuLabelStyle = TextStyle(
-  fontSize: 13.5,
+  fontSize: 13,
   fontWeight: FontWeight.w500,
   height: 1.2,
+  letterSpacing: 0,
 );
 
 const _createMenuItems = <(String, _HomeCreateAction)>[
@@ -61,6 +62,12 @@ const _createMenuItems = <(String, _HomeCreateAction)>[
   ('Looking for', _HomeCreateAction.looking),
   ('Get help', _HomeCreateAction.help),
 ];
+
+/// The exact style the rows render with, so measuring and layout agree.
+TextStyle _createMenuStyle(ThemeData theme) =>
+    (theme.textTheme.bodyMedium ?? const TextStyle()).merge(
+      _createMenuLabelStyle,
+    );
 
 class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
@@ -402,10 +409,11 @@ class _HomeScreenState extends State<HomeScreen>
     // screen so it stays readable on small phones and doesn't stretch on big
     // ones.
     final textScaler = MediaQuery.textScalerOf(context);
+    final labelStyle = _createMenuStyle(Theme.of(context));
     var widest = 0.0;
     for (final item in _createMenuItems) {
       final painter = TextPainter(
-        text: TextSpan(text: item.$1, style: _createMenuLabelStyle),
+        text: TextSpan(text: item.$1, style: labelStyle),
         textDirection: TextDirection.ltr,
         textScaler: textScaler,
         maxLines: 1,
@@ -413,9 +421,9 @@ class _HomeScreenState extends State<HomeScreen>
       widest = math.max(widest, painter.width);
       painter.dispose();
     }
-    final availableWidth = math.max(150.0, overlay.size.width - 16);
-    final maxWidth = math.min(320.0, availableWidth);
-    final menuWidth = (widest + 34)
+    final availableWidth = math.max(150.0, overlay.size.width - 8);
+    final maxWidth = math.min(420.0, availableWidth);
+    final menuWidth = (widest + 26)
         .clamp(math.min(190.0, maxWidth), maxWidth)
         .toDouble();
 
@@ -1121,8 +1129,7 @@ class _HomeScreenState extends State<HomeScreen>
         Expanded(
           child: Text(
             team?.name ?? 'Team',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            maxLines: 2,
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
@@ -1211,9 +1218,15 @@ class _HomeScreenState extends State<HomeScreen>
           children: [
             if (team != null) TeamBadge(team: team, size: 28),
             const SizedBox(width: 8),
-            Text(
-              team?.name ?? 'Team',
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+            Expanded(
+              child: Text(
+                team?.name ?? 'Team',
+                maxLines: 2,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ),
           ],
         ),
@@ -1937,6 +1950,8 @@ class _CreateMenuCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final labelStyle = _createMenuStyle(Theme.of(context))
+        .copyWith(color: scheme.onSurface);
     return Material(
       color: const Color(0xFF181A1E),
       elevation: 14,
@@ -1951,7 +1966,7 @@ class _CreateMenuCard extends StatelessWidget {
               _animatedRow(
                 _createMenuItems[i].$1,
                 _createMenuItems[i].$2,
-                scheme,
+                labelStyle,
                 i,
               ),
           ],
@@ -1963,7 +1978,7 @@ class _CreateMenuCard extends StatelessWidget {
   Widget _animatedRow(
     String label,
     _HomeCreateAction action,
-    ColorScheme scheme,
+    TextStyle labelStyle,
     int index,
   ) {
     final start = (0.04 + index * 0.045).clamp(0.0, 0.55).toDouble();
@@ -1978,27 +1993,21 @@ class _CreateMenuCard extends StatelessWidget {
       child: ScaleTransition(
         scale: scale,
         alignment: Alignment.centerLeft,
-        child: _row(label, action, scheme),
+        child: _row(label, action, labelStyle),
       ),
     );
   }
 
-  Widget _row(String label, _HomeCreateAction action, ColorScheme scheme) {
+  Widget _row(String label, _HomeCreateAction action, TextStyle labelStyle) {
     return InkWell(
       onTap: () => onSelected(action),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 44),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Align(
             alignment: Alignment.centerLeft,
-            child: Text(
-              label,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: _createMenuLabelStyle.copyWith(color: scheme.onSurface),
-            ),
+            child: Text(label, maxLines: 2, style: labelStyle),
           ),
         ),
       ),

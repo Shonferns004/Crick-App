@@ -31,27 +31,45 @@ Future<void> _openCreateMenu(
 void main() {
   for (final width in <double>[320, 360, 390, 430]) {
     for (final scale in <double>[1.0, 1.3, 1.6]) {
-      testWidgets('create menu keeps the tournament label on one line '
+      testWidgets('create menu never ellipsizes the tournament label '
           '(${width.toInt()}px / ${scale}x)', (tester) async {
         await _openCreateMenu(tester, width, textScale: scale);
 
         final label = find.text('Add a tournament / series');
         expect(label, findsOneWidget);
 
-        final size = tester.getSize(label);
-        // 13.5px * 1.2 line height is the single-line ceiling.
+        final text = tester.widget<Text>(label);
         expect(
-          size.height,
-          lessThanOrEqualTo(20 * scale),
-          reason: 'label wrapped at ${width}px / ${scale}x',
+          text.overflow,
+          isNot(TextOverflow.ellipsis),
+          reason: 'the label must never show a dot-dot ellipsis',
         );
 
-        // The menu must stay inside the screen.
+        // Two lines is the worst case when the screen is genuinely too
+        // narrow for the full sentence at this text size.
+        final size = tester.getSize(label);
+        expect(size.height, lessThanOrEqualTo(33 * scale));
+
         final rect = tester.getRect(label);
         expect(rect.right, lessThanOrEqualTo(width));
         expect(rect.left, greaterThanOrEqualTo(0));
       });
     }
+  }
+
+  for (final width in <double>[360, 390, 430]) {
+    testWidgets('tournament label stays on one line at ${width.toInt()}px', (
+      tester,
+    ) async {
+      await _openCreateMenu(tester, width);
+
+      final size = tester.getSize(find.text('Add a tournament / series'));
+      expect(
+        size.height,
+        lessThanOrEqualTo(20),
+        reason: 'label wrapped on a normal phone width',
+      );
+    });
   }
 
   testWidgets('menu card grows with the system font size', (tester) async {
@@ -61,8 +79,7 @@ void main() {
         (w) => w is Material && w.color == const Color(0xFF181A1E),
       ),
     );
-    // At 1.6x the longest label needs more room than the 1.0x minimum of 190.
     expect(card.width, greaterThan(190));
-    expect(card.width, lessThanOrEqualTo(320));
+    expect(card.width, lessThanOrEqualTo(420));
   });
 }
