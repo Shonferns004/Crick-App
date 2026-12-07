@@ -111,7 +111,12 @@ class MvpPlayer {
   final List<MvpItem> items;
   final MvpBreakdown breakdown;
 
-  String get totalText => total.toStringAsFixed(2);
+  String get totalText => total.toStringAsFixed(3);
+
+  String get componentsText =>
+      'Bat: ${batting.toStringAsFixed(3)} · '
+      'Bowl: ${bowling.toStringAsFixed(3)} · '
+      'Field: ${fielding.toStringAsFixed(3)}';
 
   String get summaryText {
     final parts = <String>[];

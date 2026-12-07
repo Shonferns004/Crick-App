@@ -598,23 +598,52 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                players[i].name,
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            if (players[i].playerId ==
+                                _mvp.playerOfMatch?.playerId) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.amber.withValues(
+                                    alpha: 0.18,
+                                  ),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: const Text(
+                                  'POTM',
+                                  style: TextStyle(
+                                    fontSize: 7.5,
+                                    fontWeight: FontWeight.w900,
+                                    color: AppColors.amber,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
                         Text(
-                          players[i].name,
+                          players[i].componentsText,
                           maxLines: 1,
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
+                          style: TextStyle(
+                            fontSize: 9,
+                            color: scheme.onSurfaceVariant,
                           ),
                         ),
-                        if (players[i].summaryText.isNotEmpty)
-                          Text(
-                            players[i].summaryText,
-                            maxLines: 1,
-                            style: TextStyle(
-                              fontSize: 9.5,
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
                       ],
                     ),
                   ),

@@ -201,9 +201,9 @@ class _MvpBreakdownSheet extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '10 runs = 1 point. Batters earn a strike-rate bonus when '
-                    'they score faster than the team; slow innings are not '
-                    'penalised. Each wicket is worth the format base runs '
+                    '10 runs = 1 point. Batters earn a strike-rate bonus or '
+                    'penalty relative to the team, and bowlers get the same '
+                    'treatment on economy. Each wicket is worth the format base runs '
                     'scaled by the dismissed batter\'s position, with extra '
                     'points for 3, 5 and 10 wickets. Maidens convert to '
                     'wickets using the format table. Catches and stumpings '
@@ -278,7 +278,7 @@ class _MvpBreakdownSheet extends StatelessWidget {
     final b = player.breakdown;
     return [
       if (b.battingBase > 0)
-        _Row('Batting', 'Runs', '${player.runs} runs ÷ 10', b.battingBase),
+        _Row('Batting', 'Runs', '${player.runs} runs Ã· 10', b.battingBase),
       if (b.battingSrBonus > 0)
         _Row('Batting', 'Strike-rate bonus', 'Team-relative', b.battingSrBonus),
       if (b.wicketBase > 0)

@@ -2,14 +2,15 @@
  * CricHeroes-style Most Valuable Player scoring, computed on the server from
  * the ball log so every client (app, admin, overlays) reads the same numbers.
  *
- * Rules (with CricHeroes' published updates):
+ * Rules (matching CricHeroes' published formulas, including the strike-rate
+ * penalties their app applies):
  * - 10 runs = 1 MVP point.
- * - Batting: base points + strike-rate bonus only when the batter outscores
- *   the team strike rate. Par-score bonuses are no longer applied and slow
- *   innings are not penalised.
+ * - Batting: base points plus a strike-rate bonus or penalty relative to the
+ *   team strike rate. Par-score bonuses are not applied.
  * - Bowling: each wicket is worth the format's base runs per wicket, scaled by
  *   the dismissed batter's position (top 4 = 100%, 5-8 = 80%, 9-11 = 60%).
- *   3/5/10 wickets add 0.5/1/1.5. Maiden overs convert to wickets per format.
+ *   3/5/10 wickets add 0.5/1/1.5. Maiden overs convert to wickets per format,
+ *   and economy is bonused or penalised against the team strike rate.
  * - Fielding: catches and stumpings give the fielder 20% of the wicket's
  *   points; a run out is worth the full wicket.
  * - Player of the Match: best winning-side player in the top three, otherwise
@@ -164,15 +165,17 @@ export function computeMatchMvp({
           points: basic,
         });
       }
-      if (teamSr > 0 && entry.balls > 0) {
+      if (teamSr > 0 && entry.balls > 0 && basic > 0) {
         const playerSr = (entry.runs / entry.balls) * 100;
-        if (playerSr > teamSr && basic > 0) {
-          const bonus = (playerSr / teamSr) * srPct * basic;
+        const ratio = playerSr / teamSr;
+        const sign = playerSr >= teamSr ? 1 : -1;
+        const bonus = ratio * sign * srPct * basic;
+        if (Math.abs(bonus) > 0.0001) {
           player.batting += bonus;
           player.breakdown.battingSrBonus += bonus;
           player.items.push({
             section: 'Batting',
-            label: 'Strike-rate bonus',
+            label: bonus >= 0 ? 'Strike-rate bonus' : 'Strike-rate penalty',
             detail:
               `SR ${playerSr.toFixed(0)} vs team ${teamSr.toFixed(0)}` +
               ` · ${(srPct * 100).toFixed(0)}%`,
@@ -311,17 +314,19 @@ export function computeMatchMvp({
 
       if (stat.balls > 0 && teamSr > 0) {
         const playerSr = (stat.runs / stat.balls) * 100;
-        if (playerSr > 0 && playerSr < teamSr) {
+        if (playerSr > 0) {
           const bonus = (teamSr / playerSr) * (teamSr - playerSr) * srPct;
-          player.bowling += bonus;
-          player.breakdown.bowlingSrBonus += bonus;
-          player.items.push({
-            section: 'Bowling',
-            label: 'Economy bonus',
-            detail:
-              `Conceded at ${playerSr.toFixed(0)} vs team ${teamSr.toFixed(0)}`,
-            points: bonus,
-          });
+          if (Math.abs(bonus) > 0.0001) {
+            player.bowling += bonus;
+            player.breakdown.bowlingSrBonus += bonus;
+            player.items.push({
+              section: 'Bowling',
+              label: bonus >= 0 ? 'Economy bonus' : 'Economy penalty',
+              detail:
+                `Conceded at ${playerSr.toFixed(0)} vs team ${teamSr.toFixed(0)}`,
+              points: bonus,
+            });
+          }
         }
       }
     }

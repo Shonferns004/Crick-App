@@ -19,19 +19,19 @@ const _player = MvpPlayer(
     MvpItem(
       section: 'Batting',
       label: '60 runs',
-      detail: '60 ÷ 10 (40 balls)',
+      detail: '60 Ã· 10 (40 balls)',
       points: 6,
     ),
     MvpItem(
       section: 'Batting',
       label: 'Strike-rate bonus',
-      detail: 'SR 150 vs team 120 · 8%',
+      detail: 'SR 150 vs team 120 Â· 8%',
       points: 0.48,
     ),
     MvpItem(
       section: 'Bowling',
       label: 'Wicket #1',
-      detail: 'bowled · 18 base runs · 100%',
+      detail: 'bowled Â· 18 base runs Â· 100%',
       points: 1.8,
     ),
     MvpItem(
@@ -98,7 +98,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('Ankit Shah'), findsOneWidget);
-    expect(find.text('8.64'), findsOneWidget);
+    expect(find.text('8.640'), findsOneWidget);
     expect(find.text('60 runs'), findsOneWidget);
     expect(find.text('Strike-rate bonus'), findsOneWidget);
     expect(find.text('Wicket #1'), findsOneWidget);
@@ -115,7 +115,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('6 matches counted'), findsOneWidget);
-    expect(find.text('166.00'), findsOneWidget);
+    expect(find.text('166.000'), findsOneWidget);
     expect(find.text('Runs'), findsOneWidget);
     expect(find.text('Wickets'), findsOneWidget);
     expect(find.text('Wicket milestone bonus'), findsOneWidget);

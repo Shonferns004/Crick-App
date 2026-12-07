@@ -283,9 +283,9 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          if (top[i].summaryText.isNotEmpty)
+                          if (top[i].componentsText.isNotEmpty)
                             Text(
-                              top[i].summaryText,
+                              top[i].componentsText,
                               maxLines: 1,
                               style: TextStyle(
                                 fontSize: 9.5,
@@ -440,7 +440,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${_name(e.batterId)}  Â·  ${_name(e.bowlerId)}',
+                        '${_name(e.batterId)}  Ã‚Â·  ${_name(e.bowlerId)}',
                         style: const TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 13,
@@ -448,7 +448,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
                       ),
                       Text(
                         e.isWicket
-                            ? '${e.wicketType?.label ?? 'Out'} â€” ${_name(e.dismissedPlayerId ?? e.batterId)}'
+                            ? '${e.wicketType?.label ?? 'Out'} Ã¢â‚¬â€ ${_name(e.dismissedPlayerId ?? e.batterId)}'
                             : e.totalRuns == 0
                             ? 'Dot ball'
                             : '${e.totalRuns} run${e.totalRuns == 1 ? '' : 's'}',
@@ -590,7 +590,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
                 .map(
                   (f) => Chip(
                     label: Text(
-                      '${f.score}/${f.wicket} Â· ${_name(f.playerId)}',
+                      '${f.score}/${f.wicket} Ã‚Â· ${_name(f.playerId)}',
                     ),
                   ),
                 )
@@ -663,7 +663,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
         ),
         const SizedBox(height: 4),
         Text(
-          'Ranked from the ball log â€” boundaries, wickets, milestones, collapses and late surges.',
+          'Ranked from the ball log Ã¢â‚¬â€ boundaries, wickets, milestones, collapses and late surges.',
           style: TextStyle(
             fontSize: 11.5,
             color: scheme.onSurfaceVariant,

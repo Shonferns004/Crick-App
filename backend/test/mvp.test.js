@@ -77,12 +77,65 @@ test('batting: 10 runs is one point', () => {
   const p2 = result.players.find((player) => player.playerId === 'p2');
   assert.equal(p1.batting > 0, true);
   assert.ok(p1.items.some((item) => item.label === 'Strike-rate bonus'));
-  assert.equal(p2.batting, 2);
+  // 20 off 20 (SR 100) is slower than the team (SR 214) so it is penalised.
+  assert.ok(p2.batting < 2, `p2 batting ${p2.batting}`);
+  assert.ok(p2.items.some((item) => item.label === 'Strike-rate penalty'));
   assert.ok(
     Math.abs(
       p1.items.reduce((sum, item) => sum + item.points, 0) - p1.batting,
     ) < 0.01,
   );
+});
+
+test('bowling: a costly spell is penalised against the team strike rate', () => {
+  const events = [
+    // Four expensive balls: 6, 6, 4, 4 → 20 runs, team SR 500.
+    ball({ id: 'e1', seq: 0, runs_bat: 6 }),
+    ball({ id: 'e2', seq: 1, runs_bat: 6 }),
+    ball({ id: 'e3', seq: 2, runs_bat: 4 }),
+    ball({ id: 'e4', seq: 3, runs_bat: 4 }),
+  ];
+  // Bowler concedes 20 off 4 balls (SR 500) — same as the team, no bonus.
+  const even = computeMatchMvp({
+    match: match(),
+    innings: [innings()],
+    eventsByInnings: { i1: events },
+    players: [{ id: 'b1', name: 'Bowler' }],
+    matchPlayers: squad([['b1', 't2', 6]]),
+  });
+  const evenBowler = even.players.find((p) => p.playerId === 'b1');
+  assert.ok(Math.abs(evenBowler.bowling) < 0.01);
+
+  // Now a bowler who concedes 12 in 2 balls (SR 600) while the rest of the
+  // attack concedes 12 in 12 balls — the team SR is 171, so he is penalised.
+  const costly = [
+    ball({ id: 'e5', seq: 4, runs_bat: 6 }),
+    ball({ id: 'e6', seq: 5, runs_bat: 6 }),
+    ...Array.from({ length: 12 }, (_, i) =>
+      ball({
+        id: `s${i}`,
+        seq: 6 + i,
+        runs_bat: 1,
+        bowler_id: 'b2',
+      }),
+    ),
+  ];
+  const result = computeMatchMvp({
+    match: match(),
+    innings: [innings()],
+    eventsByInnings: { i1: costly },
+    players: [
+      { id: 'b1', name: 'Bowler' },
+      { id: 'b2', name: 'Other' },
+    ],
+    matchPlayers: squad([
+      ['b1', 't2', 6],
+      ['b2', 't2', 7],
+    ]),
+  });
+  const bowler = result.players.find((p) => p.playerId === 'b1');
+  assert.ok(bowler.bowling < 0, `bowling ${bowler.bowling}`);
+  assert.ok(bowler.items.some((item) => item.label === 'Economy penalty'));
 });
 
 test('bowling: wicket quality, 3-wicket bonus and fielder 20%', () => {
