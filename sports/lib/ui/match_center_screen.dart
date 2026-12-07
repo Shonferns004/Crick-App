@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../data/models.dart';
+import '../data/badge_api.dart';
 import '../data/mvp_api.dart';
 import '../domain/scoring_engine.dart';
 import '../state/app_state.dart';
+import 'achievement_badge.dart';
 import 'mvp_breakdown_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -42,6 +44,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
   List<_InningsView> _innings = [];
   List<MatchPlayer> _squad = [];
   MatchMvpResult _mvp = MatchMvpResult.empty;
+  List<AwardedBadge> _badges = [];
   bool _loading = true;
   bool _started = false;
 
@@ -94,6 +97,12 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
     } catch (_) {
       // MVP comes from the backend engine; the match page still works without.
     }
+    var badges = <AwardedBadge>[];
+    try {
+      badges = await BadgeApi().forMatch(match.id);
+    } catch (_) {
+      // Badge awards are optional context.
+    }
     if (!mounted) return;
     setState(() {
       _match = match;
@@ -103,6 +112,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
       _innings = views;
       _squad = squad;
       _mvp = mvp;
+      _badges = badges;
       _loading = false;
     });
   }
@@ -743,8 +753,133 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
         const SizedBox(height: 16),
         const SectionHeader(title: 'Heroes of the match'),
         _heroes(context),
+        if (_starPerformers.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          const SectionHeader(title: 'Star performers'),
+          for (final player in _starPerformers)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => showMvpBreakdownSheet(context, player),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainer,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 17,
+                        backgroundColor: scheme.surfaceContainerHigh,
+                        child: Text(
+                          player.name.substring(0, 1).toUpperCase(),
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              player.name,
+                              maxLines: 1,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              player.componentsText,
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 9,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        player.totalText,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 16,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+        if (_badges.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          const SectionHeader(title: 'Badges unlocked'),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              for (final badge in _badges)
+                SizedBox(
+                  width: 92,
+                  child: Column(
+                    children: [
+                      AchievementBadge(
+                        icon: badge.icon,
+                        color: badge.color,
+                        imageUrl: badge.imageUrl,
+                        size: 62,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        badge.name,
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        badge.playerName,
+                        maxLines: 1,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 8.5,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
       ],
     );
+  }
+
+  List<MvpPlayer> get _starPerformers {
+    final potm = _mvp.playerOfMatch?.playerId;
+    return _mvp.players
+        .where((player) => player.playerId != potm && player.total > 0)
+        .take(4)
+        .toList();
   }
 
   Widget _inningsRow(BuildContext context, _InningsView view) {

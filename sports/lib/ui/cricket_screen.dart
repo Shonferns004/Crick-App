@@ -351,7 +351,7 @@ class _CricketScreenState extends State<CricketScreen> {
                 ),
               ),
               subtitle: Text(
-                '${r.runs} runs Ã‚Â· ${r.wickets} wkts',
+                '${r.runs} runs · ${r.wickets} wkts',
                 style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
               ),
               trailing: Text(

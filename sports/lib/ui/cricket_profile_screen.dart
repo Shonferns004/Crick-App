@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../data/cricket_career.dart';
+import '../data/badge_api.dart';
 import '../data/discovery_api.dart';
 import '../data/models.dart';
 import '../domain/live_score.dart';
 import '../state/app_state.dart';
 import 'discover_screen.dart';
+import 'achievement_badge.dart';
 import 'player_performance_screen.dart';
 import 'stats_screen.dart';
 import 'match_center_screen.dart';
@@ -35,6 +37,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
   Map<String, LiveScore> _scores = {};
   List<DiscoveryUser> _following = [];
   List<DiscoveryUser> _followers = [];
+  List<AwardedBadge> _badges = [];
 
   bool _loading = true;
   bool _started = false;
@@ -92,6 +95,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
 
       var following = <DiscoveryUser>[];
       var followers = <DiscoveryUser>[];
+      var badges = <AwardedBadge>[];
       if (token != null && app.userId.isNotEmpty) {
         try {
           final results = await Future.wait([
@@ -102,6 +106,11 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
           followers = results[1].items;
         } catch (_) {
           // Connections stay empty when the social API is unreachable.
+        }
+        try {
+          badges = await BadgeApi().mine(token);
+        } catch (_) {
+          // Badges are optional context.
         }
       }
 
@@ -115,6 +124,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
         _scores = scores;
         _following = following;
         _followers = followers;
+        _badges = badges;
         _loading = false;
         _error = null;
       });
@@ -376,7 +386,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
                         child: Text(
                           player.teamId == null
                               ? player.name
-                              : '${player.name} Ã‚Â· ${_teams[player.teamId]?.shortName ?? ''}',
+                              : '${player.name} · ${_teams[player.teamId]?.shortName ?? ''}',
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -623,7 +633,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
       if (_city.isNotEmpty) _city,
       if (_followerCount > 0) '$_followerCount followers',
       if (_followingCount > 0) '$_followingCount following',
-    ].join(' Ã‚Â· ');
+    ].join(' · ');
     final skills = [
       _role,
       _battingStyle,
@@ -1074,8 +1084,83 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
       children: [
+        const SectionHeader(title: 'Unlocked'),
+        const SizedBox(height: 8),
+        if (_badges.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainer,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(
+              children: [
+                Icon(
+                  Icons.workspace_premium_outlined,
+                  size: 34,
+                  color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'No badges yet',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Fifties, three-fors and landmark milestones unlock medals '
+                  'when a match finishes.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1.4,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          Wrap(
+            spacing: 10,
+            runSpacing: 14,
+            children: [
+              for (final badge in _badges)
+                SizedBox(
+                  width: 88,
+                  child: Column(
+                    children: [
+                      AchievementBadge(
+                        icon: badge.icon,
+                        color: badge.color,
+                        imageUrl: badge.imageUrl,
+                        size: 62,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        badge.name,
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (badge.earnedDate != null)
+                        Text(
+                          _dayLabel(badge.earnedDate!),
+                          style: TextStyle(
+                            fontSize: 8.5,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        const SizedBox(height: 18),
         SectionHeader(
-          title: 'Batting badges',
+          title: 'Progress',
           action: TextButton(
             onPressed: _editProfile,
             child: const Text('Link player'),
@@ -1135,9 +1220,9 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
         moments.add(
           _Moment(
             icon: Icons.local_fire_department_rounded,
-            title: 'Hundred Ã¢â‚¬â€ ${item.runs}',
+            title: 'Hundred — ${item.runs}',
             subtitle:
-                '${item.teamName} vs ${item.opponentName} Ã‚Â· ${item.balls} balls',
+                '${item.teamName} vs ${item.opponentName} · ${item.balls} balls',
             date: item.date,
             weight: 4,
             matchId: item.matchId,
@@ -1147,9 +1232,9 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
         moments.add(
           _Moment(
             icon: Icons.bolt_rounded,
-            title: 'Fifty Ã¢â‚¬â€ ${item.runs}',
+            title: 'Fifty — ${item.runs}',
             subtitle:
-                '${item.teamName} vs ${item.opponentName} Ã‚Â· ${item.sixes} sixes',
+                '${item.teamName} vs ${item.opponentName} · ${item.sixes} sixes',
             date: item.date,
             weight: 3,
             matchId: item.matchId,
@@ -1370,7 +1455,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Played ${teamMatches.length}  Ã‚Â·  Won $won  Ã‚Â·  Lost $lost',
+                                'Played ${teamMatches.length}  ·  Won $won  ·  Lost $lost',
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   color: scheme.onSurfaceVariant,
@@ -1483,7 +1568,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
                                   if (user.role.isNotEmpty) user.role,
                                   if (user.city.isNotEmpty) user.city,
                                   '@${user.username}',
-                                ].join(' Ã‚Â· '),
+                                ].join(' · '),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -1923,7 +2008,7 @@ class _ProfileMatchCard extends StatelessWidget {
       _dateLabel(match.createdAt),
       '${match.overs} Ov',
       if (match.venue.isNotEmpty) match.venue,
-    ].where((part) => part.isNotEmpty).join(' Ã‚Â· ');
+    ].where((part) => part.isNotEmpty).join(' · ');
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -2256,7 +2341,7 @@ class _AwardCard extends StatelessWidget {
                 [
                   if (innings.tournament.isNotEmpty) innings.tournament,
                   if (innings.date != null) _date(innings.date!),
-                ].join(' Ã‚Â· '),
+                ].join(' · '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 9.5, color: scheme.onSurfaceVariant),
@@ -2345,7 +2430,7 @@ class _BadgeGroup extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  '$title Ã‚Â· ${unlocked.length}/${thresholds.length}',
+                  '$title · ${unlocked.length}/${thresholds.length}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(

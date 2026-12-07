@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { requireAuth } from './auth.js';
 import { many, newId, now, one, q } from './db.js';
 import { aggregateMvp, computeMatchMvp } from './mvp.js';
+import { loadMvpConfig } from './mvp_config.js';
 
 export const tournamentApi = Router();
 
@@ -335,6 +336,7 @@ tournamentApi.get(
       [tournament.name],
     );
     const results = [];
+    const config = await loadMvpConfig();
     for (const match of matches) {
       const innings = await many(
         'SELECT * FROM innings WHERE match_id = $1 ORDER BY number',
@@ -379,6 +381,7 @@ tournamentApi.get(
           eventsByInnings,
           players,
           matchPlayers,
+          config,
         }),
       );
     }

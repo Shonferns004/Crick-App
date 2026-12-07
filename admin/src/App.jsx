@@ -3,6 +3,7 @@ import { adminLogin, api, clearSession, defaultBase, fmtDate, persist, savedKey 
 import Overlays from './Overlays.jsx';
 import Scoring from './Scoring.jsx';
 import DiscoveryAnalytics from './DiscoveryAnalytics.jsx';
+import Badges from './Badges.jsx';
 
 /* ------------------------------------------------------------------ login */
 
@@ -454,6 +455,7 @@ const TABS = [
   ['overlays', 'Overlays'],
   ['scoring', 'Scoring'],
   ['discovery', 'Discovery'],
+  ['badges', 'Badges'],
   ['matches', 'Matches'],
   ['users', 'Users'],
   ['orders', 'Orders'],
@@ -475,7 +477,7 @@ export default function App() {
 
   const load = useCallback(async () => {
     if (!authed) return;
-    if (tab === 'overlays' || tab === 'scoring' || tab === 'discovery') {
+    if (tab === 'overlays' || tab === 'scoring' || tab === 'discovery' || tab === 'badges') {
       setData([]);
       setLoading(false);
       return;
@@ -578,6 +580,7 @@ export default function App() {
         {data && tab === 'overlays' && <Overlays base={base} notify={notify} />}
         {data && tab === 'scoring' && <Scoring base={base} notify={notify} />}
         {data && tab === 'discovery' && <DiscoveryAnalytics base={base} notify={notify} />}
+        {data && tab === 'badges' && <Badges base={base} notify={notify} />}
         {data && tab === 'matches' && <Matches rows={data} onChanged={load} notify={notify} base={base} />}
         {data && tab === 'users' && <Users rows={data} />}
         {data && tab === 'orders' && <Orders rows={data} />}
@@ -587,3 +590,4 @@ export default function App() {
     </div>
   );
 }
+

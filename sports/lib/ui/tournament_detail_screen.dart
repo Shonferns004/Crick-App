@@ -303,7 +303,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${_matches.length} match${_matches.length == 1 ? '' : 'es'} Ã‚Â· ${_tournament.category}',
+                  '${_matches.length} match${_matches.length == 1 ? '' : 'es'} · ${_tournament.category}',
                   style: TextStyle(
                     fontSize: 10.5,
                     color: scheme.onSurfaceVariant,
@@ -504,7 +504,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                   _dayLabel(match.createdAt),
                   '${match.overs} Ov',
                   if (match.venue.isNotEmpty) match.venue,
-                ].join(' Ã‚Â· '),
+                ].join(' · '),
                 maxLines: 2,
                 style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
               ),
@@ -824,7 +824,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
             .map(
               (row) => (
                 name: row.name,
-                detail: '${row.wickets} wkts Â· ${row.economyText} econ',
+                detail: '${row.wickets} wkts · ${row.economyText} econ',
               ),
             )
       else if (mode == 2)
@@ -837,7 +837,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
             .map(
               (row) => (
                 name: row.name,
-                detail: '${row.runs} runs Â· ${row.strikeRateText} SR',
+                detail: '${row.runs} runs · ${row.strikeRateText} SR',
               ),
             ),
     ];

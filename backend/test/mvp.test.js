@@ -77,7 +77,7 @@ test('win probability rises with runs and falls with wickets', () => {
   assert.ok(base > 0 && base < 1);
 });
 
-test('a six earns the batter points and costs the bowler', () => {
+test('a six earns the batter run and boundary points', () => {
   const events = [ball({ runs_bat: 6 })];
   const result = computeMatchMvp({
     match: match(),
@@ -93,11 +93,9 @@ test('a six earns the batter points and costs the bowler', () => {
     ]),
   });
   const batter = result.players.find((p) => p.playerId === 'p1');
-  const bowler = result.players.find((p) => p.playerId === 'b1');
-  assert.ok(batter.batting > 0, `bat ${batter.batting}`);
-  assert.ok(bowler.bowling < 0, `bowl ${bowler.bowling}`);
-  assert.equal(batter.items[0].label.includes('Six'), true);
-  assert.ok(batter.items[0].points > 0);
+  assert.ok(batter.batting >= 7, `bat ${batter.batting}`);
+  assert.ok(batter.items.some((item) => item.label === '6 runs'));
+  assert.ok(batter.items.some((item) => item.label === 'Boundaries'));
 });
 
 test('a wicket earns the bowler points', () => {

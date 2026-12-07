@@ -8,6 +8,8 @@ import { buildOverlayStats } from './overlaystats.js';
 import { packageApi } from './packages.js';
 import { discoveryApi, ensureUsername } from './discovery.js';
 import { tournamentApi } from './tournaments.js';
+import { badgeApi, awardMatch } from './badges.js';
+import { loadMvpConfig } from './mvp_config.js';
 import { aggregateMvp, computeMatchMvp } from './mvp.js';
 
 export const api = Router();
@@ -20,6 +22,9 @@ api.use(discoveryApi);
 
 // Tournament setup: create, edit, rounds/groups, sponsors and heroes.
 api.use(tournamentApi);
+
+// MVP awards, achievement badges and their admin tooling.
+api.use(badgeApi);
 
 /** Express 4 does not forward async rejections; wrap every handler. */
 const h = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -553,6 +558,7 @@ api.get('/matches/:id/mvp', h(async (req, res) => {
       eventsByInnings,
       players,
       matchPlayers,
+      config: await loadMvpConfig(),
     }),
   );
 }));
@@ -928,6 +934,7 @@ api.post('/matches/:id/balls', requireAuth, h(async (req, res) => {
         ? `${(await teamById(innings.batting_team_id))?.shortName ?? 'Chasing side'} won`
         : `${(await teamById(first.batting_team_id))?.shortName ?? 'Batting side'} won by ${(score.target ?? 1) - 1 - score.runs} runs`;
       await q("UPDATE matches SET status = 'completed', result_text = $1 WHERE id = $2", [result, match.id]);
+      void awardMatch(match.id).catch(() => {});
     }
   }
 
@@ -1301,6 +1308,7 @@ async function manualScore(matchId, body = {}) {
           ? `${(await teamById(innings.batting_team_id))?.shortName ?? 'Chasing side'} won`
           : `${(await teamById(first.batting_team_id))?.shortName ?? 'Batting side'} won by ${(nextScore.target ?? 1) - 1 - nextScore.runs} runs`;
       await q("UPDATE matches SET status = 'completed', result_text = $1 WHERE id = $2", [result, match.id]);
+      void awardMatch(match.id).catch(() => {});
     }
   }
 

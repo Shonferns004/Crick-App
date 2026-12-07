@@ -237,8 +237,8 @@ class _HomeScreenState extends State<HomeScreen>
           color: AppColors.red,
           title: '$nameA vs $nameB',
           body: current == null
-              ? 'Match in progress ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â tap to continue scoring'
-              : '${current.text} (${current.overs} ov) Ãƒâ€šÃ‚Â· tap to continue',
+              ? 'Match in progress — tap to continue scoring'
+              : '${current.text} (${current.overs} ov) · tap to continue',
           live: true,
           onTap: () {
             Navigator.of(context).pop();
@@ -256,7 +256,7 @@ class _HomeScreenState extends State<HomeScreen>
           color: AppColors.green,
           title: '$nameA vs $nameB',
           body: m.resultText.isEmpty
-              ? 'Match completed ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â scorecard ready'
+              ? 'Match completed — scorecard ready'
               : m.resultText,
           onTap: () {
             Navigator.of(context).pop();
@@ -993,7 +993,7 @@ class _HomeScreenState extends State<HomeScreen>
         '${resultDateLabel(match.createdAt)}  |  ${match.overs} Ov.'
         '${match.venue.isEmpty ? '' : '  |  ${match.venue}'}';
     final top =
-        '${match.venue.isEmpty ? 'Local ground' : match.venue}  Ãƒâ€šÃ‚Â·  '
+        '${match.venue.isEmpty ? 'Local ground' : match.venue}  ·  '
         '${teamA?.shortName ?? 'A'} vs ${teamB?.shortName ?? 'B'}';
 
     return Container(
@@ -1617,7 +1617,7 @@ class _HomeScreenState extends State<HomeScreen>
                     Text(
                       needsTeams
                           ? 'Add two squads to begin'
-                          : 'Ball by ball Ãƒâ€šÃ‚Â· works offline',
+                          : 'Ball by ball · works offline',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

@@ -143,7 +143,7 @@ class _TournamentFormScreenState extends State<TournamentFormScreen> {
           autofocus: true,
           keyboardType: TextInputType.url,
           decoration: const InputDecoration(
-            hintText: 'https://â€¦',
+            hintText: 'https://…',
             helperText: 'Paste a link to the image',
           ),
         ),

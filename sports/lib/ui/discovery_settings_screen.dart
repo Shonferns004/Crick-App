@@ -346,7 +346,7 @@ class _DiscoverySettingsScreenState extends State<DiscoverySettingsScreen> {
                       maxLength: 280,
                       decoration: const InputDecoration(
                         labelText: 'Cricket bio',
-                        hintText: 'Batter, weekend captain, T20 loverâ€¦',
+                        hintText: 'Batter, weekend captain, T20 lover…',
                       ),
                     ),
                   ],

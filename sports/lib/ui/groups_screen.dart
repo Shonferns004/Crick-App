@@ -283,7 +283,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
                                             ),
                                           ),
                                           Text(
-                                            '${group.memberCount} member${group.memberCount == 1 ? '' : 's'}${group.city.isEmpty ? '' : ' Â· ${group.city}'}',
+                                            '${group.memberCount} member${group.memberCount == 1 ? '' : 's'}${group.city.isEmpty ? '' : ' · ${group.city}'}',
                                             style: TextStyle(
                                               fontSize: 10.5,
                                               color: scheme.onSurfaceVariant,
@@ -446,7 +446,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                               ),
                             ),
                             Text(
-                              '${_group.memberCount} member${_group.memberCount == 1 ? '' : 's'}${_group.city.isEmpty ? '' : ' Â· ${_group.city}'}',
+                              '${_group.memberCount} member${_group.memberCount == 1 ? '' : 's'}${_group.city.isEmpty ? '' : ' · ${_group.city}'}',
                               style: TextStyle(
                                 fontSize: 11,
                                 color: scheme.onSurfaceVariant,
@@ -513,7 +513,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                       if (member.groupRole == 'owner') 'Owner',
                       if (member.role.isNotEmpty) member.role,
                       '@${member.username}',
-                    ].join(' Â· '),
+                    ].join(' · '),
                     style: TextStyle(
                       fontSize: 10.5,
                       color: scheme.onSurfaceVariant,

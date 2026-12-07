@@ -3,16 +3,28 @@ import 'package:cricket_app/domain/scoring_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const engine = ScoringEngine();
-const order = ['bat1', 'bat2', 'bat3', 'bat4', 'bat5', 'bat6', 'bat7', 'bat8', 'bat9', 'bat10', 'bat11'];
+const order = [
+  'bat1',
+  'bat2',
+  'bat3',
+  'bat4',
+  'bat5',
+  'bat6',
+  'bat7',
+  'bat8',
+  'bat9',
+  'bat10',
+  'bat11',
+];
 
 Innings innings({int? target}) => Innings(
-      id: 'i1',
-      matchId: 'm1',
-      battingTeamId: 't1',
-      bowlingTeamId: 't2',
-      number: 1,
-      target: target,
-    );
+  id: 'i1',
+  matchId: 'm1',
+  battingTeamId: 't1',
+  bowlingTeamId: 't2',
+  number: 1,
+  target: target,
+);
 
 BallEvent ball({
   required int seq,
@@ -24,21 +36,20 @@ BallEvent ball({
   ExtraType type = ExtraType.none,
   WicketType? wicket,
   String? dismissed,
-}) =>
-    BallEvent(
-      id: 'e$seq',
-      inningsId: 'i1',
-      seq: seq,
-      batterId: batter,
-      nonStrikerId: nonStriker,
-      bowlerId: bowler,
-      runsBat: runs,
-      extraRuns: extras,
-      extraType: type,
-      isWicket: wicket != null,
-      wicketType: wicket,
-      dismissedPlayerId: dismissed,
-    );
+}) => BallEvent(
+  id: 'e$seq',
+  inningsId: 'i1',
+  seq: seq,
+  batterId: batter,
+  nonStrikerId: nonStriker,
+  bowlerId: bowler,
+  runsBat: runs,
+  extraRuns: extras,
+  extraType: type,
+  isWicket: wicket != null,
+  wicketType: wicket,
+  dismissedPlayerId: dismissed,
+);
 
 void main() {
   test('counts a simple over and swaps strike at the end', () {
@@ -50,7 +61,12 @@ void main() {
       ball(seq: 5, batter: 'bat1', nonStriker: 'bat2', runs: 0),
       ball(seq: 6, batter: 'bat2', nonStriker: 'bat1', runs: 0),
     ];
-    final s = engine.compute(innings: innings(), battingOrder: order, events: events, oversLimit: 20);
+    final s = engine.compute(
+      innings: innings(),
+      battingOrder: order,
+      events: events,
+      oversLimit: 20,
+    );
     expect(s.runs, 1);
     expect(s.legalBalls, 6);
     expect(s.oversText, '1.0');
@@ -84,7 +100,11 @@ void main() {
     expect(s.runs, 2);
     expect(s.extrasBye, 2);
     expect(s.currentBowler!.runs, 0);
-    expect(s.strikerId, 'bat1', reason: 'two byes is an even number, so the strike does not change');
+    expect(
+      s.strikerId,
+      'bat1',
+      reason: 'two byes is an even number, so the strike does not change',
+    );
   });
 
   test('wicket brings the next batter in at the same end', () {
@@ -121,14 +141,21 @@ void main() {
     // 10 wickets with 11 batters.
     for (var i = 0; i < 10; i++) {
       seq++;
-      events.add(ball(
-        seq: seq,
-        batter: 'bat${i + 1}',
-        nonStriker: 'bat${i + 2}',
-        wicket: WicketType.bowled,
-      ));
+      events.add(
+        ball(
+          seq: seq,
+          batter: 'bat${i + 1}',
+          nonStriker: 'bat${i + 2}',
+          wicket: WicketType.bowled,
+        ),
+      );
     }
-    final s = engine.compute(innings: innings(), battingOrder: order, events: events, oversLimit: 20);
+    final s = engine.compute(
+      innings: innings(),
+      battingOrder: order,
+      events: events,
+      oversLimit: 20,
+    );
     expect(s.wickets, 10);
     expect(s.isComplete, isTrue);
     expect(s.completionReason, 'all out');
