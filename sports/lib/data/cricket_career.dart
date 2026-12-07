@@ -6,6 +6,7 @@ import 'repository.dart';
 class CareerInnings {
   const CareerInnings({
     required this.matchId,
+    required this.inningsId,
     required this.matchLabel,
     required this.date,
     required this.tournament,
@@ -19,6 +20,7 @@ class CareerInnings {
     required this.fours,
     required this.sixes,
     required this.isOut,
+    required this.dismissal,
     required this.matchOvers,
     required this.resultText,
     required this.isWin,
@@ -26,6 +28,7 @@ class CareerInnings {
   });
 
   final String matchId;
+  final String inningsId;
   final String matchLabel;
   final DateTime? date;
   final String tournament;
@@ -39,6 +42,7 @@ class CareerInnings {
   final int fours;
   final int sixes;
   final bool isOut;
+  final String dismissal;
   final int matchOvers;
   final String resultText;
   final bool isWin;
@@ -48,6 +52,131 @@ class CareerInnings {
 
   String get strikeRateText =>
       balls == 0 ? '—' : ((runs / balls) * 100).toStringAsFixed(0);
+
+  /// Short dismissal label, e.g. "Caught", "Bowled", "Run out".
+  String get outLabel {
+    if (!isOut) return 'Not out';
+    final lower = dismissal.toLowerCase();
+    if (lower.startsWith('caught')) return 'Caught';
+    if (lower.startsWith('bowled')) return 'Bowled';
+    if (lower.startsWith('lbw')) return 'LBW';
+    if (lower.startsWith('run out')) return 'Run out';
+    if (lower.startsWith('stumped')) return 'Stumped';
+    if (lower.startsWith('hit wicket')) return 'Hit wicket';
+    return dismissal.isEmpty ? 'Out' : dismissal.split(' (').first;
+  }
+}
+
+/// One innings of bowling by the player.
+class BowlingInnings {
+  const BowlingInnings({
+    required this.matchId,
+    required this.matchLabel,
+    required this.date,
+    required this.teamName,
+    required this.opponentName,
+    required this.balls,
+    required this.runs,
+    required this.wickets,
+    required this.maidens,
+    required this.fours,
+    required this.sixes,
+    required this.dotBalls,
+    required this.resultText,
+  });
+
+  final String matchId;
+  final String matchLabel;
+  final DateTime? date;
+  final String teamName;
+  final String opponentName;
+  final int balls;
+  final int runs;
+  final int wickets;
+  final int maidens;
+  final int fours;
+  final int sixes;
+  final int dotBalls;
+  final String resultText;
+
+  String get oversText => '${balls ~/ 6}.${balls % 6}';
+
+  /// Cricket convention: overs-maidens-runs-wickets.
+  String get figures => '$oversText-$maidens-$runs-$wickets';
+
+  String get economyText =>
+      balls == 0 ? '—' : (runs / (balls / 6)).toStringAsFixed(2);
+}
+
+class BowlingCareer {
+  const BowlingCareer({
+    required this.innings,
+    required this.balls,
+    required this.runs,
+    required this.wickets,
+    required this.maidens,
+    required this.dotBalls,
+    required this.fours,
+    required this.sixes,
+    required this.caught,
+    required this.bowled,
+    required this.lbw,
+    required this.stumped,
+    required this.bestWickets,
+    required this.bestRuns,
+    required this.recent,
+  });
+
+  final int innings;
+  final int balls;
+  final int runs;
+  final int wickets;
+  final int maidens;
+  final int dotBalls;
+  final int fours;
+  final int sixes;
+  final int caught;
+  final int bowled;
+  final int lbw;
+  final int stumped;
+  final int bestWickets;
+  final int bestRuns;
+  final List<BowlingInnings> recent;
+
+  bool get hasBowled => innings > 0;
+
+  double get overs => balls / 6;
+
+  String get oversText => '${balls ~/ 6}.${balls % 6}';
+
+  String get economyText =>
+      balls == 0 ? '—' : (runs / (balls / 6)).toStringAsFixed(2);
+
+  String get averageText =>
+      wickets == 0 ? '—' : (runs / wickets).toStringAsFixed(2);
+
+  String get strikeRateText =>
+      wickets == 0 ? '—' : (balls / wickets).toStringAsFixed(1);
+
+  String get bestText => innings == 0 ? '—' : '$bestWickets/$bestRuns';
+
+  static const empty = BowlingCareer(
+    innings: 0,
+    balls: 0,
+    runs: 0,
+    wickets: 0,
+    maidens: 0,
+    dotBalls: 0,
+    fours: 0,
+    sixes: 0,
+    caught: 0,
+    bowled: 0,
+    lbw: 0,
+    stumped: 0,
+    bestWickets: 0,
+    bestRuns: 0,
+    recent: [],
+  );
 }
 
 /// Career batting totals for the player linked to the account.
@@ -75,6 +204,7 @@ class CricketCareer {
     required this.recent,
     required this.matchIds,
     required this.winners,
+    required this.bowling,
   });
 
   final String linkedPlayerId;
@@ -99,6 +229,7 @@ class CricketCareer {
   final List<CareerInnings> recent;
   final Set<String> matchIds;
   final Map<String, String?> winners;
+  final BowlingCareer bowling;
 
   bool get isLinked => linkedPlayerId.isNotEmpty;
 
@@ -137,6 +268,7 @@ class CricketCareer {
     recent: [],
     matchIds: {},
     winners: {},
+    bowling: BowlingCareer.empty,
   );
 
   /// Replays every innings the linked player appears in.
@@ -167,11 +299,19 @@ class CricketCareer {
 
     const engine = ScoringEngine();
     final collected = <CareerInnings>[];
+    final bowlingInnings = <BowlingInnings>[];
     final playedMatchIds = <String>{};
     final winners = <String, String?>{};
     var matchesPlayed = 0;
     var wins = 0;
     var losses = 0;
+    var bowlingBalls = 0, bowlingRuns = 0, bowlingWickets = 0;
+    var bowlingMaidens = 0, bowlingDots = 0, bowlingFours = 0, bowlingSixes = 0;
+    var bowlingCaught = 0,
+        bowlingBowled = 0,
+        bowlingLbw = 0,
+        bowlingStumped = 0;
+    var bestBowlerWickets = 0, bestBowlerRuns = 0;
 
     for (final match in matches) {
       final squad = await repo.getMatchPlayers(match.id);
@@ -200,6 +340,81 @@ class CricketCareer {
             target: innings.target,
           ),
         );
+
+        // Bowling: same ball log, filtered to this player as the bowler.
+        final delivered = events.where((e) => e.bowlerId == resolvedId);
+        if (delivered.isEmpty) continue;
+        var bBalls = 0, bRuns = 0, bWkts = 0, bMaidens = 0;
+        var bFours = 0, bSixes = 0, bDots = 0;
+        var overBalls = 0, overRuns = 0;
+        for (final e in delivered) {
+          final isWide = e.extraType == ExtraType.wide;
+          final isNoBall = e.extraType == ExtraType.noBall;
+          final batRuns = (e.extraType == ExtraType.none || isNoBall)
+              ? e.runsBat
+              : 0;
+          final conceded = batRuns + (isWide || isNoBall ? e.extraRuns : 0);
+          bRuns += conceded;
+          overRuns += conceded;
+          if (batRuns == 4) bFours++;
+          if (batRuns == 6) bSixes++;
+          if (conceded == 0 && !isWide) bDots++;
+          if (!isWide && !isNoBall) {
+            bBalls++;
+            overBalls++;
+            if (overBalls == 6) {
+              if (overRuns == 0) bMaidens++;
+              overBalls = 0;
+              overRuns = 0;
+            }
+          }
+          if (e.isWicket) {
+            if (e.wicketType?.creditedToBowler == true) bWkts++;
+            switch (e.wicketType) {
+              case WicketType.caught:
+                bowlingCaught++;
+              case WicketType.bowled:
+                bowlingBowled++;
+              case WicketType.lbw:
+                bowlingLbw++;
+              case WicketType.stumped:
+                bowlingStumped++;
+              default:
+                break;
+            }
+          }
+        }
+        bowlingInnings.add(
+          BowlingInnings(
+            matchId: match.id,
+            matchLabel: match.tournament.isEmpty
+                ? 'Individual Match'
+                : match.tournament,
+            date: match.createdAt,
+            teamName: teams[innings.bowlingTeamId]?.name ?? 'My team',
+            opponentName: teams[innings.battingTeamId]?.name ?? 'Opponent',
+            balls: bBalls,
+            runs: bRuns,
+            wickets: bWkts,
+            maidens: bMaidens,
+            fours: bFours,
+            sixes: bSixes,
+            dotBalls: bDots,
+            resultText: match.resultText,
+          ),
+        );
+        bowlingBalls += bBalls;
+        bowlingRuns += bRuns;
+        bowlingWickets += bWkts;
+        bowlingMaidens += bMaidens;
+        bowlingDots += bDots;
+        bowlingFours += bFours;
+        bowlingSixes += bSixes;
+        if (bWkts > bestBowlerWickets ||
+            (bWkts == bestBowlerWickets && bRuns < bestBowlerRuns)) {
+          bestBowlerWickets = bWkts;
+          bestBowlerRuns = bRuns;
+        }
       }
 
       String? winnerId;
@@ -228,6 +443,7 @@ class CricketCareer {
         collected.add(
           CareerInnings(
             matchId: match.id,
+            inningsId: state.innings.id,
             matchLabel: match.tournament.isEmpty
                 ? 'Individual Match'
                 : match.tournament,
@@ -243,6 +459,7 @@ class CricketCareer {
             fours: stat.fours,
             sixes: stat.sixes,
             isOut: stat.isOut,
+            dismissal: stat.dismissal,
             matchOvers: match.overs,
             resultText: match.resultText,
             isWin: isWin,
@@ -312,6 +529,23 @@ class CricketCareer {
       recent: collected,
       matchIds: playedMatchIds,
       winners: winners,
+      bowling: BowlingCareer(
+        innings: bowlingInnings.length,
+        balls: bowlingBalls,
+        runs: bowlingRuns,
+        wickets: bowlingWickets,
+        maidens: bowlingMaidens,
+        dotBalls: bowlingDots,
+        fours: bowlingFours,
+        sixes: bowlingSixes,
+        caught: bowlingCaught,
+        bowled: bowlingBowled,
+        lbw: bowlingLbw,
+        stumped: bowlingStumped,
+        bestWickets: bestBowlerWickets,
+        bestRuns: bestBowlerRuns,
+        recent: bowlingInnings,
+      ),
     );
   }
 }

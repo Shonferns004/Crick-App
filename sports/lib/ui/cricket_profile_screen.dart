@@ -9,6 +9,7 @@ import '../data/models.dart';
 import '../domain/live_score.dart';
 import '../state/app_state.dart';
 import 'discover_screen.dart';
+import 'player_performance_screen.dart';
 import 'scorecard_screen.dart';
 import 'stats_screen.dart';
 import 'theme.dart';
@@ -717,8 +718,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     visualDensity: VisualDensity.compact,
                   ),
-                  onPressed: () =>
-                      _open(const StatsScreen(title: 'My Performance')),
+                  onPressed: () => _open(const PlayerPerformanceScreen()),
                   icon: const Icon(Icons.auto_graph_rounded, size: 16),
                   label: const Text('Insights', style: TextStyle(fontSize: 12)),
                 ),

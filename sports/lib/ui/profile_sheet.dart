@@ -12,6 +12,7 @@ import 'discover_screen.dart';
 import 'discovery_settings_screen.dart';
 import 'groups_screen.dart';
 import 'notifications_screen.dart';
+import 'player_performance_screen.dart';
 import 'stats_screen.dart';
 import 'store_screen.dart';
 import 'teams_screen.dart';
@@ -361,7 +362,7 @@ class _ProfileSheetState extends State<ProfileSheet> {
           context,
           Icons.insights_outlined,
           'My Performance',
-          () => _push(context, const StatsScreen(title: 'My Performance')),
+          () => _push(context, const PlayerPerformanceScreen()),
         ),
         _divider(scheme),
         _tile(
