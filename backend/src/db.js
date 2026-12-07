@@ -187,6 +187,7 @@ export async function initDb() {
     '001_overlays.sql',
     '002_social_discovery.sql',
     '003_discovery_indexes.sql',
+    '004_tournaments.sql',
   ]) {
     await pool.query(readFileSync(join(migrationsDir, file), 'utf8'));
   }

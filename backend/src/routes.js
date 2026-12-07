@@ -7,6 +7,7 @@ import { computeInnings } from './score.js';
 import { buildOverlayStats } from './overlaystats.js';
 import { packageApi } from './packages.js';
 import { discoveryApi, ensureUsername } from './discovery.js';
+import { tournamentApi } from './tournaments.js';
 
 export const api = Router();
 
@@ -15,6 +16,9 @@ api.use(packageApi);
 
 // Follow-only social discovery: suggestions, follows, profiles and settings.
 api.use(discoveryApi);
+
+// Tournament setup: create, edit, rounds/groups, sponsors and heroes.
+api.use(tournamentApi);
 
 /** Express 4 does not forward async rejections; wrap every handler. */
 const h = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
