@@ -1043,9 +1043,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
           ),
         );
       }
-      if (batting.isNotEmpty &&
-          batting.first.batting > 0 &&
-          batting.first.playerId != potm?.playerId) {
+      if (batting.isNotEmpty && batting.first.batting > 0) {
         cards.add(
           _MvpHeroCard(
             label: 'Best batter',
@@ -1060,10 +1058,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
           ),
         );
       }
-      if (bowling.isNotEmpty &&
-          bowling.first.bowling > 0 &&
-          bowling.first.playerId != potm?.playerId &&
-          bowling.first.playerId != batting.first.playerId) {
+      if (bowling.isNotEmpty && bowling.first.bowling > 0) {
         cards.add(
           _MvpHeroCard(
             label: 'Best bowler',
