@@ -8,6 +8,7 @@ import '../data/tournament_stats.dart';
 import '../state/app_state.dart';
 import 'go_live_screen.dart';
 import 'match_setup_screen.dart';
+import 'mvp_breakdown_sheet.dart';
 import 'scorecard_screen.dart';
 import 'teams_screen.dart';
 import 'theme.dart';
@@ -813,6 +814,9 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
   // ------------------------------------------------------------- leaderboard
   Widget _leaderboardTab(ColorScheme scheme) {
     final mode = _boardMode;
+    final mvpRows = mode == 2
+        ? _mvp.players.where((row) => row.total > 0).toList()
+        : const <MvpPlayer>[];
     final rows = <({String name, String detail})>[
       if (mode == 1)
         ..._stats.topBowling
@@ -820,20 +824,20 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
             .map(
               (row) => (
                 name: row.name,
-                detail: '${row.wickets} wkts Â· ${row.economyText} econ',
+                detail: '${row.wickets} wkts · ${row.economyText} econ',
               ),
             )
       else if (mode == 2)
-        ..._mvp.players
-            .where((row) => row.total > 0)
-            .map((row) => (name: row.name, detail: '${row.totalText} pts'))
+        ...mvpRows.map(
+          (row) => (name: row.name, detail: '${row.totalText} pts'),
+        )
       else
         ..._stats.topBatting
             .where((row) => row.innings > 0)
             .map(
               (row) => (
                 name: row.name,
-                detail: '${row.runs} runs Â· ${row.strikeRateText} SR',
+                detail: '${row.runs} runs · ${row.strikeRateText} SR',
               ),
             ),
     ];
@@ -897,44 +901,65 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
           )
         else
           for (var i = 0; i < rows.length; i++)
-            Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainer,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 22,
-                    child: Text(
-                      '${i + 1}',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: scheme.onSurfaceVariant,
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: mode == 2 && i < mvpRows.length
+                  ? () => showMvpBreakdownSheet(
+                      context,
+                      mvpRows[i],
+                      subtitle: 'Tournament MVP',
+                    )
+                  : null,
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 22,
+                      child: Text(
+                        '${i + 1}',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      rows[i].name,
-                      maxLines: 1,
+                    Expanded(
+                      child: Text(
+                        rows[i].name,
+                        maxLines: 1,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      rows[i].detail,
                       style: const TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 11,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                  ),
-                  Text(
-                    rows[i].detail,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
+                    if (mode == 2) ...[
+                      const SizedBox(width: 2),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 16,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
       ],

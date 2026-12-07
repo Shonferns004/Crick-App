@@ -4,6 +4,82 @@ import 'package:http/http.dart' as http;
 
 import 'api_client.dart';
 
+class MvpItem {
+  const MvpItem({
+    required this.section,
+    required this.label,
+    required this.detail,
+    required this.points,
+  });
+
+  final String section;
+  final String label;
+  final String detail;
+  final double points;
+
+  factory MvpItem.fromJson(Map<String, dynamic> json) => MvpItem(
+    section: json['section']?.toString() ?? '',
+    label: json['label']?.toString() ?? '',
+    detail: json['detail']?.toString() ?? '',
+    points: (json['points'] as num?)?.toDouble() ?? 0,
+  );
+}
+
+class MvpBreakdown {
+  const MvpBreakdown({
+    required this.battingBase,
+    required this.battingSrBonus,
+    required this.wicketBase,
+    required this.milestoneBonus,
+    required this.maidenBonus,
+    required this.bowlingSrBonus,
+    required this.fieldingPoints,
+    required this.batting,
+    required this.bowling,
+    required this.fielding,
+  });
+
+  final double battingBase;
+  final double battingSrBonus;
+  final double wicketBase;
+  final double milestoneBonus;
+  final double maidenBonus;
+  final double bowlingSrBonus;
+  final double fieldingPoints;
+  final double batting;
+  final double bowling;
+  final double fielding;
+
+  static const empty = MvpBreakdown(
+    battingBase: 0,
+    battingSrBonus: 0,
+    wicketBase: 0,
+    milestoneBonus: 0,
+    maidenBonus: 0,
+    bowlingSrBonus: 0,
+    fieldingPoints: 0,
+    batting: 0,
+    bowling: 0,
+    fielding: 0,
+  );
+
+  factory MvpBreakdown.fromJson(Map<String, dynamic> json) {
+    double value(String key) => (json[key] as num?)?.toDouble() ?? 0;
+    return MvpBreakdown(
+      battingBase: value('battingBase'),
+      battingSrBonus: value('battingSrBonus'),
+      wicketBase: value('wicketBase'),
+      milestoneBonus: value('milestoneBonus'),
+      maidenBonus: value('maidenBonus'),
+      bowlingSrBonus: value('bowlingSrBonus'),
+      fieldingPoints: value('fieldingPoints'),
+      batting: value('batting'),
+      bowling: value('bowling'),
+      fielding: value('fielding'),
+    );
+  }
+}
+
 class MvpPlayer {
   const MvpPlayer({
     required this.playerId,
@@ -17,6 +93,8 @@ class MvpPlayer {
     required this.wickets,
     required this.catches,
     this.matches = 0,
+    this.items = const [],
+    this.breakdown = MvpBreakdown.empty,
   });
 
   final String playerId;
@@ -30,10 +108,12 @@ class MvpPlayer {
   final int wickets;
   final int catches;
   final int matches;
+  final List<MvpItem> items;
+  final MvpBreakdown breakdown;
 
   String get totalText => total.toStringAsFixed(2);
 
-  String get breakdown {
+  String get summaryText {
     final parts = <String>[];
     if (batting > 0) parts.add('Bat ${batting.toStringAsFixed(1)}');
     if (bowling > 0) parts.add('Bowl ${bowling.toStringAsFixed(1)}');
@@ -53,6 +133,17 @@ class MvpPlayer {
     wickets: (json['wickets'] as num?)?.toInt() ?? 0,
     catches: (json['catches'] as num?)?.toInt() ?? 0,
     matches: (json['matches'] as num?)?.toInt() ?? 0,
+    items:
+        (json['items'] as List?)
+            ?.whereType<Map>()
+            .map((e) => MvpItem.fromJson(e.cast<String, dynamic>()))
+            .toList() ??
+        const [],
+    breakdown: json['breakdown'] is Map
+        ? MvpBreakdown.fromJson(
+            (json['breakdown'] as Map).cast<String, dynamic>(),
+          )
+        : MvpBreakdown.empty,
   );
 }
 

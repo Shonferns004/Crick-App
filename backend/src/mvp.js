@@ -99,6 +99,19 @@ export function computeMatchMvp({
         balls: 0,
         wickets: 0,
         catches: 0,
+        items: [],
+        breakdown: {
+          battingBase: 0,
+          battingSrBonus: 0,
+          wicketBase: 0,
+          milestoneBonus: 0,
+          maidenBonus: 0,
+          bowlingSrBonus: 0,
+          fieldingPoints: 0,
+          maidens: 0,
+          runsConceded: 0,
+          ballsBowled: 0,
+        },
       });
     }
     return drafts.get(id);
@@ -142,10 +155,29 @@ export function computeMatchMvp({
       player.balls += entry.balls;
       const basic = entry.runs / RUNS_PER_POINT;
       player.batting += basic;
+      player.breakdown.battingBase += basic;
+      if (entry.runs > 0) {
+        player.items.push({
+          section: 'Batting',
+          label: `${entry.runs} runs`,
+          detail: `${entry.runs} ÷ 10 (${entry.balls} balls)`,
+          points: basic,
+        });
+      }
       if (teamSr > 0 && entry.balls > 0) {
         const playerSr = (entry.runs / entry.balls) * 100;
-        if (playerSr > teamSr) {
-          player.batting += (playerSr / teamSr) * srPct * basic;
+        if (playerSr > teamSr && basic > 0) {
+          const bonus = (playerSr / teamSr) * srPct * basic;
+          player.batting += bonus;
+          player.breakdown.battingSrBonus += bonus;
+          player.items.push({
+            section: 'Batting',
+            label: 'Strike-rate bonus',
+            detail:
+              `SR ${playerSr.toFixed(0)} vs team ${teamSr.toFixed(0)}` +
+              ` · ${(srPct * 100).toFixed(0)}%`,
+            points: bonus,
+          });
         }
       }
     }
@@ -192,34 +224,104 @@ export function computeMatchMvp({
 
       if (CREDITED_WICKETS.has(type)) {
         bowler.wickets += 1;
-        draft(event.bowler_id).bowling += base;
+        const wicketDraft = draft(event.bowler_id);
+        wicketDraft.bowling += base;
+        wicketDraft.breakdown.wicketBase += base;
+        wicketDraft.items.push({
+          section: 'Bowling',
+          label: `Wicket #${order}`,
+          detail:
+            `${type} · ${Math.round(wicketRuns * orderStrength(order))} base runs` +
+            ` · ${Math.round(orderStrength(order) * 100)}%`,
+          points: base,
+        });
         if ((type === 'caught' || type === 'stumped') && event.fielder_id) {
-          draft(event.fielder_id).fielding += base * 0.2;
-          draft(event.fielder_id).catches += 1;
+          const fieldDraft = draft(event.fielder_id);
+          fieldDraft.fielding += base * 0.2;
+          fieldDraft.breakdown.fieldingPoints += base * 0.2;
+          fieldDraft.catches += 1;
+          fieldDraft.items.push({
+            section: 'Fielding',
+            label: type === 'caught' ? 'Catch' : 'Stumping',
+            detail: '20% of the wicket points',
+            points: base * 0.2,
+          });
         }
       } else if (type === 'runOut' && event.fielder_id) {
-        draft(event.fielder_id).fielding += base;
-        draft(event.fielder_id).catches += 1;
+        const fieldDraft = draft(event.fielder_id);
+        fieldDraft.fielding += base;
+        fieldDraft.breakdown.fieldingPoints += base;
+        fieldDraft.catches += 1;
+        fieldDraft.items.push({
+          section: 'Fielding',
+          label: 'Run out',
+          detail: 'Full wicket points',
+          points: base,
+        });
       }
     }
 
     for (const [id, stat] of bowlers) {
       const player = draft(id);
       player.wickets += stat.wickets;
-      if (stat.wickets >= 10) player.bowling += 1.5;
-      else if (stat.wickets >= 5) player.bowling += 1.0;
-      else if (stat.wickets >= 3) player.bowling += 0.5;
+      player.breakdown.runsConceded += stat.runs;
+      player.breakdown.ballsBowled += stat.balls;
+      player.breakdown.maidens += stat.maidens;
+      if (stat.wickets >= 10) {
+        player.bowling += 1.5;
+        player.breakdown.milestoneBonus += 1.5;
+        player.items.push({
+          section: 'Bowling',
+          label: '10-wicket bonus',
+          detail: '1.5 points',
+          points: 1.5,
+        });
+      } else if (stat.wickets >= 5) {
+        player.bowling += 1.0;
+        player.breakdown.milestoneBonus += 1.0;
+        player.items.push({
+          section: 'Bowling',
+          label: '5-wicket bonus',
+          detail: '1.0 point',
+          points: 1.0,
+        });
+      } else if (stat.wickets >= 3) {
+        player.bowling += 0.5;
+        player.breakdown.milestoneBonus += 0.5;
+        player.items.push({
+          section: 'Bowling',
+          label: '3-wicket bonus',
+          detail: '0.5 point',
+          points: 0.5,
+        });
+      }
 
       if (perMaiden > 0 && stat.maidens > 0) {
-        player.bowling +=
+        const bonus =
           (stat.maidens / perMaiden) * (wicketRuns / RUNS_PER_POINT);
+        player.bowling += bonus;
+        player.breakdown.maidenBonus += bonus;
+        player.items.push({
+          section: 'Bowling',
+          label: `${stat.maidens} maiden${stat.maidens === 1 ? '' : 's'}`,
+          detail: `${perMaiden} maiden${perMaiden === 1 ? '' : 's'} = 1 wicket in this format`,
+          points: bonus,
+        });
       }
 
       if (stat.balls > 0 && teamSr > 0) {
         const playerSr = (stat.runs / stat.balls) * 100;
         if (playerSr > 0 && playerSr < teamSr) {
-          player.bowling +=
-            (teamSr / playerSr) * (teamSr - playerSr) * srPct;
+          const bonus = (teamSr / playerSr) * (teamSr - playerSr) * srPct;
+          player.bowling += bonus;
+          player.breakdown.bowlingSrBonus += bonus;
+          player.items.push({
+            section: 'Bowling',
+            label: 'Economy bonus',
+            detail:
+              `Conceded at ${playerSr.toFixed(0)} vs team ${teamSr.toFixed(0)}`,
+            points: bonus,
+          });
         }
       }
     }
@@ -229,6 +331,21 @@ export function computeMatchMvp({
     .map((entry) => ({
       ...entry,
       total: entry.batting + entry.bowling + entry.fielding,
+      items: entry.items.map((item) => ({
+        ...item,
+        points: Number(item.points.toFixed(3)),
+      })),
+      breakdown: {
+        ...Object.fromEntries(
+          Object.entries(entry.breakdown).map(([key, value]) => [
+            key,
+            Number(Number(value).toFixed(3)),
+          ]),
+        ),
+        batting: Number(entry.batting.toFixed(3)),
+        bowling: Number(entry.bowling.toFixed(3)),
+        fielding: Number(entry.fielding.toFixed(3)),
+      },
     }))
     .sort((a, b) => b.total - a.total);
 
@@ -259,6 +376,7 @@ export function computeMatchMvp({
   }
 
   return {
+    matchId: match.id ?? null,
     winnerTeamId: winner,
     players: playersOut,
     playerOfMatch,
@@ -279,16 +397,48 @@ export function aggregateMvp(results) {
         bowling: 0,
         fielding: 0,
         total: 0,
+        breakdown: {
+          battingBase: 0,
+          battingSrBonus: 0,
+          wicketBase: 0,
+          milestoneBonus: 0,
+          maidenBonus: 0,
+          bowlingSrBonus: 0,
+          fieldingPoints: 0,
+        },
+        matchPoints: [],
       };
       entry.matches += 1;
       entry.batting += player.batting;
       entry.bowling += player.bowling;
       entry.fielding += player.fielding;
       entry.total += player.total;
+      for (const key of Object.keys(entry.breakdown)) {
+        const value = player.breakdown ? Number(player.breakdown[key] || 0) : 0;
+        entry.breakdown[key] += value;
+      }
+      entry.matchPoints.push({
+        matchId: result.matchId || null,
+        total: Number(Number(player.total).toFixed(2)),
+      });
       totals.set(player.playerId, entry);
     }
   }
-  const players = [...totals.values()].sort((a, b) => b.total - a.total);
+  const players = [...totals.values()]
+    .map((entry) => ({
+      ...entry,
+      batting: Number(entry.batting.toFixed(2)),
+      bowling: Number(entry.bowling.toFixed(2)),
+      fielding: Number(entry.fielding.toFixed(2)),
+      total: Number(entry.total.toFixed(2)),
+      breakdown: Object.fromEntries(
+        Object.entries(entry.breakdown).map(([key, value]) => [
+          key,
+          Number(Number(value).toFixed(2)),
+        ]),
+      ),
+    }))
+    .sort((a, b) => b.total - a.total);
   const bestBatting = [...players].sort((a, b) => b.batting - a.batting)[0] || null;
   const bestBowling = [...players].sort((a, b) => b.bowling - a.bowling)[0] || null;
   return {

@@ -7,6 +7,7 @@ import '../domain/highlights.dart';
 import '../domain/scoring_engine.dart';
 import '../state/app_state.dart';
 import 'skeletons.dart';
+import 'mvp_breakdown_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -245,58 +246,76 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
           const SizedBox(height: 12),
           for (var i = 0; i < top.length; i++) ...[
             if (i > 0) Divider(height: 14, color: scheme.outlineVariant),
-            Row(
-              children: [
-                SizedBox(
-                  width: 18,
-                  child: Text(
-                    '${i + 1}',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        top[i].name,
-                        maxLines: 1,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => showMvpBreakdownSheet(
+                context,
+                top[i],
+                subtitle: top[i].playerId == potm?.playerId
+                    ? 'Player of the Match'
+                    : null,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 18,
+                      child: Text(
+                        '${i + 1}',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
-                      if (top[i].breakdown.isNotEmpty)
-                        Text(
-                          top[i].breakdown,
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontSize: 9.5,
-                            color: scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            top[i].name,
+                            maxLines: 1,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        ),
-                    ],
-                  ),
+                          if (top[i].summaryText.isNotEmpty)
+                            Text(
+                              top[i].summaryText,
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      top[i].totalText,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 16,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ],
                 ),
-                Text(
-                  top[i].totalText,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ],
+              ),
             ),
           ],
           const SizedBox(height: 8),
           Text(
-            '10 runs = 1 point · strike-rate, wicket quality, maidens and '
-            'fielding included.',
+            'Tap a player to see how their points were calculated.',
             style: TextStyle(fontSize: 9.5, color: scheme.onSurfaceVariant),
           ),
         ],
@@ -310,47 +329,57 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
     required MvpPlayer score,
     required Color color,
   }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.emoji_events_rounded, size: 16, color: color),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    color: scheme.onSurfaceVariant,
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () => showMvpBreakdownSheet(context, score, subtitle: label),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.emoji_events_rounded, size: 16, color: color),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
-                Text(
-                  score.name,
-                  maxLines: 1,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
+                  Text(
+                    score.name,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          Text(
-            '${score.totalText} pts',
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w800,
-              color: color,
+            Text(
+              '${score.totalText} pts',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
             ),
-          ),
-        ],
+            const SizedBox(width: 2),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 15,
+              color: scheme.onSurfaceVariant,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -411,7 +440,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${_name(e.batterId)}  ·  ${_name(e.bowlerId)}',
+                        '${_name(e.batterId)}  Â·  ${_name(e.bowlerId)}',
                         style: const TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 13,
@@ -419,7 +448,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
                       ),
                       Text(
                         e.isWicket
-                            ? '${e.wicketType?.label ?? 'Out'} — ${_name(e.dismissedPlayerId ?? e.batterId)}'
+                            ? '${e.wicketType?.label ?? 'Out'} â€” ${_name(e.dismissedPlayerId ?? e.batterId)}'
                             : e.totalRuns == 0
                             ? 'Dot ball'
                             : '${e.totalRuns} run${e.totalRuns == 1 ? '' : 's'}',
@@ -561,7 +590,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
                 .map(
                   (f) => Chip(
                     label: Text(
-                      '${f.score}/${f.wicket} · ${_name(f.playerId)}',
+                      '${f.score}/${f.wicket} Â· ${_name(f.playerId)}',
                     ),
                   ),
                 )
@@ -634,7 +663,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
         ),
         const SizedBox(height: 4),
         Text(
-          'Ranked from the ball log — boundaries, wickets, milestones, collapses and late surges.',
+          'Ranked from the ball log â€” boundaries, wickets, milestones, collapses and late surges.',
           style: TextStyle(
             fontSize: 11.5,
             color: scheme.onSurfaceVariant,

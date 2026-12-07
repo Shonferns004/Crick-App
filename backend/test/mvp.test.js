@@ -76,8 +76,13 @@ test('batting: 10 runs is one point', () => {
   const p1 = result.players.find((player) => player.playerId === 'p1');
   const p2 = result.players.find((player) => player.playerId === 'p2');
   assert.equal(p1.batting > 0, true);
-  // p2 scored slower than the team so no penalty is applied.
+  assert.ok(p1.items.some((item) => item.label === 'Strike-rate bonus'));
   assert.equal(p2.batting, 2);
+  assert.ok(
+    Math.abs(
+      p1.items.reduce((sum, item) => sum + item.points, 0) - p1.batting,
+    ) < 0.01,
+  );
 });
 
 test('bowling: wicket quality, 3-wicket bonus and fielder 20%', () => {
@@ -130,6 +135,22 @@ test('bowling: wicket quality, 3-wicket bonus and fielder 20%', () => {
   // 3 top-order wickets at 1.8 each plus 0.5 for the third wicket.
   assert.ok(Math.abs(bowler.bowling - 5.9) < 0.2, `bowling ${bowler.bowling}`);
   assert.ok(Math.abs(fielder.fielding - 0.36) < 0.0001);
+
+  // The breakdown explains every point.
+  assert.ok(Math.abs(bowler.breakdown.wicketBase - 5.4) < 0.2);
+  assert.ok(Math.abs(bowler.breakdown.milestoneBonus - 0.5) < 0.0001);
+  assert.ok(bowler.items.some((item) => item.label === 'Wicket #1'));
+  assert.ok(bowler.items.some((item) => item.label === '3-wicket bonus'));
+  assert.ok(
+    fielder.items.some(
+      (item) => item.section === 'Fielding' && item.label === 'Catch',
+    ),
+  );
+  assert.ok(
+    Math.abs(
+      bowler.items.reduce((sum, item) => sum + item.points, 0) - bowler.bowling,
+    ) < 0.01,
+  );
 });
 
 test('player of the match: winning side wins inside the top three', () => {
