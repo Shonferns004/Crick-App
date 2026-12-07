@@ -7,6 +7,7 @@ import '../data/discovery_api.dart';
 import '../state/app_state.dart';
 import 'blocked_accounts_screen.dart';
 import 'connections_screen.dart';
+import 'cricket_profile_screen.dart';
 import 'discover_screen.dart';
 import 'discovery_settings_screen.dart';
 import 'groups_screen.dart';
@@ -353,7 +354,7 @@ class _ProfileSheetState extends State<ProfileSheet> {
           context,
           Icons.person_outline_rounded,
           'Your Cricket Profile',
-          () => _editProfile(context, state),
+          () => _push(context, const CricketProfileScreen()),
         ),
         _divider(scheme),
         _tile(

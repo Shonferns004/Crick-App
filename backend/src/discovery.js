@@ -119,10 +119,10 @@ const publicUser = (row, extra = {}) => ({
 });
 
 async function loadViewer(viewerId) {
-  const [user, profile, teamRows, interestRows, tournamentRows, groupRows, followingRows, settings] =
+  const [user, profile, teamRows, interestRows, tournamentRows, groupRows, followingRows, followerRows, settings] =
     await Promise.all([
       one(
-        'SELECT id, username, name, email, city, account_type FROM users WHERE id = $1 AND deleted_at IS NULL',
+        'SELECT id, username, name, email, city, bio, avatar_url, account_type FROM users WHERE id = $1 AND deleted_at IS NULL',
         [viewerId],
       ),
       one('SELECT * FROM cricket_profiles WHERE user_id = $1', [viewerId]),
@@ -143,6 +143,7 @@ async function loadViewer(viewerId) {
         [viewerId],
       ),
       many('SELECT following_id FROM follows WHERE follower_id = $1', [viewerId]),
+      many('SELECT follower_id FROM follows WHERE following_id = $1', [viewerId]),
       one('SELECT * FROM user_discovery_settings WHERE user_id = $1', [viewerId]),
     ]);
 
@@ -184,8 +185,13 @@ async function loadViewer(viewerId) {
     username: user.username || `user_${user.id}`,
     name: user.name,
     city: user.city || '',
+    bio: user.bio || '',
+    avatarUrl: user.avatar_url || '',
     accountType: user.account_type || 'player',
     role: profile?.playing_role || '',
+    battingStyle: profile?.batting_style || '',
+    bowlingStyle: profile?.bowling_style || '',
+    playerId: profile?.player_id || null,
     teamId: profile?.team_id ?? null,
     teamIds,
     teamNames,
@@ -200,6 +206,7 @@ async function loadViewer(viewerId) {
     ),
     following: new Set(followingRows.map((row) => row.following_id)),
     followingCount: followingRows.length,
+    followerCount: followerRows.length,
     blocked,
     dismissed: new Set(dismissedRows.map((row) => row.dismissed_user_id)),
     muted: new Set(mutedRows.map((row) => row.muted_id)),
@@ -1532,9 +1539,16 @@ discoveryApi.get(
       username: viewer.username,
       name: viewer.name,
       city: viewer.city,
+      bio: viewer.bio,
+      avatarUrl: viewer.avatarUrl,
       accountType: viewer.accountType,
       role: viewer.role,
+      battingStyle: viewer.battingStyle,
+      bowlingStyle: viewer.bowlingStyle,
+      playerId: viewer.playerId,
       teamId: viewer.teamId,
+      followerCount: viewer.followerCount,
+      followingCount: viewer.followingCount,
       favouriteTeams: [...viewer.teamIds].map((id) => ({
         id,
         name: viewer.teamNames.get(id) || '',

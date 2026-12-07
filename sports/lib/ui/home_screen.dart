@@ -1,4 +1,4 @@
-import 'dart:math' as math;
+﻿import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -17,6 +17,7 @@ import 'match_center_screen.dart';
 import 'match_setup_screen.dart';
 import 'matches_screen.dart';
 import 'notifications_screen.dart';
+import 'recent_results_row.dart';
 import 'scorecard_screen.dart';
 import 'scoring_screen.dart';
 import 'skeletons.dart';
@@ -213,8 +214,8 @@ class _HomeScreenState extends State<HomeScreen>
           color: AppColors.red,
           title: '$nameA vs $nameB',
           body: current == null
-              ? 'Match in progress — tap to continue scoring'
-              : '${current.text} (${current.overs} ov) · tap to continue',
+              ? 'Match in progress â€” tap to continue scoring'
+              : '${current.text} (${current.overs} ov) Â· tap to continue',
           live: true,
           onTap: () {
             Navigator.of(context).pop();
@@ -232,7 +233,7 @@ class _HomeScreenState extends State<HomeScreen>
           color: AppColors.green,
           title: '$nameA vs $nameB',
           body: m.resultText.isEmpty
-              ? 'Match completed — scorecard ready'
+              ? 'Match completed â€” scorecard ready'
               : m.resultText,
           onTap: () {
             Navigator.of(context).pop();
@@ -652,32 +653,6 @@ class _HomeScreenState extends State<HomeScreen>
     return _matches.isEmpty ? null : _matches.first;
   }
 
-  String _dateLabel(DateTime? date) {
-    if (date == null) return '';
-    final local = date.toLocal();
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final day = DateTime(local.year, local.month, local.day);
-    final diff = today.difference(day).inDays;
-    if (diff == 0) return 'Today';
-    if (diff == 1) return 'Yesterday';
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return '${local.day} ${months[local.month - 1]}';
-  }
-
   (String, Color) _matchStatus(Match match) => switch (match.status) {
     MatchStatus.live => ('Live', AppColors.red),
     MatchStatus.completed => ('Result', AppColors.green),
@@ -971,10 +946,10 @@ class _HomeScreenState extends State<HomeScreen>
     final scores = _scores[match.id];
     final (status, statusColor) = _matchStatus(match);
     final meta =
-        '${_dateLabel(match.createdAt)}  |  ${match.overs} Ov.'
+        '${resultDateLabel(match.createdAt)}  |  ${match.overs} Ov.'
         '${match.venue.isEmpty ? '' : '  |  ${match.venue}'}';
     final top =
-        '${match.venue.isEmpty ? 'Local ground' : match.venue}  ·  '
+        '${match.venue.isEmpty ? 'Local ground' : match.venue}  Â·  '
         '${teamA?.shortName ?? 'A'} vs ${teamB?.shortName ?? 'B'}';
 
     return Container(
@@ -1327,7 +1302,14 @@ class _HomeScreenState extends State<HomeScreen>
                                             child: const Text('See all'),
                                           ),
                                         ),
-                                        _recentResultsRow(context, recent),
+                                        RecentResultsRow(
+                                          matches: recent,
+                                          teamFor: _team,
+                                          scoresFor: (id) => _scores[id],
+                                          onOpen: (match) => _open(
+                                            ScorecardScreen(matchId: match.id),
+                                          ),
+                                        ),
                                       ],
                                     ),
                                   ),
@@ -1584,7 +1566,7 @@ class _HomeScreenState extends State<HomeScreen>
                     Text(
                       needsTeams
                           ? 'Add two squads to begin'
-                          : 'Ball by ball · works offline',
+                          : 'Ball by ball Â· works offline',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -1719,42 +1701,6 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Widget _recentResultsRow(BuildContext context, List<Match> recent) {
-    return SizedBox(
-      height: 164,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final cardWidth = constraints.maxWidth - 28;
-          return ListView.separated(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            itemCount: recent.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 10),
-            itemBuilder: (context, i) {
-              final m = recent[i];
-              final date = _dateLabel(m.createdAt);
-              final meta = [
-                if (date.isNotEmpty) date,
-                '${m.overs} Ov',
-              ].join(' · ');
-              return SizedBox(
-                width: cardWidth,
-                child: _RecentResultCard(
-                  match: m,
-                  teamA: _team(m.teamAId),
-                  teamB: _team(m.teamBId),
-                  scores: _scores[m.id],
-                  meta: meta,
-                  onTap: () => _open(ScorecardScreen(matchId: m.id)),
-                ),
-              );
-            },
-          );
-        },
-      ),
-    );
-  }
-
   Widget _communityCard(BuildContext context, SocialPost p) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
@@ -1820,139 +1766,6 @@ class _HomeScreenState extends State<HomeScreen>
           ),
         ),
       ),
-    );
-  }
-}
-
-class _RecentResultCard extends StatelessWidget {
-  const _RecentResultCard({
-    required this.match,
-    required this.teamA,
-    required this.teamB,
-    required this.scores,
-    required this.meta,
-    required this.onTap,
-  });
-
-  final Match match;
-  final Team? teamA;
-  final Team? teamB;
-  final Map<String, LiveScore>? scores;
-  final String meta;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Pill(text: 'RESULT', color: AppColors.teal),
-                  const Spacer(),
-                  if (meta.isNotEmpty)
-                    Text(
-                      meta,
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              _teamRow(context, teamA),
-              const SizedBox(height: 8),
-              _teamRow(context, teamB),
-              const Spacer(),
-              if (match.resultText.isNotEmpty) ...[
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: scheme.secondaryContainer.withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.emoji_events_rounded,
-                        size: 12,
-                        color: scheme.onSecondaryContainer,
-                      ),
-                      const SizedBox(width: 5),
-                      Expanded(
-                        child: Text(
-                          match.resultText,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            color: scheme.onSecondaryContainer,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
-              Row(
-                children: [
-                  Text(
-                    'View scorecard',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: scheme.primary,
-                    ),
-                  ),
-                  const Spacer(),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 16,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _teamRow(BuildContext context, Team? team) {
-    final score = team == null ? null : scores?[team.id];
-    return Row(
-      children: [
-        if (team != null) TeamBadge(team: team, size: 26),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            team?.name ?? 'Team',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
-          ),
-        ),
-        if (score != null)
-          Text(
-            score.text,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900),
-          ),
-      ],
     );
   }
 }
