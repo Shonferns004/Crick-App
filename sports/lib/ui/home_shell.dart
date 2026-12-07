@@ -88,7 +88,12 @@ class _HomeShellState extends State<HomeShell> {
         final baseBottom = screenHeight >= 800 ? 30.0 : 22.0;
         final bottomMargin = baseBottom + (compact ? -4.0 : 0.0);
 
-        Widget item(IconData icon, String label, int index) {
+        Widget item(
+          IconData outline,
+          IconData filled,
+          String label,
+          int index,
+        ) {
           final active = _index == index;
           return Expanded(
             child: Tooltip(
@@ -97,10 +102,33 @@ class _HomeShellState extends State<HomeShell> {
                 borderRadius: BorderRadius.circular(24),
                 onTap: () => _select(index),
                 child: Center(
-                  child: Icon(
-                    icon,
-                    size: active ? 24 : 22,
-                    color: active ? activeColor : inactiveColor,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOutCubic,
+                    width: active ? 46 : 38,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: active
+                          ? activeColor.withValues(alpha: 0.16)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      switchInCurve: Curves.easeOutBack,
+                      switchOutCurve: Curves.easeIn,
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: animation,
+                        child: ScaleTransition(scale: animation, child: child),
+                      ),
+                      child: Icon(
+                        active ? filled : outline,
+                        key: ValueKey<bool>(active),
+                        size: 23,
+                        color: active ? activeColor : inactiveColor,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -152,11 +180,36 @@ class _HomeShellState extends State<HomeShell> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
-                        item(Icons.home_outlined, 'Home', 0),
-                        item(Icons.play_circle_outline_rounded, 'Watch', 1),
-                        item(Icons.sports_cricket_outlined, 'Cricket', 2),
-                        item(Icons.groups_outlined, 'Community', 3),
-                        item(Icons.storefront_outlined, 'Store', 4),
+                        item(
+                          Icons.home_outlined,
+                          Icons.home_rounded,
+                          'Home',
+                          0,
+                        ),
+                        item(
+                          Icons.smart_display_outlined,
+                          Icons.smart_display_rounded,
+                          'Watch',
+                          1,
+                        ),
+                        item(
+                          Icons.sports_cricket_outlined,
+                          Icons.sports_cricket_rounded,
+                          'Cricket',
+                          2,
+                        ),
+                        item(
+                          Icons.groups_outlined,
+                          Icons.groups_rounded,
+                          'Community',
+                          3,
+                        ),
+                        item(
+                          Icons.storefront_outlined,
+                          Icons.storefront_rounded,
+                          'Store',
+                          4,
+                        ),
                       ],
                     ),
                   ),
