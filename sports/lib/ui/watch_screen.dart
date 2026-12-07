@@ -6,7 +6,7 @@ import '../data/models.dart';
 import '../domain/highlights.dart';
 import '../domain/scoring_engine.dart';
 import '../state/app_state.dart';
-import 'go_live_screen.dart';
+import 'go_live_chooser.dart';
 import 'match_center_screen.dart';
 import 'skeletons.dart';
 import 'staggered.dart';
@@ -146,7 +146,7 @@ class _WatchScreenState extends State<WatchScreen> {
         actions: [
           IconButton(
             tooltip: 'Go Live',
-            onPressed: () => _open(const GoLiveScreen()),
+            onPressed: () => showGoLiveChooser(context),
             icon: const Icon(Icons.podcasts_rounded),
           ),
           IconButton(
@@ -237,7 +237,7 @@ class _WatchScreenState extends State<WatchScreen> {
         ] else ...[
           StaggeredEntrance(
             index: 0,
-            child: _NoLiveCard(onTap: () => _open(const GoLiveScreen())),
+            child: _NoLiveCard(onTap: () => showGoLiveChooser(context)),
           ),
           const SizedBox(height: 16),
         ],
@@ -268,7 +268,7 @@ class _WatchScreenState extends State<WatchScreen> {
               title: 'No videos yet',
               body: 'Live streams and highlight clips will show up here.',
               action: FilledButton.icon(
-                onPressed: () => _open(const GoLiveScreen()),
+                onPressed: () => showGoLiveChooser(context),
                 icon: const Icon(Icons.podcasts_rounded),
                 label: const Text('Go Live'),
               ),

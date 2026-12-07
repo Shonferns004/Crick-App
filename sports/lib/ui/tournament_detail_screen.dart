@@ -6,7 +6,7 @@ import '../data/mvp_api.dart';
 import '../data/tournament_api.dart';
 import '../data/tournament_stats.dart';
 import '../state/app_state.dart';
-import 'go_live_screen.dart';
+import 'go_live_chooser.dart';
 import 'match_center_screen.dart';
 import 'match_setup_screen.dart';
 import 'mvp_breakdown_sheet.dart';
@@ -330,7 +330,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     visualDensity: VisualDensity.compact,
                   ),
-                  onPressed: () => _open(const GoLiveScreen()),
+                  onPressed: () => showGoLiveChooser(context),
                   child: const Text('Go live', style: TextStyle(fontSize: 11)),
                 ),
               ),

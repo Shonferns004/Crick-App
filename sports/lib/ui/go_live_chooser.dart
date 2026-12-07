@@ -1,0 +1,672 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../data/api.dart';
+import '../data/api_client.dart';
+import '../state/app_state.dart';
+import 'go_live_screen.dart';
+import 'match_setup_screen.dart';
+import 'obs_overlay_screen.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+/// Chooser shown by every "Go live" entry point.
+Future<void> showGoLiveChooser(BuildContext context) async {
+  final choice = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+    builder: (sheetContext) => const _GoLiveChooserSheet(),
+  );
+  if (!context.mounted || choice == null) return;
+
+  if (choice == 'mobile') {
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const GoLiveScreen()));
+    return;
+  }
+
+  final app = AppScope.of(context);
+  if (!app.isPro) {
+    final unlocked = await _showProUpsell(context);
+    if (!context.mounted || !unlocked) return;
+  }
+  if (!context.mounted) return;
+  await Navigator.of(context)
+      .push(MaterialPageRoute(builder: (_) => const ObsGoLiveScreen()));
+}
+
+class _GoLiveChooserSheet extends StatelessWidget {
+  const _GoLiveChooserSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 26),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Go live',
+            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Choose where you want to broadcast from.',
+            style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: _OptionCard(
+                  title: 'Go live on mobile',
+                  subtitle: 'Camera stream from this phone',
+                  icon: Icons.smartphone_rounded,
+                  accent: AppColors.red,
+                  onTap: () => Navigator.pop(context, 'mobile'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _OptionCard(
+                  title: 'Go live on OBS',
+                  subtitle: 'Scorebar, ticker and overlays',
+                  icon: Icons.desktop_windows_rounded,
+                  accent: AppColors.teal,
+                  badge: 'PRO',
+                  onTap: () => Navigator.pop(context, 'obs'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Icon(
+                Icons.info_outline_rounded,
+                size: 13,
+                color: scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Mobile streaming uses your phone. OBS gives the full '
+                  'broadcast graphics and needs a PRO account.',
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    height: 1.4,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OptionCard extends StatelessWidget {
+  const _OptionCard({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.accent,
+    required this.onTap,
+    this.badge,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color accent;
+  final VoidCallback onTap;
+  final String? badge;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surfaceContainer,
+      borderRadius: BorderRadius.circular(18),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              height: 104,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    accent.withValues(alpha: 0.55),
+                    const Color(0xFF15181C),
+                  ],
+                ),
+              ),
+              child: Stack(
+                children: [
+                  Positioned(
+                    right: -18,
+                    bottom: -18,
+                    child: Icon(
+                      icon,
+                      size: 92,
+                      color: Colors.white.withValues(alpha: 0.12),
+                    ),
+                  ),
+                  Center(
+                    child: Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.14),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      child: Icon(icon, size: 26, color: Colors.white),
+                    ),
+                  ),
+                  if (badge != null)
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.4),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          badge!,
+                          style: const TextStyle(
+                            fontSize: 8,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.5,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 2,
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      height: 1.3,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<bool> _showProUpsell(BuildContext context) async {
+  final unlocked = await showModalBottomSheet<bool>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetContext) => Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.workspace_premium_rounded, color: AppColors.amber),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'PRO required for OBS',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'OBS broadcasting unlocks the scorebar, ticker, player intros and '
+            'match controls on your stream. Unlock PRO to continue.',
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.45,
+              color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 46,
+            child: FilledButton.icon(
+              onPressed: () {
+                AppScope.of(sheetContext).setPro(true);
+                Navigator.pop(sheetContext, true);
+              },
+              icon: const Icon(Icons.lock_open_rounded, size: 17),
+              label: const Text('Unlock PRO'),
+            ),
+          ),
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: () => Navigator.pop(sheetContext, false),
+            child: const Text('Not now'),
+          ),
+        ],
+      ),
+    ),
+  );
+  return unlocked == true;
+}
+
+/// OBS setup done inside the app: pick a match, copy the match id, share the
+/// overlay link and open the live overlay controls — no OBS operator login.
+class ObsGoLiveScreen extends StatefulWidget {
+  const ObsGoLiveScreen({super.key});
+
+  @override
+  State<ObsGoLiveScreen> createState() => _ObsGoLiveScreenState();
+}
+
+class _ObsGoLiveScreenState extends State<ObsGoLiveScreen> {
+  final _api = ApiClient();
+  List<RemoteMatchOption> _matches = [];
+  List<RemoteOverlayPackage> _packages = [];
+  List<RemoteTicker> _tickers = [];
+  String? _selectedId;
+  bool _loading = true;
+  String? _error;
+
+  String get _base {
+    final base = kApiBaseUrl;
+    return base.endsWith('/') ? base.substring(0, base.length - 1) : base;
+  }
+
+  RemoteMatchOption? get _selected {
+    for (final match in _matches) {
+      if (match.matchId == _selectedId) return match;
+    }
+    return _matches.isEmpty ? null : _matches.first;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final results = await Future.wait([
+        _api.matchOptions(),
+        _api.overlayPackages(),
+        _api.tickers(),
+      ]);
+      if (!mounted) return;
+      final matches = results[0] as List<RemoteMatchOption>;
+      setState(() {
+        _matches = matches;
+        _packages = results[1] as List<RemoteOverlayPackage>;
+        _tickers = results[2] as List<RemoteTicker>;
+        _selectedId =
+            _selectedId ?? (matches.isEmpty ? null : matches.first.matchId);
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = 'Could not reach the broadcast server.';
+      });
+    }
+  }
+
+  String _overlayUrl(RemoteMatchOption match) {
+    final id = Uri.encodeQueryComponent(match.matchId);
+    final slug = match.overlaySlug.trim();
+    final package = slug.isEmpty || slug == 'builtin'
+        ? null
+        : _packages.where((item) => item.slug == slug).firstOrNull;
+    if (package == null || package.graphics.isEmpty) {
+      return '$_base/overlay/?match=$id';
+    }
+    return '$_base/overlay/controller.html'
+        '?slug=${Uri.encodeQueryComponent(package.slug)}&match=$id&base=scoreboard';
+  }
+
+  Future<void> _copy(String label, String value) async {
+    await Clipboard.setData(ClipboardData(text: value));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('$label copied'),
+          duration: const Duration(milliseconds: 1300),
+        ),
+      );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final match = _selected;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Go live on OBS'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            onPressed: _loading ? null : _load,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+          ? EmptyState(
+              icon: Icons.cloud_off_outlined,
+              title: 'Broadcast server unavailable',
+              body: _error!,
+              action: FilledButton.icon(
+                onPressed: _load,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Retry'),
+              ),
+            )
+          : _matches.isEmpty
+          ? EmptyState(
+              icon: Icons.sports_cricket_outlined,
+              title: 'No matches yet',
+              body: 'Start a match first, then come back to set up OBS.',
+              action: FilledButton.icon(
+                onPressed: () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const MatchSetupScreen()),
+                  );
+                  if (mounted) _load();
+                },
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Start a match'),
+              ),
+            )
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 30),
+              children: [
+                const SectionHeader(title: 'Select match'),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainer,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      value: _selectedId,
+                      dropdownColor: scheme.surfaceContainerHigh,
+                      items: [
+                        for (final option in _matches)
+                          DropdownMenuItem(
+                            value: option.matchId,
+                            child: Text(
+                              _matchLabel(option),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                      ],
+                      onChanged: (value) => setState(() => _selectedId = value),
+                    ),
+                  ),
+                ),
+                if (match != null) ...[
+                  const SizedBox(height: 12),
+                  _matchSummary(scheme, match),
+                  const SizedBox(height: 18),
+                  const SectionHeader(title: 'Match ID'),
+                  _valueCard(
+                    scheme,
+                    value: match.matchId,
+                    icon: Icons.badge_outlined,
+                    actionLabel: 'Copy',
+                    onAction: () => _copy('Match ID', match.matchId),
+                  ),
+                  const SizedBox(height: 18),
+                  const SectionHeader(title: 'Overlay link'),
+                  _valueCard(
+                    scheme,
+                    value: _overlayUrl(match),
+                    icon: Icons.link_rounded,
+                    actionLabel: 'Copy',
+                    onAction: () => _copy('Overlay link', _overlayUrl(match)),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => ObsOverlayScreen(
+                                  match: match,
+                                  packages: _packages,
+                                  tickers: _tickers,
+                                ),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.tune_rounded, size: 17),
+                          label: const Text('Overlay controls'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            _copy('Overlay link', _overlayUrl(match)),
+                        icon: const Icon(Icons.ios_share_rounded, size: 16),
+                        label: const Text('Share'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  const SectionHeader(title: 'OBS setup'),
+                  _stepsCard(scheme, match),
+                  const SizedBox(height: 12),
+                  Text(
+                    'No operator login needed: this screen already has the '
+                    'match id, overlay link and controls for your PRO account.',
+                    style: TextStyle(
+                      fontSize: 10,
+                      height: 1.4,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+    );
+  }
+
+  String _matchLabel(RemoteMatchOption option) {
+    final status = option.status.isEmpty ? '' : ' · ${option.status}';
+    return '${option.teamAName} vs ${option.teamBName}$status';
+  }
+
+  Widget _matchSummary(ColorScheme scheme, RemoteMatchOption match) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${match.teamAName} vs ${match.teamBName}',
+                  maxLines: 2,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Pill(
+                text: match.status.toUpperCase(),
+                color: match.status == 'live' ? AppColors.red : AppColors.grey,
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            [
+              if (match.tournament.isNotEmpty) match.tournament,
+              if (match.venue.isNotEmpty) match.venue,
+              if (match.overs > 0) '${match.overs} overs',
+            ].join(' · '),
+            style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _valueCard(
+    ColorScheme scheme, {
+    required String value,
+    required IconData icon,
+    required String actionLabel,
+    required VoidCallback onAction,
+  }) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 10),
+          Expanded(
+            child: SelectableText(
+              value,
+              maxLines: 2,
+              style: const TextStyle(fontSize: 11, height: 1.4),
+            ),
+          ),
+          TextButton(onPressed: onAction, child: Text(actionLabel)),
+        ],
+      ),
+    );
+  }
+
+  Widget _stepsCard(ColorScheme scheme, RemoteMatchOption match) {
+    final steps = <(String, String)>[
+      ('1', 'In OBS add a Browser source.'),
+      ('2', 'Paste the overlay link above as the URL.'),
+      (
+        '3',
+        'Set the size to 1920 × 1080 and keep "Shutdown source when not visible" off.',
+      ),
+      ('4', 'Use Overlay controls here to switch graphics live.'),
+    ];
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final step in steps)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 18,
+                    height: 18,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.teal.withValues(alpha: 0.18),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Text(
+                      step.$1,
+                      style: const TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.teal,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      step.$2,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        height: 1.4,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

@@ -11,7 +11,7 @@ import '../domain/live_score.dart';
 import '../state/app_state.dart';
 import 'community_screen.dart';
 import 'discover_screen.dart';
-import 'go_live_screen.dart';
+import 'go_live_chooser.dart';
 import 'profile_sheet.dart';
 import 'match_center_screen.dart';
 import 'match_setup_screen.dart';
@@ -523,7 +523,7 @@ class _HomeScreenState extends State<HomeScreen>
       case _HomeCreateAction.startMatch:
         _open(const MatchSetupScreen(), fromBottom: true);
       case _HomeCreateAction.goLive:
-        _open(const GoLiveScreen(), fromBottom: true);
+        showGoLiveChooser(context);
       case _HomeCreateAction.tournament:
         _open(const TournamentsScreen(), fromBottom: true);
       case _HomeCreateAction.addTeam:
@@ -606,7 +606,7 @@ class _HomeScreenState extends State<HomeScreen>
                         color: AppColors.amber,
                         title: 'Go live / OBS',
                         subtitle: 'Stream from the camera or a browser source',
-                        onTap: () => go(const GoLiveScreen()),
+                        onTap: () => showGoLiveChooser(context),
                       ),
                       _CreateListTile(
                         icon: Icons.groups_rounded,

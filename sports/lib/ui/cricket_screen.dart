@@ -4,7 +4,7 @@ import '../data/models.dart';
 import '../data/repository.dart';
 import '../domain/live_score.dart';
 import '../state/app_state.dart';
-import 'go_live_screen.dart';
+import 'go_live_chooser.dart';
 import 'live_strip.dart';
 import 'match_setup_screen.dart';
 import 'matches_screen.dart';
@@ -264,7 +264,7 @@ class _CricketScreenState extends State<CricketScreen> {
               minimumSize: const Size(64, 38),
               padding: const EdgeInsets.symmetric(horizontal: 14),
             ),
-            onPressed: () => _open(const GoLiveScreen()),
+            onPressed: () => showGoLiveChooser(context),
             child: Text(
               isPro ? 'Open' : 'Unlock',
               style: const TextStyle(fontSize: 12),
