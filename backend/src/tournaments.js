@@ -351,7 +351,18 @@ tournamentApi.get(
         'SELECT player_id, team_id, batting_order FROM match_players WHERE match_id = $1',
         [match.id],
       );
-      const playerIds = [...new Set(matchPlayers.map((entry) => entry.player_id))];
+      const playerIds = [
+        ...new Set([
+          ...matchPlayers.map((entry) => entry.player_id),
+          ...events.flatMap((event) => [
+            event.batter_id,
+            event.bowler_id,
+            event.non_striker_id,
+            event.fielder_id,
+            event.dismissed_player_id,
+          ]),
+        ]),
+      ].filter(Boolean);
       const players = playerIds.length
         ? await many('SELECT id, name FROM players WHERE id = ANY($1::text[])', [
             playerIds,
