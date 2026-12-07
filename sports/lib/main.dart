@@ -8,6 +8,56 @@ import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Never show a bare black frame when a widget throws: surface the error on
+  // screen so it can be reported instead of looking like a dead app.
+  ErrorWidget.builder = (details) {
+    return Material(
+      color: AppTheme.bg,
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: ListView(
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.error_outline_rounded, color: AppTheme.error),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'This screen hit an error',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              SelectableText(
+                details.exceptionAsString(),
+                style: const TextStyle(
+                  fontSize: 11,
+                  height: 1.4,
+                  color: AppTheme.error,
+                ),
+              ),
+              const SizedBox(height: 10),
+              SelectableText(
+                details.stack?.toString() ?? '',
+                style: TextStyle(
+                  fontSize: 9,
+                  height: 1.35,
+                  color: AppTheme.onSurfaceVariant.withValues(alpha: 0.8),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  };
   final repository = CricketRepository();
   final state = AppState(repository);
   await state.load();

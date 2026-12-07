@@ -32,7 +32,10 @@ class CricketApp extends StatelessWidget {
                   ? Brightness.dark
                   : Brightness.light,
             ),
-            child: child ?? const SizedBox.shrink(),
+            child: ColoredBox(
+              color: theme.scaffoldBackgroundColor,
+              child: child ?? const SizedBox.shrink(),
+            ),
           );
         },
         home: const AuthGate(),
