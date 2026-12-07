@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'community_screen.dart';
 import 'cricket_screen.dart';
-import 'discover_screen.dart';
 import 'home_screen.dart';
 import 'store_screen.dart';
 import 'staggered.dart';
@@ -41,7 +40,6 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     const pages = <Widget>[
       HomeScreen(),
-      DiscoverScreen(),
       WatchScreen(),
       CricketScreen(),
       CommunityScreen(),
@@ -155,11 +153,10 @@ class _HomeShellState extends State<HomeShell> {
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
                         item(Icons.home_outlined, 'Home', 0),
-                        item(Icons.explore_outlined, 'Discover', 1),
-                        item(Icons.play_circle_outline_rounded, 'Watch', 2),
-                        item(Icons.sports_cricket_outlined, 'Cricket', 3),
-                        item(Icons.groups_outlined, 'Community', 4),
-                        item(Icons.storefront_outlined, 'Store', 5),
+                        item(Icons.play_circle_outline_rounded, 'Watch', 1),
+                        item(Icons.sports_cricket_outlined, 'Cricket', 2),
+                        item(Icons.groups_outlined, 'Community', 3),
+                        item(Icons.storefront_outlined, 'Store', 4),
                       ],
                     ),
                   ),
