@@ -135,6 +135,8 @@ test('bowling: a costly spell is penalised against the team strike rate', () => 
   });
   const bowler = result.players.find((p) => p.playerId === 'b1');
   assert.ok(bowler.bowling < 0, `bowling ${bowler.bowling}`);
+  // The economy swing is capped at one point.
+  assert.ok(bowler.bowling >= -1.0001, `capped bowling ${bowler.bowling}`);
   assert.ok(bowler.items.some((item) => item.label === 'Economy penalty'));
 });
 

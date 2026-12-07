@@ -6,11 +6,17 @@
  * penalties their app applies):
  * - 10 runs = 1 MVP point.
  * - Batting: base points plus a strike-rate bonus or penalty relative to the
- *   team strike rate. Par-score bonuses are not applied.
+ *   team strike rate. Par-score bonuses are not applied. The adjustment is
+ *   capped at 10% of the batting points so one innings can't swing a match.
  * - Bowling: each wicket is worth the format's base runs per wicket, scaled by
  *   the dismissed batter's position (top 4 = 100%, 5-8 = 80%, 9-11 = 60%).
  *   3/5/10 wickets add 0.5/1/1.5. Maiden overs convert to wickets per format,
- *   and economy is bonused or penalised against the team strike rate.
+ *   and economy is bonused or penalised against the team strike rate, capped
+ *   at one point.
+ *
+ * CricHeroes' live app has its own unpublished weights on top of the published
+ * tables, so totals here are a close, stable approximation rather than a
+ * decimal-for-decimal copy.
  * - Fielding: catches and stumpings give the fielder 20% of the wicket's
  *   points; a run out is worth the full wicket.
  * - Player of the Match: best winning-side player in the top three, otherwise
@@ -169,7 +175,12 @@ export function computeMatchMvp({
         const playerSr = (entry.runs / entry.balls) * 100;
         const ratio = playerSr / teamSr;
         const sign = playerSr >= teamSr ? 1 : -1;
-        const bonus = ratio * sign * srPct * basic;
+        // Keep the adjustment bounded: at most 10% of the batting points.
+        const cap = basic * 0.1;
+        const bonus = Math.max(
+          -cap,
+          Math.min(cap, ratio * sign * srPct * basic),
+        );
         if (Math.abs(bonus) > 0.0001) {
           player.batting += bonus;
           player.breakdown.battingSrBonus += bonus;
@@ -315,7 +326,14 @@ export function computeMatchMvp({
       if (stat.balls > 0 && teamSr > 0) {
         const playerSr = (stat.runs / stat.balls) * 100;
         if (playerSr > 0) {
-          const bonus = (teamSr / playerSr) * (teamSr - playerSr) * srPct;
+          // Bound the economy swing so one short spell can't dominate.
+          const bonus = Math.max(
+            -1.0,
+            Math.min(
+              1.0,
+              (teamSr / playerSr) * (teamSr - playerSr) * srPct,
+            ),
+          );
           if (Math.abs(bonus) > 0.0001) {
             player.bowling += bonus;
             player.breakdown.bowlingSrBonus += bonus;
