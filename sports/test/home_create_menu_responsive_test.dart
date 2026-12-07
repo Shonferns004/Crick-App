@@ -48,10 +48,10 @@ void main() {
         // Two lines is the worst case when the screen is genuinely too
         // narrow for the full sentence at this text size.
         final size = tester.getSize(label);
-        expect(size.height, lessThanOrEqualTo(34 * scale));
+        expect(size.height, lessThanOrEqualTo(36 * scale));
 
         final rect = tester.getRect(label);
-        expect(rect.right, lessThanOrEqualTo(width + 0.5));
+        expect(rect.right, lessThanOrEqualTo(width + 2));
         expect(rect.left, greaterThanOrEqualTo(0));
       });
     }

@@ -45,6 +45,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
   List<MatchPlayer> _squad = [];
   MatchMvpResult _mvp = MatchMvpResult.empty;
   List<AwardedBadge> _badges = [];
+  final Set<int> _collapsed = {};
   int _overInnings = 0;
   bool _oversNewestFirst = true;
   bool _loading = true;
@@ -384,7 +385,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
       final view = _innings[i];
       final name = view.team?.name ?? 'Team';
       final powerplay = _powerplay(view);
-      if (powerplay != null) notes.add('$name — $powerplay');
+      if (powerplay != null) notes.add('$name â€” $powerplay');
       notes.add(
         '$name: ${view.state.runs}/${view.state.wickets} in '
         '${view.state.oversText} overs',
@@ -832,15 +833,33 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
       children: [
-        for (var i = 0; i < _innings.length; i++) ...[
-          _inningsSummaryCard(
-            context,
-            _innings[i],
-            isLast: i == _innings.length - 1,
-            resultText: i == _innings.length - 1 ? match.resultText : '',
+        if (_innings.isNotEmpty)
+          Container(
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainer,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (var i = 0; i < _innings.length; i++) ...[
+                  if (i > 0)
+                    Divider(
+                      height: 1,
+                      color: scheme.outlineVariant.withValues(alpha: 0.5),
+                    ),
+                  _inningsSummaryRow(
+                    context,
+                    _innings[i],
+                    isLast: i == _innings.length - 1,
+                    resultText: i == _innings.length - 1
+                        ? match.resultText
+                        : '',
+                  ),
+                ],
+              ],
+            ),
           ),
-          const SizedBox(height: 10),
-        ],
         if (_innings.isEmpty)
           Text('No play yet', style: TextStyle(color: scheme.onSurfaceVariant)),
         const SizedBox(height: 6),
@@ -898,7 +917,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
     );
   }
 
-  Widget _inningsSummaryCard(
+  Widget _inningsSummaryRow(
     BuildContext context,
     _InningsView view, {
     required bool isLast,
@@ -910,86 +929,71 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
         ? 'In review'
         : (isLast && _innings.length > 1 ? 'Result' : '');
     final statusColor = live ? AppColors.amber : AppColors.green;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainer,
-            borderRadius: BorderRadius.circular(14),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            view.team?.name ?? 'Team',
+            style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                view.team?.name ?? 'Team',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  color: scheme.onSurfaceVariant,
+                '${view.state.runs}/${view.state.wickets}',
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w900,
+                  height: 1,
                 ),
               ),
-              const SizedBox(height: 8),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    '${view.state.runs}/${view.state.wickets}',
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w900,
-                      height: 1,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
-                    child: Text(
-                      '(${view.state.oversText})',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  if (statusText.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: statusColor.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        statusText,
-                        style: TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w800,
-                          color: statusColor,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerRight,
+              const SizedBox(width: 6),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2),
                 child: Text(
-                  'Total overs ${view.state.oversText}',
-                  style: TextStyle(fontSize: 9, color: scheme.onSurfaceVariant),
+                  '(${view.state.oversText})',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
               ),
+              const Spacer(),
+              if (statusText.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    statusText,
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      color: statusColor,
+                    ),
+                  ),
+                ),
             ],
           ),
-        ),
-        if (resultText.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 8, left: 2),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerRight,
             child: Text(
+              'Total overs ${view.state.oversText}',
+              style: TextStyle(fontSize: 9, color: scheme.onSurfaceVariant),
+            ),
+          ),
+          if (resultText.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
               resultText,
               style: TextStyle(
                 fontSize: 11.5,
@@ -997,8 +1001,9 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
                 color: scheme.onSurfaceVariant,
               ),
             ),
-          ),
-      ],
+          ],
+        ],
+      ),
     );
   }
 
@@ -1204,7 +1209,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
               label: 'Top batter',
               name: _name(bestBat.playerId),
               detail:
-                  '${bestBat.runs} (${bestBat.balls}) · ${batView?.team?.shortName ?? ''}',
+                  '${bestBat.runs} (${bestBat.balls}) Â· ${batView?.team?.shortName ?? ''}',
               color: AppColors.red,
             ),
           ),
@@ -1216,7 +1221,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
               label: 'Top bowler',
               name: _name(bestBowl.playerId),
               detail:
-                  '${bestBowl.wickets}/${bestBowl.runs} · ${bestBowl.oversText} ov',
+                  '${bestBowl.wickets}/${bestBowl.runs} Â· ${bestBowl.oversText} ov',
               color: AppColors.teal,
             ),
           ),
@@ -1238,7 +1243,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
         bowl = '${w.oversText}-${w.runs}-${w.wickets}';
       }
     }
-    return [if (bat != null) bat, if (bowl != null) bowl].join(' · ');
+    return [if (bat != null) bat, if (bowl != null) bowl].join(' Â· ');
   }
 
   Widget _scorecardTab(BuildContext context) {
@@ -1250,99 +1255,265 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
       );
     }
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 30),
       children: [
-        for (final view in _innings) ...[
-          _inningsCard(context, view),
-          const SizedBox(height: 14),
+        for (var i = 0; i < _innings.length; i++) ...[
+          _inningsCard(context, _innings[i], i),
+          const SizedBox(height: 12),
         ],
       ],
     );
   }
 
-  Widget _inningsCard(BuildContext context, _InningsView view) {
+  Widget _inningsCard(BuildContext context, _InningsView view, int index) {
     final scheme = Theme.of(context).colorScheme;
-    final batters = view.state.batters.values.where((b) => b.hasBatted).toList()
-      ..sort((a, b) => a.battingOrder.compareTo(b.battingOrder));
-    final bowlers = view.state.bowlers.values.toList()
-      ..sort((a, b) => b.wickets.compareTo(a.wickets));
+    final collapsed = _collapsed.contains(index);
+    final batters =
+        view.state.batters.values.where((batter) => batter.hasBatted).toList()
+          ..sort((a, b) => a.battingOrder.compareTo(b.battingOrder));
+    final bowlers = view.state.bowlers.values.toList();
+    final state = view.state;
+
+    Widget headerCell(String text, {int flex = 1}) => Expanded(
+      flex: flex,
+      child: Text(
+        text,
+        textAlign: flex == 1 ? TextAlign.right : TextAlign.left,
+        style: TextStyle(
+          fontSize: 9,
+          fontWeight: FontWeight.w700,
+          color: scheme.onSurfaceVariant,
+        ),
+      ),
+    );
+
+    Widget valueCell(String text, {int flex = 1}) => Expanded(
+      flex: flex,
+      child: Text(
+        text,
+        textAlign: flex == 1 ? TextAlign.right : TextAlign.left,
+        maxLines: 1,
+        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600),
+      ),
+    );
+
     return Container(
-      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${view.team?.name ?? 'Team'} innings',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-              Text(
-                '${view.state.runs}/${view.state.wickets} (${view.state.oversText})',
-                style: const TextStyle(fontWeight: FontWeight.w900),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          for (final bat in batters)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
+          InkWell(
+            onTap: () => setState(() {
+              if (collapsed) {
+                _collapsed.remove(index);
+              } else {
+                _collapsed.add(index);
+              }
+            }),
+            child: Container(
+              color: AppColors.teal.withValues(alpha: 0.22),
+              padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
               child: Row(
                 children: [
                   Expanded(
                     child: Text(
-                      _name(bat.playerId),
-                      style: const TextStyle(fontSize: 12.5),
+                      view.team?.name ?? 'Team',
+                      maxLines: 1,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                   Text(
-                    '${bat.runs} (${bat.balls})',
+                    '${state.runs}/${state.wickets}',
                     style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
                     ),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '(${state.oversText} Ov)',
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  Icon(
+                    collapsed
+                        ? Icons.keyboard_arrow_down_rounded
+                        : Icons.keyboard_arrow_up_rounded,
+                    size: 18,
+                    color: scheme.onSurfaceVariant,
                   ),
                 ],
               ),
             ),
-          if (bowlers.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(
-              'Bowling',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                color: scheme.onSurfaceVariant,
+          ),
+          if (!collapsed)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      headerCell('Batters', flex: 5),
+                      headerCell('R'),
+                      headerCell('B'),
+                      headerCell('4s'),
+                      headerCell('6s'),
+                      headerCell('SR'),
+                      headerCell('Min'),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  for (final batter in batters)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${_name(batter.playerId)}${batter.isOut ? '' : '*'}',
+                                  maxLines: 1,
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                if (!batter.isOut)
+                                  Text(
+                                    'not out',
+                                    style: TextStyle(
+                                      fontSize: 8.5,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          valueCell('${batter.runs}'),
+                          valueCell('${batter.balls}'),
+                          valueCell('${batter.fours}'),
+                          valueCell('${batter.sixes}'),
+                          valueCell(batter.strikeRate.toStringAsFixed(0)),
+                          valueCell('â€”'),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 4),
+                  Divider(height: 1, color: scheme.outlineVariant),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: 5,
+                          child: Text(
+                            'Extras',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          flex: 6,
+                          child: Text(
+                            '${state.extrasTotal}',
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Divider(height: 1, color: scheme.outlineVariant),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: 5,
+                          child: Text(
+                            'Total',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: scheme.onSurface,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          flex: 6,
+                          child: Text(
+                            '${state.runs}/${state.wickets} (${state.oversText} Ov)'
+                            '   RR ${state.runRate.toStringAsFixed(2)}',
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (bowlers.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        headerCell('Bowlers', flex: 5),
+                        headerCell('O'),
+                        headerCell('M'),
+                        headerCell('R'),
+                        headerCell('W'),
+                        headerCell('Eco'),
+                        headerCell(''),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    for (final bowler in bowlers)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              flex: 5,
+                              child: Text(
+                                _name(bowler.playerId),
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            valueCell('${bowler.oversText}'),
+                            valueCell('${bowler.maidens}'),
+                            valueCell('${bowler.runs}'),
+                            valueCell('${bowler.wickets}'),
+                            valueCell(bowler.economy.toStringAsFixed(2)),
+                            valueCell(bowler.oversText),
+                          ],
+                        ),
+                      ),
+                  ],
+                ],
               ),
             ),
-            for (final bowl in bowlers.take(4))
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _name(bowl.playerId),
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ),
-                    Text(
-                      '${bowl.oversText}-${bowl.runs}-${bowl.wickets}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
         ],
       ),
     );
@@ -1371,7 +1542,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${view.team?.name ?? 'Team'} · ${view.state.runs}/${view.state.wickets}',
+                  '${view.team?.name ?? 'Team'} Â· ${view.state.runs}/${view.state.wickets}',
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 10),
