@@ -10,6 +10,7 @@ import { discoveryApi, ensureUsername } from './discovery.js';
 import { tournamentApi } from './tournaments.js';
 import { badgeApi, awardMatch } from './badges.js';
 import { loadMvpConfig } from './mvp_config.js';
+import { buildMatchNotes, enrichWithAi } from './match_notes.js';
 import { aggregateMvp, computeMatchMvp } from './mvp.js';
 
 export const api = Router();
@@ -563,9 +564,52 @@ api.get('/matches/:id/mvp', h(async (req, res) => {
   );
 }));
 
+/** Story-style match notes generated from the ball log. */
+api.get('/matches/:id/notes', h(async (req, res) => {
+  const match = await one('SELECT * FROM matches WHERE id = $1', [req.params.id]);
+  if (!match) return res.status(404).json({ error: 'match not found' });
+
+  const innings = await many(
+    'SELECT * FROM innings WHERE match_id = $1 ORDER BY number',
+    [match.id],
+  );
+  const ids = innings.map((inn) => inn.id);
+  const events = ids.length
+    ? await many(
+        'SELECT * FROM ball_events WHERE innings_id = ANY($1::text[]) ORDER BY innings_id, seq',
+        [ids],
+      )
+    : [];
+  const playerIds = [
+    ...new Set(
+      events.flatMap((event) => [
+        event.batter_id,
+        event.bowler_id,
+        event.non_striker_id,
+        event.dismissed_player_id,
+      ]),
+    ),
+  ].filter(Boolean);
+  const players = playerIds.length
+    ? await many('SELECT id, name FROM players WHERE id = ANY($1::text[])', [playerIds])
+    : [];
+  const teams = await many('SELECT id, name, short_name FROM teams');
+  const eventsByInnings = {};
+  for (const event of events) {
+    (eventsByInnings[event.innings_id] ||= []).push(event);
+  }
+
+  const notes = buildMatchNotes({
+    match: { ...match, teams },
+    innings,
+    eventsByInnings,
+    players,
+  });
+  res.json(await enrichWithAi(notes));
+}));
+
 /** Full snapshot for the online-only Flutter repository. */
-api.get('/state', h(async (_req, res) => {
-  const [teams, players, matches, innings, events, matchPlayers] = await Promise.all([
+api.get('/state', h(async (_req, res) => {  const [teams, players, matches, innings, events, matchPlayers] = await Promise.all([
     many('SELECT * FROM teams ORDER BY created_at DESC'),
     many('SELECT * FROM players ORDER BY name'),
     many('SELECT * FROM matches ORDER BY created_at DESC'),

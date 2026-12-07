@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../data/models.dart';
 import '../data/badge_api.dart';
+import '../data/match_notes_api.dart';
 import '../data/mvp_api.dart';
 import '../domain/scoring_engine.dart';
 import '../state/app_state.dart';
@@ -45,6 +46,8 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
   List<MatchPlayer> _squad = [];
   MatchMvpResult _mvp = MatchMvpResult.empty;
   List<AwardedBadge> _badges = [];
+  List<MatchNotesGroup> _noteGroups = [];
+  bool _notesAi = false;
   final Set<int> _collapsed = {};
   int _overInnings = 0;
   bool _oversNewestFirst = true;
@@ -106,6 +109,12 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
     } catch (_) {
       // Badge awards are optional context.
     }
+    var notes = MatchNotes.empty;
+    try {
+      notes = await MatchNotesApi().forMatch(match.id);
+    } catch (_) {
+      // Notes fall back to the local summary.
+    }
     if (!mounted) return;
     setState(() {
       _match = match;
@@ -116,6 +125,8 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
       _squad = squad;
       _mvp = mvp;
       _badges = badges;
+      _noteGroups = notes.groups;
+      _notesAi = notes.ai;
       _loading = false;
     });
   }
@@ -233,7 +244,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
           decoration: BoxDecoration(
             color: scheme.surfaceContainer,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(14),
           ),
           child: Column(
             children: [
@@ -263,6 +274,22 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
                           ),
                         ),
                       ),
+                      if (rows[i].$1 == 'Venue')
+                        InkWell(
+                          onTap: () {
+                            Clipboard.setData(ClipboardData(text: rows[i].$2));
+                            ScaffoldMessenger.of(context)
+                              ..clearSnackBars()
+                              ..showSnackBar(
+                                const SnackBar(content: Text('Venue copied')),
+                              );
+                          },
+                          child: Icon(
+                            Icons.chevron_right_rounded,
+                            size: 16,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -273,141 +300,95 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
           ),
         ),
         const SizedBox(height: 18),
-        const SectionHeader(title: 'Match officials'),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainer,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 21,
-                backgroundColor: scheme.surfaceContainerHigh,
-                child: Text(
-                  AppScope.of(context).userName.isEmpty
-                      ? '?'
-                      : AppScope.of(context).userName
-                            .substring(0, 1)
-                            .toUpperCase(),
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+        Row(
+          children: [
+            const Expanded(child: SectionHeader(title: 'Match notes')),
+            if (_notesAi)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.teal.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(6),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      AppScope.of(context).userName,
-                      maxLines: 1,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      'Scorer',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
-        const SectionHeader(title: 'Match notes'),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainer,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final note in _notes(match))
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 5, right: 8),
-                        child: Container(
-                          width: 5,
-                          height: 5,
-                          decoration: BoxDecoration(
-                            color: scheme.onSurfaceVariant,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          note,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            height: 1.45,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
+                child: const Text(
+                  'AI',
+                  style: TextStyle(
+                    fontSize: 9,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.teal,
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
+        const SizedBox(height: 4),
+        if (_noteGroups.isEmpty)
+          _notesCard(
+            _NotesGroup(
+              title: match.tournament.isEmpty
+                  ? 'Match summary'
+                  : match.tournament,
+              lines: _fallbackNotes(match),
+            ),
+          )
+        else
+          for (final group in _noteGroups)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _notesCard(
+                _NotesGroup(title: group.title, lines: group.lines),
+              ),
+            ),
       ],
     );
   }
 
-  List<String> _notes(Match match) {
-    final notes = <String>[];
-    if (_innings.isEmpty) {
-      notes.add('Scoring has not started for this match.');
-      return notes;
-    }
-    final tossTeam = match.tossWinnerId == match.teamAId
-        ? (_teamA?.name ?? 'Team A')
-        : (_teamB?.name ?? 'Team B');
-    notes.add(
-      '$tossTeam won the toss and elected to '
-      '${match.tossDecision == TossDecision.bat ? 'bat' : 'bowl'}.',
+  Widget _notesCard(_NotesGroup group) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            group.title,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          for (final line in group.lines)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 7),
+              child: Text(
+                line,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  height: 1.45,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
-    for (var i = 0; i < _innings.length; i++) {
-      final view = _innings[i];
-      final name = view.team?.name ?? 'Team';
-      final powerplay = _powerplay(view);
-      if (powerplay != null) notes.add('$name â€” $powerplay');
-      notes.add(
-        '$name: ${view.state.runs}/${view.state.wickets} in '
-        '${view.state.oversText} overs',
-      );
-      if (i == 0 && _innings.length > 1) notes.add('Innings break.');
-    }
-    if (match.resultText.isNotEmpty) notes.add(match.resultText);
-    return notes;
   }
 
-  String? _powerplay(_InningsView view) {
-    var legal = 0;
-    var runs = 0;
-    var wickets = 0;
-    for (final event in view.events) {
-      runs += event.totalRuns;
-      if (event.isWicket) wickets += 1;
-      if (event.isLegalDelivery) legal += 1;
-      if (legal >= 6 * 6) break;
+  List<String> _fallbackNotes(Match match) {
+    if (_innings.isEmpty)
+      return const ['Scoring has not started for this match.'];
+    final lines = <String>[];
+    for (final view in _innings) {
+      lines.add(
+        '${view.team?.name ?? 'Team'}: ${view.state.runs}/${view.state.wickets} '
+        'in ${view.state.oversText} overs',
+      );
     }
-    if (legal < 6) return null;
-    return 'Powerplay 1: $runs/$wickets (${legal ~/ 6} overs)';
+    if (match.resultText.isNotEmpty) lines.add(match.resultText);
+    return lines;
   }
 
   String _dateTimeLabel(DateTime? date) {
@@ -1209,7 +1190,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
               label: 'Top batter',
               name: _name(bestBat.playerId),
               detail:
-                  '${bestBat.runs} (${bestBat.balls}) Â· ${batView?.team?.shortName ?? ''}',
+                  '${bestBat.runs} (${bestBat.balls}) Ã‚Â· ${batView?.team?.shortName ?? ''}',
               color: AppColors.red,
             ),
           ),
@@ -1221,7 +1202,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
               label: 'Top bowler',
               name: _name(bestBowl.playerId),
               detail:
-                  '${bestBowl.wickets}/${bestBowl.runs} Â· ${bestBowl.oversText} ov',
+                  '${bestBowl.wickets}/${bestBowl.runs} Ã‚Â· ${bestBowl.oversText} ov',
               color: AppColors.teal,
             ),
           ),
@@ -1243,7 +1224,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
         bowl = '${w.oversText}-${w.runs}-${w.wickets}';
       }
     }
-    return [if (bat != null) bat, if (bowl != null) bowl].join(' Â· ');
+    return [if (bat != null) bat, if (bowl != null) bowl].join(' Ã‚Â· ');
   }
 
   Widget _scorecardTab(BuildContext context) {
@@ -1406,7 +1387,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
                           valueCell('${batter.fours}'),
                           valueCell('${batter.sixes}'),
                           valueCell(batter.strikeRate.toStringAsFixed(0)),
-                          valueCell('â€”'),
+                          valueCell('Ã¢â‚¬â€'),
                         ],
                       ),
                     ),
@@ -1542,7 +1523,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${view.team?.name ?? 'Team'} Â· ${view.state.runs}/${view.state.wickets}',
+                  '${view.team?.name ?? 'Team'} Ã‚Â· ${view.state.runs}/${view.state.wickets}',
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 10),
@@ -2130,4 +2111,10 @@ class _BallChip {
   const _BallChip({required this.label, required this.kind});
   final String label;
   final _BallKind kind;
+}
+
+class _NotesGroup {
+  const _NotesGroup({required this.title, required this.lines});
+  final String title;
+  final List<String> lines;
 }
