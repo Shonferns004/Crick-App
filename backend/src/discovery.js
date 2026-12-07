@@ -1,7 +1,7 @@
 ﻿import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { many, newId, now, one, pool, q } from './db.js';
-import { requireAuth } from './auth.js';
+import { requireAdmin, requireAuth } from './auth.js';
 import { weightsFromEnv } from './discovery/scoring_weights.js';
 import { scoreCandidate } from './discovery/scorer.js';
 
@@ -170,6 +170,9 @@ async function loadViewer(viewerId) {
      WHERE user_id = $1 AND created_at >= $2`,
     [viewerId, now() - cooldownDays * 86_400_000],
   );
+  const mutedRows = await many('SELECT muted_id FROM user_mutes WHERE muter_id = $1', [
+    viewerId,
+  ]);
 
   const teamIds = new Set(teamRows.map((row) => row.team_id));
   const teamNames = new Map(teamRows.map((row) => [row.team_id, row.name || '']));
@@ -199,6 +202,7 @@ async function loadViewer(viewerId) {
     followingCount: followingRows.length,
     blocked,
     dismissed: new Set(dismissedRows.map((row) => row.dismissed_user_id)),
+    muted: new Set(mutedRows.map((row) => row.muted_id)),
     locationDiscovery: asBool(settings?.location_discovery),
     discoverable: asBool(settings?.discoverable ?? 1),
   };
@@ -453,6 +457,7 @@ async function candidatePool(viewer) {
     .filter((item) => !viewer.following.has(item.id))
     .filter((item) => !viewer.blocked.has(item.id))
     .filter((item) => !viewer.dismissed.has(item.id))
+    .filter((item) => !viewer.muted.has(item.id))
     .sort((a, b) => b.mutualCount - a.mutualCount || b.signalCount - a.signalCount)
     .slice(0, 400);
 }
@@ -618,6 +623,10 @@ async function searchUsers(viewer, query, limit, cursor) {
          SELECT 1 FROM user_blocks b
          WHERE (b.blocker_id = $1 AND b.blocked_id = u.id)
             OR (b.blocker_id = u.id AND b.blocked_id = $1)
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM user_mutes m
+         WHERE m.muter_id = $1 AND m.muted_id = u.id
        )
        AND NOT EXISTS (
          SELECT 1 FROM dismissed_suggestions d
@@ -830,6 +839,8 @@ discoveryApi.use((req, res, next) => {
     path.startsWith('/notifications/') ||
     path === '/discovery' ||
     path.startsWith('/discovery/') ||
+    path === '/groups' ||
+    path.startsWith('/groups/') ||
     path.startsWith('/users/') ||
     path === '/me/cricket-profile';
   if (!isSocial) return next();
@@ -905,6 +916,18 @@ discoveryApi.get(
     const [profile] = await loadCandidateProfiles([req.params.userId], viewer.id);
     if (!profile) return res.status(404).json({ error: 'user not found' });
     const status = await followStatus(viewer.id, req.params.userId);
+    const [blocked, muted] = await Promise.all([
+      one(
+        `SELECT 1 AS ok FROM user_blocks
+         WHERE (blocker_id = $1 AND blocked_id = $2)
+            OR (blocker_id = $2 AND blocked_id = $1)`,
+        [viewer.id, req.params.userId],
+      ),
+      one(
+        'SELECT 1 AS ok FROM user_mutes WHERE muter_id = $1 AND muted_id = $2',
+        [viewer.id, req.params.userId],
+      ),
+    ]);
     const favouriteTeams = [...profile.teamIds].map((id) => ({
       id,
       name: profile.teamNames.get(id) || '',
@@ -930,6 +953,8 @@ discoveryApi.get(
         isFollowing: status.isFollowing,
         isFollowedBy: status.isFollowedBy,
         mutualCount: status.mutualCount,
+        isBlocked: Boolean(blocked),
+        isMuted: Boolean(muted),
         favouriteTeams,
         interests: [...profile.interests],
         tournaments: [...profile.tournaments],
@@ -1154,6 +1179,212 @@ discoveryApi.get(
         req.query.cursor ? String(req.query.cursor) : '',
       ),
     );
+  }),
+);
+
+const publicGroup = (row) => ({
+  id: row.id,
+  name: row.name,
+  slug: row.slug,
+  description: row.description || '',
+  city: row.city || '',
+  memberCount: Number(row.member_count || 0),
+  isMember: asBool(row.is_member),
+  createdAt: Number(row.created_at || 0),
+});
+
+async function groupDetail(groupId, viewerId) {
+  const row = await one(
+    `SELECT g.*,
+            (SELECT COUNT(*)::int FROM group_members m WHERE m.group_id = g.id) AS member_count,
+            EXISTS (
+              SELECT 1 FROM group_members m
+              WHERE m.group_id = g.id AND m.user_id = $2
+            ) AS is_member
+     FROM cricket_groups g
+     WHERE g.id = $1`,
+    [groupId, viewerId],
+  );
+  if (!row) return null;
+  const members = await many(
+    `SELECT u.id, u.username, u.name, u.avatar_url, u.account_type,
+            cp.playing_role, gm.role
+     FROM group_members gm
+     JOIN users u ON u.id = gm.user_id
+     LEFT JOIN cricket_profiles cp ON cp.user_id = u.id
+     WHERE gm.group_id = $1 AND u.deleted_at IS NULL
+     ORDER BY CASE WHEN gm.role = 'owner' THEN 0 ELSE 1 END, u.name
+     LIMIT 100`,
+    [groupId],
+  );
+  return {
+    ...publicGroup(row),
+    members: members.map((member) => ({
+      id: member.id,
+      username: member.username || `user_${member.id}`,
+      name: member.name,
+      avatarUrl: member.avatar_url || '',
+      accountType: member.account_type || 'player',
+      role: member.playing_role || '',
+      groupRole: member.role,
+    })),
+  };
+}
+
+discoveryApi.get(
+  '/groups',
+  h(async (req, res) => {
+    const limit = Math.max(1, Math.min(50, Number(req.query.limit) || 20));
+    const stored = decodeCursor(req.query.cursor ? String(req.query.cursor) : '');
+    const rows = await many(
+      `SELECT g.*,
+              (SELECT COUNT(*)::int FROM group_members m WHERE m.group_id = g.id) AS member_count,
+              EXISTS (
+                SELECT 1 FROM group_members m
+                WHERE m.group_id = g.id AND m.user_id = $1
+              ) AS is_member
+       FROM cricket_groups g
+       WHERE (
+         $2::bigint IS NULL
+         OR (g.created_at, g.id) < ($2::bigint, $3::text)
+       )
+       ORDER BY g.created_at DESC, g.id DESC
+       LIMIT $4`,
+      [req.user.sub, stored?.t ?? null, stored?.i ?? null, limit + 1],
+    );
+    const hasMore = rows.length > limit;
+    const page = hasMore ? rows.slice(0, limit) : rows;
+    res.json({
+      items: page.map(publicGroup),
+      nextCursor: hasMore
+        ? encodeCursor({
+            t: Number(page[page.length - 1].created_at),
+            i: page[page.length - 1].id,
+          })
+        : null,
+    });
+  }),
+);
+
+discoveryApi.post(
+  '/groups',
+  h(async (req, res) => {
+    const name = String(req.body?.name || '').trim();
+    const description = String(req.body?.description || '').trim().slice(0, 280);
+    const city = String(req.body?.city || '').trim().slice(0, 80);
+    if (name.length < 3 || name.length > 80) {
+      return res.status(400).json({ error: 'group name must be 3-80 characters' });
+    }
+    let slug = slugify(name, 'group');
+    if (await one('SELECT id FROM cricket_groups WHERE slug = $1', [slug])) {
+      slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
+    }
+    const id = newId('grp_');
+    const createdAt = now();
+    await q(
+      `INSERT INTO cricket_groups
+        (id, name, slug, description, city, created_by, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [id, name, slug, description, city, req.user.sub, createdAt],
+    );
+    await q(
+      `INSERT INTO group_members (group_id, user_id, role, joined_at)
+       VALUES ($1,$2,'owner',$3)
+       ON CONFLICT DO NOTHING`,
+      [id, req.user.sub, createdAt],
+    );
+    invalidateDiscovery();
+    res.status(201).json(await groupDetail(id, req.user.sub));
+  }),
+);
+
+discoveryApi.get(
+  '/groups/:groupId',
+  h(async (req, res) => {
+    const group = await groupDetail(req.params.groupId, req.user.sub);
+    if (!group) return res.status(404).json({ error: 'group not found' });
+    res.json(group);
+  }),
+);
+
+discoveryApi.post(
+  '/groups/:groupId/join',
+  h(async (req, res) => {
+    const group = await one('SELECT id FROM cricket_groups WHERE id = $1', [
+      req.params.groupId,
+    ]);
+    if (!group) return res.status(404).json({ error: 'group not found' });
+    await q(
+      `INSERT INTO group_members (group_id, user_id, role, joined_at)
+       VALUES ($1,$2,'member',$3)
+       ON CONFLICT DO NOTHING`,
+      [req.params.groupId, req.user.sub, now()],
+    );
+    invalidateDiscovery();
+    res.json(await groupDetail(req.params.groupId, req.user.sub));
+  }),
+);
+
+discoveryApi.delete(
+  '/groups/:groupId/join',
+  h(async (req, res) => {
+    await q('DELETE FROM group_members WHERE group_id = $1 AND user_id = $2', [
+      req.params.groupId,
+      req.user.sub,
+    ]);
+    const left = await one(
+      'SELECT COUNT(*)::int AS n FROM group_members WHERE group_id = $1',
+      [req.params.groupId],
+    );
+    if (Number(left?.n || 0) === 0) {
+      await q('DELETE FROM cricket_groups WHERE id = $1', [req.params.groupId]);
+    }
+    invalidateDiscovery();
+    res.json({ ok: true });
+  }),
+);
+
+discoveryApi.get(
+  '/discovery/blocked',
+  h(async (req, res) => {
+    const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 50));
+    const rows = await many(
+      `SELECT ${listSelect}
+       FROM user_blocks rel
+       JOIN users u ON u.id = rel.blocked_id
+       LEFT JOIN cricket_profiles cp ON cp.user_id = u.id
+       LEFT JOIN players p ON p.id = cp.player_id
+       LEFT JOIN teams t ON t.id = COALESCE(cp.team_id, p.team_id)
+       LEFT JOIN LATERAL (SELECT COUNT(*) AS n FROM follows WHERE following_id = u.id) fc ON TRUE
+       LEFT JOIN LATERAL (SELECT COUNT(*) AS n FROM follows WHERE follower_id = u.id) gc ON TRUE
+       WHERE rel.blocker_id = $1
+       ORDER BY rel.created_at DESC
+       LIMIT $3`,
+      [req.user.sub, req.user.sub, limit],
+    );
+    res.json({ items: rows.map((row) => publicUser(row)) });
+  }),
+);
+
+discoveryApi.get(
+  '/discovery/muted',
+  h(async (req, res) => {
+    const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 50));
+    const rows = await many(
+      `SELECT ${listSelect}
+       FROM user_mutes rel
+       JOIN users u ON u.id = rel.muted_id
+       LEFT JOIN cricket_profiles cp ON cp.user_id = u.id
+       LEFT JOIN players p ON p.id = cp.player_id
+       LEFT JOIN teams t ON t.id = COALESCE(cp.team_id, p.team_id)
+       LEFT JOIN LATERAL (SELECT COUNT(*) AS n FROM follows WHERE following_id = u.id) fc ON TRUE
+       LEFT JOIN LATERAL (SELECT COUNT(*) AS n FROM follows WHERE follower_id = u.id) gc ON TRUE
+       WHERE rel.muter_id = $1
+       ORDER BY rel.created_at DESC
+       LIMIT $3`,
+      [req.user.sub, req.user.sub, limit],
+    );
+    res.json({ items: rows.map((row) => publicUser(row)) });
   }),
 );
 
@@ -1467,6 +1698,104 @@ discoveryApi.patch(
 
     invalidateDiscovery();
     res.json({ ok: true });
+  }),
+);
+
+discoveryApi.get(
+  '/admin/discovery/analytics',
+  requireAdmin,
+  h(async (req, res) => {
+    const days = Math.max(1, Math.min(90, Number(req.query.days) || 30));
+    const since = now() - days * 86_400_000;
+    const [impressions, eventRows, categories, topSuggested, topFollowed, totalFollows] =
+      await Promise.all([
+        one(
+          'SELECT COUNT(*)::int AS n, COUNT(DISTINCT user_id)::int AS users FROM recommendation_impressions WHERE created_at >= $1',
+          [since],
+        ),
+        many(
+          `SELECT event, COUNT(*)::int AS n
+           FROM recommendation_events
+           WHERE created_at >= $1
+           GROUP BY event`,
+          [since],
+        ),
+        many(
+          `SELECT category, COUNT(*)::int AS impressions
+           FROM recommendation_impressions
+           WHERE created_at >= $1
+           GROUP BY category
+           ORDER BY impressions DESC
+           LIMIT 10`,
+          [since],
+        ),
+        many(
+          `SELECT u.id, u.name, u.username, COUNT(i.id)::int AS impressions
+           FROM recommendation_impressions i
+           JOIN users u ON u.id = i.target_user_id
+           WHERE i.created_at >= $1
+           GROUP BY u.id, u.name, u.username
+           ORDER BY impressions DESC
+           LIMIT 10`,
+          [since],
+        ),
+        many(
+          `SELECT u.id, u.name, u.username, COUNT(*)::int AS follows
+           FROM recommendation_events e
+           JOIN users u ON u.id = e.target_user_id
+           WHERE e.event = 'follow_completed' AND e.created_at >= $1
+           GROUP BY u.id, u.name, u.username
+           ORDER BY follows DESC
+           LIMIT 10`,
+          [since],
+        ),
+        one('SELECT COUNT(*)::int AS n FROM follows WHERE created_at >= $1', [since]),
+      ]);
+
+    const events = Object.fromEntries(eventRows.map((row) => [row.event, Number(row.n)]));
+    const impressionCount = Number(impressions?.n || 0);
+    const profileOpens = Number(events.profile_opened || 0);
+    const followClicks = Number(events.follow_clicked || 0);
+    const followCompleted = Number(events.follow_completed || 0);
+    const dismissals = Number(events.dismissed || 0);
+    const rate = (numerator, denominator) =>
+      denominator > 0 ? Math.round((numerator / denominator) * 1000) / 10 : 0;
+
+    res.json({
+      days,
+      since,
+      totals: {
+        impressions: impressionCount,
+        uniqueViewers: Number(impressions?.users || 0),
+        profileOpens,
+        followClicks,
+        followCompleted,
+        dismissals,
+        unfollows: Number(events.unfollow || 0),
+        followsCreated: Number(totalFollows?.n || 0),
+      },
+      rates: {
+        profileCtr: rate(profileOpens, impressionCount),
+        followConversion: rate(followCompleted, followClicks),
+        dismissalRate: rate(dismissals, impressionCount),
+      },
+      categories: categories.map((row) => ({
+        category: row.category || 'unknown',
+        impressions: Number(row.impressions || 0),
+      })),
+      topSuggested: topSuggested.map((row) => ({
+        id: row.id,
+        name: row.name,
+        username: row.username || `user_${row.id}`,
+        impressions: Number(row.impressions || 0),
+      })),
+      topFollowed: topFollowed.map((row) => ({
+        id: row.id,
+        name: row.name,
+        username: row.username || `user_${row.id}`,
+        follows: Number(row.follows || 0),
+      })),
+    });
   }),
 );
 

@@ -6,6 +6,7 @@ import '../data/discovery_api.dart';
 import '../state/app_state.dart';
 import 'connections_screen.dart';
 import 'discovery_settings_screen.dart';
+import 'groups_screen.dart';
 import 'skeletons.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -76,6 +77,13 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         appBar: AppBar(
           title: const Text('Discover'),
           actions: [
+            IconButton(
+              tooltip: 'Cricket communities',
+              onPressed: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const GroupsScreen())),
+              icon: const Icon(Icons.groups_outlined),
+            ),
             IconButton(
               tooltip: 'Refresh recommendations',
               onPressed: () {
@@ -888,6 +896,67 @@ class _DiscoveryProfileScreenState extends State<DiscoveryProfileScreen> {
     );
   }
 
+  Future<void> _toggleBlock() async {
+    final token = widget.token;
+    if (token == null) return;
+    final blocking = !_user.isBlocked;
+    try {
+      if (blocking) {
+        await _api.block(token, _user.id);
+      } else {
+        await _api.unblock(token, _user.id);
+      }
+      if (!mounted) return;
+      setState(() => _user = _user.copyWith(isBlocked: blocking));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(blocking ? 'Player blocked' : 'Player unblocked'),
+        ),
+      );
+      if (blocking) Navigator.of(context).pop();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error is DiscoveryApiException
+                ? error.message
+                : 'Could not update block state.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _toggleMute() async {
+    final token = widget.token;
+    if (token == null) return;
+    final muting = !_user.isMuted;
+    try {
+      if (muting) {
+        await _api.mute(token, _user.id);
+      } else {
+        await _api.unmute(token, _user.id);
+      }
+      if (!mounted) return;
+      setState(() => _user = _user.copyWith(isMuted: muting));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(muting ? 'Player muted' : 'Player unmuted')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error is DiscoveryApiException
+                ? error.message
+                : 'Could not update mute state.',
+          ),
+        ),
+      );
+    }
+  }
+
   Future<void> _toggle() async {
     final token = widget.token;
     if (token == null || _busy) return;
@@ -942,7 +1011,27 @@ class _DiscoveryProfileScreenState extends State<DiscoveryProfileScreen> {
         ? '?'
         : _user.name.substring(0, 1).toUpperCase();
     return Scaffold(
-      appBar: AppBar(title: const Text('Player profile')),
+      appBar: AppBar(
+        title: const Text('Player profile'),
+        actions: [
+          PopupMenuButton<String>(
+            onSelected: (value) {
+              if (value == 'block') _toggleBlock();
+              if (value == 'mute') _toggleMute();
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'block',
+                child: Text(_user.isBlocked ? 'Unblock' : 'Block'),
+              ),
+              PopupMenuItem(
+                value: 'mute',
+                child: Text(_user.isMuted ? 'Unmute' : 'Mute'),
+              ),
+            ],
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
         children: [

@@ -42,7 +42,9 @@ class _DiscoverySettingsScreenState extends State<DiscoverySettingsScreen> {
   String? _teamId;
   List<Map<String, dynamic>> _teams = [];
   List<String> _tournaments = [];
+  List<DiscoveryUser> _followingUsers = [];
   Set<String> _favouriteTeamIds = {};
+  Set<String> _favouritePlayerIds = {};
   Set<String> _interests = {};
   Set<String> _selectedTournaments = {};
 
@@ -77,11 +79,13 @@ class _DiscoverySettingsScreenState extends State<DiscoverySettingsScreen> {
         _api.settings(token),
         _api.myCricketProfile(token),
         _api.options(token),
+        _api.myFollowing(token, limit: 50),
       ]);
       if (!mounted) return;
       final settings = results[0] as DiscoverySettings;
       final profile = results[1] as Map<String, dynamic>;
       final options = results[2] as Map<String, dynamic>;
+      final following = results[3] as DiscoveryPage;
       final teams =
           (options['teams'] as List?)
               ?.whereType<Map>()
@@ -96,6 +100,9 @@ class _DiscoverySettingsScreenState extends State<DiscoverySettingsScreen> {
               .map((e) => e['id']?.toString() ?? '')
               .where((id) => id.isNotEmpty)
               .toSet() ??
+          <String>{};
+      final favouritePlayers =
+          (profile['favouritePlayers'] as List?)?.whereType<String>().toSet() ??
           <String>{};
       final interests =
           (profile['interests'] as List?)
@@ -117,7 +124,9 @@ class _DiscoverySettingsScreenState extends State<DiscoverySettingsScreen> {
         _bio.text = profile['bio']?.toString() ?? '';
         _teams = teams;
         _tournaments = tournaments;
+        _followingUsers = following.items;
         _favouriteTeamIds = favouriteTeams;
+        _favouritePlayerIds = favouritePlayers;
         _interests = interests;
         _selectedTournaments = selectedTournaments;
         _loading = false;
@@ -144,6 +153,7 @@ class _DiscoverySettingsScreenState extends State<DiscoverySettingsScreen> {
         'playingRole': _role,
         'teamId': _teamId,
         'favouriteTeamIds': _favouriteTeamIds.toList(),
+        'favouritePlayerIds': _favouritePlayerIds.toList(),
         'interests': _interests.toList(),
         'tournaments': _selectedTournaments.toList(),
       });
@@ -373,6 +383,42 @@ class _DiscoverySettingsScreenState extends State<DiscoverySettingsScreen> {
                     ],
                   ),
                 ],
+                const SizedBox(height: 12),
+                _card(
+                  scheme,
+                  title: 'Favourite players',
+                  children: [
+                    if (_followingUsers.isEmpty)
+                      Text(
+                        'Follow players in Discover first, then you can mark them as favourites.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      )
+                    else
+                      Wrap(
+                        spacing: 7,
+                        runSpacing: 7,
+                        children: [
+                          for (final player in _followingUsers)
+                            FilterChip(
+                              label: Text(player.name),
+                              selected: _favouritePlayerIds.contains(player.id),
+                              onSelected: (selected) {
+                                setState(() {
+                                  if (selected) {
+                                    _favouritePlayerIds.add(player.id);
+                                  } else {
+                                    _favouritePlayerIds.remove(player.id);
+                                  }
+                                });
+                              },
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
                 const SizedBox(height: 12),
                 _card(
                   scheme,

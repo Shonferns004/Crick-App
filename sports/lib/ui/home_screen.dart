@@ -16,6 +16,7 @@ import 'profile_sheet.dart';
 import 'match_center_screen.dart';
 import 'match_setup_screen.dart';
 import 'matches_screen.dart';
+import 'notifications_screen.dart';
 import 'scorecard_screen.dart';
 import 'scoring_screen.dart';
 import 'skeletons.dart';
@@ -308,6 +309,13 @@ class _HomeScreenState extends State<HomeScreen>
                     const Spacer(),
                     if (tiles.isNotEmpty)
                       Pill(text: '${tiles.length} NEW', color: AppColors.red),
+                    TextButton(
+                      onPressed: () {
+                        Navigator.of(sheetContext).pop();
+                        _open(const NotificationsScreen());
+                      },
+                      child: const Text('See all'),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -1721,7 +1729,7 @@ class _HomeScreenState extends State<HomeScreen>
             scrollDirection: Axis.horizontal,
             clipBehavior: Clip.none,
             itemCount: recent.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
             itemBuilder: (context, i) {
               final m = recent[i];
               final date = _dateLabel(m.createdAt);

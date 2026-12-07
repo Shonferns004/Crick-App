@@ -35,6 +35,8 @@ class DiscoveryUser {
     required this.mutualCount,
     required this.isFollowing,
     required this.isFollowedBy,
+    required this.isBlocked,
+    required this.isMuted,
     required this.similarity,
     required this.similarityReliable,
     required this.reason,
@@ -61,6 +63,8 @@ class DiscoveryUser {
   final int mutualCount;
   final bool isFollowing;
   final bool isFollowedBy;
+  final bool isBlocked;
+  final bool isMuted;
   final int? similarity;
   final bool similarityReliable;
   final String reason;
@@ -72,6 +76,8 @@ class DiscoveryUser {
 
   DiscoveryUser copyWith({
     bool? isFollowing,
+    bool? isBlocked,
+    bool? isMuted,
     int? followerCount,
     int? followingCount,
     String? reason,
@@ -92,6 +98,8 @@ class DiscoveryUser {
     mutualCount: mutualCount,
     isFollowing: isFollowing ?? this.isFollowing,
     isFollowedBy: isFollowedBy,
+    isBlocked: isBlocked ?? this.isBlocked,
+    isMuted: isMuted ?? this.isMuted,
     similarity: similarity,
     similarityReliable: similarityReliable,
     reason: reason ?? this.reason,
@@ -119,6 +127,8 @@ class DiscoveryUser {
     mutualCount: (json['mutualCount'] as num?)?.toInt() ?? 0,
     isFollowing: json['isFollowing'] == true,
     isFollowedBy: json['isFollowedBy'] == true,
+    isBlocked: json['isBlocked'] == true,
+    isMuted: json['isMuted'] == true,
     similarity: (json['similarity'] as num?)?.toInt(),
     similarityReliable: json['similarityReliable'] == true,
     reason: json['reason'] as String? ?? '',
@@ -159,6 +169,89 @@ class DiscoveryPage {
         const [],
     nextCursor: json['nextCursor'] as String?,
   );
+}
+
+class DiscoveryGroupMember {
+  const DiscoveryGroupMember({
+    required this.id,
+    required this.name,
+    required this.username,
+    required this.role,
+    required this.groupRole,
+  });
+
+  final String id;
+  final String name;
+  final String username;
+  final String role;
+  final String groupRole;
+
+  factory DiscoveryGroupMember.fromJson(Map<String, dynamic> json) =>
+      DiscoveryGroupMember(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? 'Player',
+        username: json['username'] as String? ?? '',
+        role: json['role'] as String? ?? '',
+        groupRole: json['groupRole'] as String? ?? 'member',
+      );
+}
+
+class DiscoveryGroup {
+  const DiscoveryGroup({
+    required this.id,
+    required this.name,
+    required this.slug,
+    required this.description,
+    required this.city,
+    required this.memberCount,
+    required this.isMember,
+    required this.members,
+  });
+
+  final String id;
+  final String name;
+  final String slug;
+  final String description;
+  final String city;
+  final int memberCount;
+  final bool isMember;
+  final List<DiscoveryGroupMember> members;
+
+  factory DiscoveryGroup.fromJson(Map<String, dynamic> json) => DiscoveryGroup(
+    id: json['id'] as String? ?? '',
+    name: json['name'] as String? ?? 'Cricket group',
+    slug: json['slug'] as String? ?? '',
+    description: json['description'] as String? ?? '',
+    city: json['city'] as String? ?? '',
+    memberCount: (json['memberCount'] as num?)?.toInt() ?? 0,
+    isMember: json['isMember'] == true,
+    members:
+        (json['members'] as List?)
+            ?.whereType<Map>()
+            .map(
+              (e) => DiscoveryGroupMember.fromJson(e.cast<String, dynamic>()),
+            )
+            .toList() ??
+        const [],
+  );
+}
+
+class DiscoveryGroupPage {
+  const DiscoveryGroupPage({required this.items, required this.nextCursor});
+
+  final List<DiscoveryGroup> items;
+  final String? nextCursor;
+
+  factory DiscoveryGroupPage.fromJson(Map<String, dynamic> json) =>
+      DiscoveryGroupPage(
+        items:
+            (json['items'] as List?)
+                ?.whereType<Map>()
+                .map((e) => DiscoveryGroup.fromJson(e.cast<String, dynamic>()))
+                .toList() ??
+            const [],
+        nextCursor: json['nextCursor'] as String?,
+      );
 }
 
 class FollowStatus {
@@ -412,7 +505,7 @@ class DiscoveryApi {
         method: 'POST',
         body: {
           'event': event,
-          if (targetUserId != null) 'targetUserId': targetUserId,
+          'targetUserId': ?targetUserId,
           'category': category,
         },
       );
@@ -506,6 +599,106 @@ class DiscoveryApi {
     await _json('/notifications/read', token, method: 'POST');
   }
 
+  Future<DiscoveryGroupPage> groups(
+    String token, {
+    int limit = 20,
+    String? cursor,
+  }) async {
+    final query = <String, String>{
+      'limit': '$limit',
+      if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
+    };
+    return DiscoveryGroupPage.fromJson(
+      await _json('/groups?${Uri(queryParameters: query).query}', token),
+    );
+  }
+
+  Future<DiscoveryGroup> group(String token, String groupId) async =>
+      DiscoveryGroup.fromJson(
+        await _json('/groups/${Uri.encodeComponent(groupId)}', token),
+      );
+
+  Future<DiscoveryGroup> createGroup(
+    String token, {
+    required String name,
+    String description = '',
+    String city = '',
+  }) async => DiscoveryGroup.fromJson(
+    await _json(
+      '/groups',
+      token,
+      method: 'POST',
+      body: {'name': name, 'description': description, 'city': city},
+    ),
+  );
+
+  Future<DiscoveryGroup> joinGroup(String token, String groupId) async =>
+      DiscoveryGroup.fromJson(
+        await _json(
+          '/groups/${Uri.encodeComponent(groupId)}/join',
+          token,
+          method: 'POST',
+        ),
+      );
+
+  Future<void> leaveGroup(String token, String groupId) async {
+    await _json(
+      '/groups/${Uri.encodeComponent(groupId)}/join',
+      token,
+      method: 'DELETE',
+    );
+  }
+
+  Future<List<DiscoveryUser>> blockedUsers(String token) async {
+    final data = await _json('/discovery/blocked', token);
+    return (data['items'] as List?)
+            ?.whereType<Map>()
+            .map((e) => DiscoveryUser.fromJson(e.cast<String, dynamic>()))
+            .toList() ??
+        const [];
+  }
+
+  Future<List<DiscoveryUser>> mutedUsers(String token) async {
+    final data = await _json('/discovery/muted', token);
+    return (data['items'] as List?)
+            ?.whereType<Map>()
+            .map((e) => DiscoveryUser.fromJson(e.cast<String, dynamic>()))
+            .toList() ??
+        const [];
+  }
+
+  Future<void> block(String token, String userId) async {
+    await _json(
+      '/users/${Uri.encodeComponent(userId)}/block',
+      token,
+      method: 'POST',
+    );
+  }
+
+  Future<void> unblock(String token, String userId) async {
+    await _json(
+      '/users/${Uri.encodeComponent(userId)}/block',
+      token,
+      method: 'DELETE',
+    );
+  }
+
+  Future<void> mute(String token, String userId) async {
+    await _json(
+      '/users/${Uri.encodeComponent(userId)}/mute',
+      token,
+      method: 'POST',
+    );
+  }
+
+  Future<void> unmute(String token, String userId) async {
+    await _json(
+      '/users/${Uri.encodeComponent(userId)}/mute',
+      token,
+      method: 'DELETE',
+    );
+  }
+
   Future<DiscoverySettings> settings(String token) async =>
       DiscoverySettings.fromJson(await _json('/discovery/settings', token));
 
@@ -520,10 +713,9 @@ class DiscoveryApi {
       token,
       method: 'PATCH',
       body: {
-        if (discoverable != null) 'discoverable': discoverable,
-        if (locationDiscovery != null) 'locationDiscovery': locationDiscovery,
-        if (dismissedCooldownDays != null)
-          'dismissedCooldownDays': dismissedCooldownDays,
+        'discoverable': ?discoverable,
+        'locationDiscovery': ?locationDiscovery,
+        'dismissedCooldownDays': ?dismissedCooldownDays,
       },
     ),
   );

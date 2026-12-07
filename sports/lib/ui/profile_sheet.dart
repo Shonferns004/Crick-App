@@ -5,9 +5,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/discovery_api.dart';
 import '../state/app_state.dart';
+import 'blocked_accounts_screen.dart';
 import 'connections_screen.dart';
 import 'discover_screen.dart';
 import 'discovery_settings_screen.dart';
+import 'groups_screen.dart';
+import 'notifications_screen.dart';
 import 'stats_screen.dart';
 import 'store_screen.dart';
 import 'teams_screen.dart';
@@ -625,6 +628,24 @@ class _ProfileSheetState extends State<ProfileSheet> {
               Icons.tune_rounded,
               'Discovery settings',
               () => _push(context, const DiscoverySettingsScreen()),
+            ),
+            _subTile(
+              context,
+              Icons.groups_outlined,
+              'Cricket communities',
+              () => _push(context, const GroupsScreen()),
+            ),
+            _subTile(
+              context,
+              Icons.block_rounded,
+              'Blocked accounts',
+              () => _push(context, const BlockedAccountsScreen()),
+            ),
+            _subTile(
+              context,
+              Icons.notifications_active_outlined,
+              'Notifications',
+              () => _push(context, const NotificationsScreen()),
             ),
             _subTile(
               context,

@@ -183,7 +183,11 @@ export async function initDb() {
     '..',
     'migrations',
   );
-  for (const file of ['001_overlays.sql', '002_social_discovery.sql']) {
+  for (const file of [
+    '001_overlays.sql',
+    '002_social_discovery.sql',
+    '003_discovery_indexes.sql',
+  ]) {
     await pool.query(readFileSync(join(migrationsDir, file), 'utf8'));
   }
 }
