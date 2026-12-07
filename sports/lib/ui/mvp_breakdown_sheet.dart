@@ -201,15 +201,13 @@ class _MvpBreakdownSheet extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '10 runs = 1 point. Batters earn a strike-rate bonus or '
-                    'penalty relative to the team, capped at 10% of their '
-                    'batting points. Bowlers get the same on economy, capped at '
-                    'one point. Each wicket is worth the format base runs '
-                    'scaled by the dismissed batter\'s position, with extra '
-                    'points for 3, 5 and 10 wickets. Maidens convert to '
-                    'wickets using the format table. Catches and stumpings '
-                    'give the fielder 20% of the wicket points, and a run out '
-                    'is worth the full wicket.',
+                    'This is a Pressure Index model. Every delivery moves the '
+                    'batting team\'s win probability: the batter is credited '
+                    'with that swing, the bowler with the opposite, and fielders '
+                    'get a share on catches, stumpings and run outs. Boundaries '
+                    'and wickets in tight games are worth more than the same '
+                    'events in a one-sided match, so each row above is one ball '
+                    'and its swing.',
                     style: TextStyle(
                       fontSize: 10,
                       height: 1.5,
@@ -276,36 +274,27 @@ class _MvpBreakdownSheet extends StatelessWidget {
           _Row(item.section, item.label, item.detail, item.points),
       ];
     }
-    final b = player.breakdown;
     return [
-      if (b.battingBase > 0)
-        _Row('Batting', 'Runs', '${player.runs} runs Ã· 10', b.battingBase),
-      if (b.battingSrBonus > 0)
-        _Row('Batting', 'Strike-rate bonus', 'Team-relative', b.battingSrBonus),
-      if (b.wicketBase > 0)
-        _Row('Bowling', 'Wickets', 'Position-weighted base runs', b.wicketBase),
-      if (b.milestoneBonus > 0)
+      if (player.batting != 0)
+        _Row(
+          'Batting',
+          'Batting impact',
+          'Sum of batting win-probability swings',
+          player.batting,
+        ),
+      if (player.bowling != 0)
         _Row(
           'Bowling',
-          'Wicket milestone bonus',
-          '3/5/10 wickets',
-          b.milestoneBonus,
+          'Bowling impact',
+          'Sum of bowling win-probability swings',
+          player.bowling,
         ),
-      if (b.maidenBonus > 0)
-        _Row('Bowling', 'Maidens', 'Converted per format', b.maidenBonus),
-      if (b.bowlingSrBonus > 0)
-        _Row(
-          'Bowling',
-          'Economy bonus',
-          'Conceded slower than the team',
-          b.bowlingSrBonus,
-        ),
-      if (b.fieldingPoints > 0)
+      if (player.fielding != 0)
         _Row(
           'Fielding',
-          'Catches / run outs',
+          'Fielding impact',
           '${player.catches} contribution(s)',
-          b.fieldingPoints,
+          player.fielding,
         ),
     ];
   }

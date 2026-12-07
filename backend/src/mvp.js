@@ -1,70 +1,24 @@
 /**
- * CricHeroes-style Most Valuable Player scoring, computed on the server from
- * the ball log so every client (app, admin, overlays) reads the same numbers.
+ * MVP scoring built on a Pressure Index: every delivery moves the batting
+ * side's win probability, and that movement is credited to the batter, the
+ * bowler and (on wickets) the fielder.
  *
- * Rules (matching CricHeroes' published formulas, including the strike-rate
- * penalties their app applies):
- * - 10 runs = 1 MVP point.
- * - Batting: base points plus a strike-rate bonus or penalty relative to the
- *   team strike rate. Par-score bonuses are not applied. The adjustment is
- *   capped at 10% of the batting points so one innings can't swing a match.
- * - Bowling: each wicket is worth the format's base runs per wicket, scaled by
- *   the dismissed batter's position (top 4 = 100%, 5-8 = 80%, 9-11 = 60%).
- *   3/5/10 wickets add 0.5/1/1.5. Maiden overs convert to wickets per format,
- *   and economy is bonused or penalised against the team strike rate, capped
- *   at one point.
+ * CricHeroes' current MVP is also pressure-index based, but their win
+ * probability curve is proprietary. This is our own documented curve, so the
+ * points stay explainable: each row in the breakdown is one delivery's swing.
  *
- * CricHeroes' live app has its own unpublished weights on top of the published
- * tables, so totals here are a close, stable approximation rather than a
- * decimal-for-decimal copy.
- * - Fielding: catches and stumpings give the fielder 20% of the wicket's
- *   points; a run out is worth the full wicket.
- * - Player of the Match: best winning-side player in the top three, otherwise
- *   the overall leader. Fighter of the Match: best losing-side player in the
- *   top three.
+ * The model:
+ * - Innings 1: project the final total from the current run rate, adjusted for
+ *   wickets in hand, and compare it with the format par score.
+ * - Innings 2: compare the required run rate with an achievable rate that
+ *   depends on wickets in hand.
+ * - Win probability is a logistic curve, so the same boundary is worth more
+ *   when the game is tight and less in a dead match.
  */
 
-const CREDITED_WICKETS = new Set([
-  'bowled',
-  'lbw',
-  'stumped',
-  'caught',
-  'hitWicket',
-]);
+const POINTS_PER_PROBABILITY = 10;
 
-const RUNS_PER_POINT = 10;
-
-export function baseRunsPerWicket(overs) {
-  if (overs <= 7) return 12;
-  if (overs <= 12) return 14;
-  if (overs <= 16) return 16;
-  if (overs <= 20) return 18;
-  if (overs <= 26) return 20;
-  if (overs <= 40) return 22;
-  if (overs <= 50) return 25;
-  if (overs <= 99) return 27;
-  return 25;
-}
-
-export function strikeRateBonusPercent(overs) {
-  if (overs <= 20) return 0.08;
-  if (overs <= 35) return 0.06;
-  if (overs <= 50) return 0.04;
-  return 0.02;
-}
-
-export function maidensPerWicket(overs) {
-  if (overs <= 7) return 1;
-  if (overs <= 26) return 2;
-  if (overs <= 50) return 3;
-  return 6;
-}
-
-export function orderStrength(order) {
-  if (order <= 4) return 1.0;
-  if (order <= 8) return 0.8;
-  return 0.6;
-}
+const sigmoid = (x) => 1 / (1 + Math.exp(-x));
 
 const isLegal = (event) =>
   event.extra_type !== 'wide' && event.extra_type !== 'noBall';
@@ -74,24 +28,79 @@ const batRunsOf = (event) =>
     ? Number(event.runs_bat || 0)
     : 0;
 
+const legalBallsOf = (events) => events.filter(isLegal).length;
+
+const runsOf = (events) =>
+  events.reduce(
+    (sum, event) => sum + batRunsOf(event) + Number(event.extra_runs || 0),
+    0,
+  );
+
+export function parScoreFor(overs) {
+  // A reasonable amateur par score per format, used for first-innings pressure.
+  if (overs <= 5) return overs * 9;
+  if (overs <= 10) return overs * 8;
+  if (overs <= 20) return 150;
+  if (overs <= 35) return 230;
+  if (overs <= 50) return 280;
+  return 300;
+}
+
+export function winProbabilityFor({
+  inningsNumber,
+  runs,
+  wickets,
+  legalBalls,
+  oversLimit,
+  target,
+}) {
+  const totalBalls = Math.max(1, oversLimit * 6);
+  const ballsLeft = Math.max(0, totalBalls - legalBalls);
+  const wicketsLeft = Math.max(0, 10 - wickets);
+
+  if (inningsNumber >= 2) {
+    const needed = Math.max(0, Number(target || 0) - runs);
+    if (ballsLeft === 0) return needed === 0 ? 1 : 0;
+    if (needed === 0) return 1;
+    const requiredRate = needed / (ballsLeft / 6);
+    // A side with wickets in hand can sustain a higher rate.
+    const achievable = 5 + wicketsLeft * 0.9;
+    return sigmoid((achievable - requiredRate) / 3);
+  }
+
+  const par = parScoreFor(oversLimit);
+  const parRate = par / totalBalls;
+  const currentRate = legalBalls === 0 ? parRate : runs / legalBalls;
+  // Early in the innings the par rate carries more weight; later the actual
+  // scoring rate takes over.
+  const weight = Math.min(1, legalBalls / totalBalls);
+  const blendedRate = parRate * (1 - weight) + currentRate * weight;
+  const projection =
+    runs + blendedRate * ballsLeft * (0.55 + 0.045 * wicketsLeft);
+  return sigmoid(((projection - par) / par) * 5);
+}
+
+function labelFor(event) {
+  if (event.is_wicket) return 'Wicket';
+  if (event.extra_type === 'wide') return 'Wide';
+  if (event.extra_type === 'noBall') return 'No ball';
+  if (event.runs_bat === 6) return 'Six';
+  if (event.runs_bat === 4) return 'Four';
+  if (event.runs_bat === 0) return 'Dot ball';
+  return `${event.runs_bat} run${event.runs_bat === 1 ? '' : 's'}`;
+}
+
 export function computeMatchMvp({
   match,
   innings,
   eventsByInnings,
   players = [],
   matchPlayers = [],
-  winnerTeamId = null,
 }) {
-  const names = new Map(players.map((p) => [p.id, p.name]));
-  const orders = new Map();
-  const playerTeams = new Map();
-  for (const entry of matchPlayers) {
-    playerTeams.set(entry.player_id, entry.team_id);
-    orders.set(
-      `${entry.team_id}:${entry.player_id}`,
-      Number(entry.batting_order || 0) + 1,
-    );
-  }
+  const names = new Map(players.map((player) => [player.id, player.name]));
+  const playerTeams = new Map(
+    matchPlayers.map((entry) => [entry.player_id, entry.team_id]),
+  );
 
   const drafts = new Map();
   const draft = (id) => {
@@ -107,277 +116,144 @@ export function computeMatchMvp({
         wickets: 0,
         catches: 0,
         items: [],
-        breakdown: {
-          battingBase: 0,
-          battingSrBonus: 0,
-          wicketBase: 0,
-          milestoneBonus: 0,
-          maidenBonus: 0,
-          bowlingSrBonus: 0,
-          fieldingPoints: 0,
-          maidens: 0,
-          runsConceded: 0,
-          ballsBowled: 0,
-        },
       });
     }
     return drafts.get(id);
   };
 
-  const overs = Number(match.overs || 20);
-  const srPct = strikeRateBonusPercent(overs);
-  const wicketRuns = baseRunsPerWicket(overs);
-  const perMaiden = maidensPerWicket(overs);
+  const oversLimit = Number(match.overs || 20);
 
-  const inningsRuns = new Map();
   for (const inn of innings) {
     const events = eventsByInnings[inn.id] || [];
+    const target = inn.target ?? null;
+
     let runs = 0;
-    let legal = 0;
+    let legalBalls = 0;
+    let wickets = 0;
+    let probability = winProbabilityFor({
+      inningsNumber: inn.number,
+      runs,
+      wickets,
+      legalBalls,
+      oversLimit,
+      target,
+    });
+
     for (const event of events) {
       runs += batRunsOf(event) + Number(event.extra_runs || 0);
-      if (isLegal(event)) legal += 1;
-    }
-    inningsRuns.set(inn.id, { runs, legal });
-  }
+      if (isLegal(event)) legalBalls += 1;
+      if (event.is_wicket) wickets += 1;
 
-  for (const inn of innings) {
-    const events = eventsByInnings[inn.id] || [];
-    const { runs: teamRuns, legal: teamBalls } = inningsRuns.get(inn.id);
-    const teamSr = teamBalls === 0 ? 0 : (teamRuns / teamBalls) * 100;
+      const next = winProbabilityFor({
+        inningsNumber: inn.number,
+        runs,
+        wickets,
+        legalBalls,
+        oversLimit,
+        target,
+      });
+      const delta = next - probability;
+      probability = next;
 
-    // Batting.
-    const faced = new Map();
-    for (const event of events) {
-      const id = event.batter_id;
-      const entry = faced.get(id) || { runs: 0, balls: 0 };
-      entry.runs += batRunsOf(event);
-      if (event.extra_type !== 'wide') entry.balls += 1;
-      faced.set(id, entry);
-    }
-    for (const [id, entry] of faced) {
-      if (entry.balls === 0 && entry.runs === 0) continue;
-      const player = draft(id);
-      player.runs += entry.runs;
-      player.balls += entry.balls;
-      const basic = entry.runs / RUNS_PER_POINT;
-      player.batting += basic;
-      player.breakdown.battingBase += basic;
-      if (entry.runs > 0) {
-        player.items.push({
+      const batter = draft(event.batter_id);
+      batter.runs += batRunsOf(event);
+      if (event.extra_type !== 'wide') batter.balls += 1;
+      batter.batting += delta * POINTS_PER_PROBABILITY;
+
+      const bowler = draft(event.bowler_id);
+      bowler.bowling -= delta * POINTS_PER_PROBABILITY;
+      if (event.is_wicket && event.wicket_type) {
+        const credited = [
+          'bowled',
+          'lbw',
+          'stumped',
+          'caught',
+          'hitWicket',
+        ].includes(event.wicket_type);
+        if (credited) bowler.wickets += 1;
+      }
+
+      const points = Math.abs(delta) * POINTS_PER_PROBABILITY;
+      if (points >= 0.02) {
+        const over = `${Math.floor((legalBalls - 1) / 6)}.${((legalBalls - 1) % 6) + 1}`;
+        const swing = `${(delta * 100).toFixed(0)}%`;
+        batter.items.push({
           section: 'Batting',
-          label: `${entry.runs} runs`,
-          detail: `${entry.runs} ÷ 10 (${entry.balls} balls)`,
-          points: basic,
+          label: `${over} ${labelFor(event)}`,
+          detail: `Win probability ${delta >= 0 ? '+' : ''}${swing}`,
+          points: delta * POINTS_PER_PROBABILITY,
         });
-      }
-      if (teamSr > 0 && entry.balls > 0 && basic > 0) {
-        const playerSr = (entry.runs / entry.balls) * 100;
-        const ratio = playerSr / teamSr;
-        const sign = playerSr >= teamSr ? 1 : -1;
-        // Keep the adjustment bounded: at most 10% of the batting points.
-        const cap = basic * 0.1;
-        const bonus = Math.max(
-          -cap,
-          Math.min(cap, ratio * sign * srPct * basic),
-        );
-        if (Math.abs(bonus) > 0.0001) {
-          player.batting += bonus;
-          player.breakdown.battingSrBonus += bonus;
-          player.items.push({
-            section: 'Batting',
-            label: bonus >= 0 ? 'Strike-rate bonus' : 'Strike-rate penalty',
-            detail:
-              `SR ${playerSr.toFixed(0)} vs team ${teamSr.toFixed(0)}` +
-              ` · ${(srPct * 100).toFixed(0)}%`,
-            points: bonus,
-          });
-        }
-      }
-    }
-
-    // Bowling + fielding.
-    const bowlers = new Map();
-    const bowl = (id) => {
-      if (!bowlers.has(id)) {
-        bowlers.set(id, {
-          balls: 0,
-          runs: 0,
-          wickets: 0,
-          maidens: 0,
-          overBalls: 0,
-          overRuns: 0,
-        });
-      }
-      return bowlers.get(id);
-    };
-
-    for (const event of events) {
-      const bowler = bowl(event.bowler_id);
-      const bat = batRunsOf(event);
-      const conceded = bat + (isLegal(event) ? 0 : Number(event.extra_runs || 0));
-      bowler.runs += conceded;
-      bowler.overRuns += conceded;
-
-      if (isLegal(event)) {
-        bowler.balls += 1;
-        bowler.overBalls += 1;
-        if (bowler.overBalls === 6) {
-          if (bowler.overRuns === 0) bowler.maidens += 1;
-          bowler.overBalls = 0;
-          bowler.overRuns = 0;
-        }
-      }
-
-      if (!event.is_wicket) continue;
-      const dismissed = event.dismissed_player_id || event.batter_id;
-      const order =
-        orders.get(`${inn.batting_team_id}:${dismissed}`) || 6;
-      const base = (wicketRuns * orderStrength(order)) / RUNS_PER_POINT;
-      const type = event.wicket_type;
-
-      if (CREDITED_WICKETS.has(type)) {
-        bowler.wickets += 1;
-        const wicketDraft = draft(event.bowler_id);
-        wicketDraft.bowling += base;
-        wicketDraft.breakdown.wicketBase += base;
-        wicketDraft.items.push({
+        bowler.items.push({
           section: 'Bowling',
-          label: `Wicket #${order}`,
-          detail:
-            `${type} · ${Math.round(wicketRuns * orderStrength(order))} base runs` +
-            ` · ${Math.round(orderStrength(order) * 100)}%`,
-          points: base,
+          label: `${over} ${labelFor(event)}`,
+          detail: `Win probability ${delta >= 0 ? '-' : '+'}${swing}`,
+          points: -delta * POINTS_PER_PROBABILITY,
         });
-        if ((type === 'caught' || type === 'stumped') && event.fielder_id) {
-          const fieldDraft = draft(event.fielder_id);
-          fieldDraft.fielding += base * 0.2;
-          fieldDraft.breakdown.fieldingPoints += base * 0.2;
-          fieldDraft.catches += 1;
-          fieldDraft.items.push({
+      }
+
+      if (event.is_wicket && event.fielder_id) {
+        const share =
+          event.wicket_type === 'runOut'
+            ? 1
+            : event.wicket_type === 'caught' || event.wicket_type === 'stumped'
+              ? 0.2
+              : 0;
+        if (share > 0) {
+          const fielder = draft(event.fielder_id);
+          const fielding = -delta * POINTS_PER_PROBABILITY * share;
+          fielder.fielding += fielding;
+          fielder.catches += 1;
+          fielder.items.push({
             section: 'Fielding',
-            label: type === 'caught' ? 'Catch' : 'Stumping',
-            detail: '20% of the wicket points',
-            points: base * 0.2,
+            label: `${Math.floor((legalBalls - 1) / 6)}.${((legalBalls - 1) % 6) + 1} ${labelFor(event)}`,
+            detail:
+              event.wicket_type === 'runOut'
+                ? 'Run out · full wicket swing'
+                : 'Catch / stumping · 20% of the wicket swing',
+            points: fielding,
           });
-        }
-      } else if (type === 'runOut' && event.fielder_id) {
-        const fieldDraft = draft(event.fielder_id);
-        fieldDraft.fielding += base;
-        fieldDraft.breakdown.fieldingPoints += base;
-        fieldDraft.catches += 1;
-        fieldDraft.items.push({
-          section: 'Fielding',
-          label: 'Run out',
-          detail: 'Full wicket points',
-          points: base,
-        });
-      }
-    }
-
-    for (const [id, stat] of bowlers) {
-      const player = draft(id);
-      player.wickets += stat.wickets;
-      player.breakdown.runsConceded += stat.runs;
-      player.breakdown.ballsBowled += stat.balls;
-      player.breakdown.maidens += stat.maidens;
-      if (stat.wickets >= 10) {
-        player.bowling += 1.5;
-        player.breakdown.milestoneBonus += 1.5;
-        player.items.push({
-          section: 'Bowling',
-          label: '10-wicket bonus',
-          detail: '1.5 points',
-          points: 1.5,
-        });
-      } else if (stat.wickets >= 5) {
-        player.bowling += 1.0;
-        player.breakdown.milestoneBonus += 1.0;
-        player.items.push({
-          section: 'Bowling',
-          label: '5-wicket bonus',
-          detail: '1.0 point',
-          points: 1.0,
-        });
-      } else if (stat.wickets >= 3) {
-        player.bowling += 0.5;
-        player.breakdown.milestoneBonus += 0.5;
-        player.items.push({
-          section: 'Bowling',
-          label: '3-wicket bonus',
-          detail: '0.5 point',
-          points: 0.5,
-        });
-      }
-
-      if (perMaiden > 0 && stat.maidens > 0) {
-        const bonus =
-          (stat.maidens / perMaiden) * (wicketRuns / RUNS_PER_POINT);
-        player.bowling += bonus;
-        player.breakdown.maidenBonus += bonus;
-        player.items.push({
-          section: 'Bowling',
-          label: `${stat.maidens} maiden${stat.maidens === 1 ? '' : 's'}`,
-          detail: `${perMaiden} maiden${perMaiden === 1 ? '' : 's'} = 1 wicket in this format`,
-          points: bonus,
-        });
-      }
-
-      if (stat.balls > 0 && teamSr > 0) {
-        const playerSr = (stat.runs / stat.balls) * 100;
-        if (playerSr > 0) {
-          // Bound the economy swing so one short spell can't dominate.
-          const bonus = Math.max(
-            -1.0,
-            Math.min(
-              1.0,
-              (teamSr / playerSr) * (teamSr - playerSr) * srPct,
-            ),
-          );
-          if (Math.abs(bonus) > 0.0001) {
-            player.bowling += bonus;
-            player.breakdown.bowlingSrBonus += bonus;
-            player.items.push({
-              section: 'Bowling',
-              label: bonus >= 0 ? 'Economy bonus' : 'Economy penalty',
-              detail:
-                `Conceded at ${playerSr.toFixed(0)} vs team ${teamSr.toFixed(0)}`,
-              points: bonus,
-            });
-          }
         }
       }
     }
   }
 
   const playersOut = [...drafts.values()]
-    .map((entry) => ({
-      ...entry,
-      total: entry.batting + entry.bowling + entry.fielding,
-      items: entry.items.map((item) => ({
-        ...item,
-        points: Number(item.points.toFixed(3)),
-      })),
-      breakdown: {
-        ...Object.fromEntries(
-          Object.entries(entry.breakdown).map(([key, value]) => [
-            key,
-            Number(Number(value).toFixed(3)),
-          ]),
+    .map((entry) => {
+      const items = entry.items
+        .filter((item) => Math.abs(item.points) >= 0.01)
+        .sort((a, b) => Math.abs(b.points) - Math.abs(a.points))
+        .slice(0, 10)
+        .map((item) => ({ ...item, points: Number(item.points.toFixed(3)) }));
+      return {
+        ...entry,
+        total: Number(
+          (
+            entry.batting +
+            entry.bowling +
+            entry.fielding
+          ).toFixed(3),
         ),
         batting: Number(entry.batting.toFixed(3)),
         bowling: Number(entry.bowling.toFixed(3)),
         fielding: Number(entry.fielding.toFixed(3)),
-      },
-    }))
+        items,
+        breakdown: {
+          batting: Number(entry.batting.toFixed(3)),
+          bowling: Number(entry.bowling.toFixed(3)),
+          fielding: Number(entry.fielding.toFixed(3)),
+        },
+      };
+    })
     .sort((a, b) => b.total - a.total);
 
-  let winner = winnerTeamId;
-  if (winner === null && match.status === 'completed' && innings.length >= 2) {
-    const first = inningsRuns.get(innings[0].id);
-    const last = inningsRuns.get(innings[innings.length - 1].id);
-    if (last.runs > first.runs) winner = innings[innings.length - 1].batting_team_id;
-    else if (first.runs > last.runs) winner = innings[0].batting_team_id;
+  let winner = null;
+  if (match.status === 'completed' && innings.length >= 2) {
+    const first = innings[0];
+    const last = innings[innings.length - 1];
+    const firstRuns = runsOf(eventsByInnings[first.id] || []);
+    const lastRuns = runsOf(eventsByInnings[last.id] || []);
+    if (lastRuns > firstRuns) winner = last.batting_team_id;
+    else if (firstRuns > lastRuns) winner = first.batting_team_id;
   }
 
   let playerOfMatch = null;
@@ -385,17 +261,24 @@ export function computeMatchMvp({
   if (playersOut.length) {
     const top = playersOut.slice(0, 3);
     if (winner) {
-      playerOfMatch = top.find((p) => playerTeams.get(p.playerId) === winner) || playersOut[0];
+      playerOfMatch =
+        top.find((player) => playerTeams.get(player.playerId) === winner) ||
+        playersOut[0];
       fighterOfMatch =
         top.find(
-          (p) =>
-            p.playerId !== playerOfMatch.playerId &&
-            playerTeams.get(p.playerId) &&
-            playerTeams.get(p.playerId) !== winner,
+          (player) =>
+            player.playerId !== playerOfMatch.playerId &&
+            playerTeams.get(player.playerId) &&
+            playerTeams.get(player.playerId) !== winner,
         ) || null;
     } else {
       playerOfMatch = playersOut[0];
     }
+  }
+
+  // Wickets and balls are useful context for the hero cards.
+  for (const entry of playersOut) {
+    entry.balls = drafts.get(entry.playerId).balls;
   }
 
   return {
@@ -420,15 +303,7 @@ export function aggregateMvp(results) {
         bowling: 0,
         fielding: 0,
         total: 0,
-        breakdown: {
-          battingBase: 0,
-          battingSrBonus: 0,
-          wicketBase: 0,
-          milestoneBonus: 0,
-          maidenBonus: 0,
-          bowlingSrBonus: 0,
-          fieldingPoints: 0,
-        },
+        items: [],
         matchPoints: [],
       };
       entry.matches += 1;
@@ -436,10 +311,6 @@ export function aggregateMvp(results) {
       entry.bowling += player.bowling;
       entry.fielding += player.fielding;
       entry.total += player.total;
-      for (const key of Object.keys(entry.breakdown)) {
-        const value = player.breakdown ? Number(player.breakdown[key] || 0) : 0;
-        entry.breakdown[key] += value;
-      }
       entry.matchPoints.push({
         matchId: result.matchId || null,
         total: Number(Number(player.total).toFixed(2)),
@@ -450,20 +321,23 @@ export function aggregateMvp(results) {
   const players = [...totals.values()]
     .map((entry) => ({
       ...entry,
-      batting: Number(entry.batting.toFixed(2)),
-      bowling: Number(entry.bowling.toFixed(2)),
-      fielding: Number(entry.fielding.toFixed(2)),
-      total: Number(entry.total.toFixed(2)),
-      breakdown: Object.fromEntries(
-        Object.entries(entry.breakdown).map(([key, value]) => [
-          key,
-          Number(Number(value).toFixed(2)),
-        ]),
-      ),
+      batting: Number(entry.batting.toFixed(3)),
+      bowling: Number(entry.bowling.toFixed(3)),
+      fielding: Number(entry.fielding.toFixed(3)),
+      total: Number(entry.total.toFixed(3)),
+      breakdown: {
+        batting: Number(entry.batting.toFixed(3)),
+        bowling: Number(entry.bowling.toFixed(3)),
+        fielding: Number(entry.fielding.toFixed(3)),
+      },
     }))
     .sort((a, b) => b.total - a.total);
-  const bestBatting = [...players].sort((a, b) => b.batting - a.batting)[0] || null;
-  const bestBowling = [...players].sort((a, b) => b.bowling - a.bowling)[0] || null;
+
+  const bestBatting =
+    [...players].sort((a, b) => b.batting - a.batting)[0] || null;
+  const bestBowling =
+    [...players].sort((a, b) => b.bowling - a.bowling)[0] || null;
+
   return {
     players,
     heroes: players.length

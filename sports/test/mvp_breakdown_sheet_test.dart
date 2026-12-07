@@ -19,19 +19,19 @@ const _player = MvpPlayer(
     MvpItem(
       section: 'Batting',
       label: '60 runs',
-      detail: '60 Ã· 10 (40 balls)',
+      detail: '60 ÃƒÂ· 10 (40 balls)',
       points: 6,
     ),
     MvpItem(
       section: 'Batting',
       label: 'Strike-rate bonus',
-      detail: 'SR 150 vs team 120 Â· 8%',
+      detail: 'SR 150 vs team 120 Ã‚Â· 8%',
       points: 0.48,
     ),
     MvpItem(
       section: 'Bowling',
       label: 'Wicket #1',
-      detail: 'bowled Â· 18 base runs Â· 100%',
+      detail: 'bowled Ã‚Â· 18 base runs Ã‚Â· 100%',
       points: 1.8,
     ),
     MvpItem(
@@ -105,7 +105,7 @@ void main() {
     expect(find.text('Catch'), findsOneWidget);
     expect(find.text('+6.00'), findsOneWidget);
     expect(find.text('+0.48'), findsOneWidget);
-    expect(find.textContaining('10 runs = 1 point'), findsOneWidget);
+    expect(find.textContaining('Pressure Index'), findsOneWidget);
   });
 
   testWidgets('tournament sheet summarises components and matches', (
@@ -116,10 +116,9 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('6 matches counted'), findsOneWidget);
     expect(find.text('166.000'), findsOneWidget);
-    expect(find.text('Runs'), findsOneWidget);
-    expect(find.text('Wickets'), findsOneWidget);
-    expect(find.text('Wicket milestone bonus'), findsOneWidget);
-    expect(find.text('Maidens'), findsOneWidget);
+    expect(find.text('Batting impact'), findsOneWidget);
+    expect(find.text('Bowling impact'), findsOneWidget);
+    expect(find.text('Sum of batting win-probability swings'), findsOneWidget);
   });
 
   testWidgets('sheet fits a narrow screen with large text', (tester) async {
