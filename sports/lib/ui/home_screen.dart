@@ -606,7 +606,10 @@ class _HomeScreenState extends State<HomeScreen>
                         color: AppColors.amber,
                         title: 'Go live / OBS',
                         subtitle: 'Stream from the camera or a browser source',
-                        onTap: () => showGoLiveChooser(context),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          showGoLiveChooser(context);
+                        },
                       ),
                       _CreateListTile(
                         icon: Icons.groups_rounded,
@@ -805,7 +808,7 @@ class _HomeScreenState extends State<HomeScreen>
           alignment: Alignment.center,
           child: SizedBox(
             width: double.infinity,
-            height: 150,
+            height: 196,
             child: _startScoringCard(context),
           ),
         ),
@@ -862,8 +865,11 @@ class _HomeScreenState extends State<HomeScreen>
               }
             }
 
+            final scale = MediaQuery.textScalerOf(context)
+                .scale(1)
+                .clamp(1.0, 1.6);
             return SizedBox(
-              height: 176,
+              height: 236 * scale,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 clipBehavior: Clip.none,

@@ -10,54 +10,29 @@ import 'obs_overlay_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Chooser shown by every "Go live" entry point.
-Future<void> showGoLiveChooser(BuildContext context) async {
-  final choice = await showModalBottomSheet<String>(
-    context: context,
-    showDragHandle: true,
-    backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
-    builder: (sheetContext) => const _GoLiveChooserSheet(),
-  );
-  if (!context.mounted || choice == null) return;
-
-  if (choice == 'mobile') {
-    await Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const GoLiveScreen()));
-    return;
-  }
-
-  final app = AppScope.of(context);
-  if (!app.isPro) {
-    final unlocked = await _showProUpsell(context);
-    if (!context.mounted || !unlocked) return;
-  }
-  if (!context.mounted) return;
-  await Navigator.of(context)
-      .push(MaterialPageRoute(builder: (_) => const ObsGoLiveScreen()));
+/// Opens the go-live chooser. A full screen (not a sheet) so it can never be
+/// hidden behind another route or barrier.
+Future<void> showGoLiveChooser(BuildContext context) {
+  return Navigator.of(context)
+      .push(MaterialPageRoute(builder: (_) => const GoLiveChooserScreen()));
 }
 
-class _GoLiveChooserSheet extends StatelessWidget {
-  const _GoLiveChooserSheet();
+class GoLiveChooserScreen extends StatelessWidget {
+  const GoLiveChooserScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 0, 18, 26),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return Scaffold(
+      appBar: AppBar(title: const Text('Go live')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
         children: [
-          const Text(
-            'Go live',
-            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 4),
           Text(
             'Choose where you want to broadcast from.',
             style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
@@ -66,7 +41,9 @@ class _GoLiveChooserSheet extends StatelessWidget {
                   subtitle: 'Camera stream from this phone',
                   icon: Icons.smartphone_rounded,
                   accent: AppColors.red,
-                  onTap: () => Navigator.pop(context, 'mobile'),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const GoLiveScreen()),
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -77,7 +54,19 @@ class _GoLiveChooserSheet extends StatelessWidget {
                   icon: Icons.desktop_windows_rounded,
                   accent: AppColors.teal,
                   badge: 'PRO',
-                  onTap: () => Navigator.pop(context, 'obs'),
+                  onTap: () async {
+                    final app = AppScope.of(context);
+                    if (!app.isPro) {
+                      final unlocked = await _showProUpsell(context);
+                      if (!context.mounted || !unlocked) return;
+                    }
+                    if (!context.mounted) return;
+                    await Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const ObsGoLiveScreen(),
+                      ),
+                    );
+                  },
                 ),
               ),
             ],
@@ -139,69 +128,71 @@ class _OptionCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
+            SizedBox(
               height: 104,
               width: double.infinity,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    accent.withValues(alpha: 0.55),
-                    const Color(0xFF15181C),
-                  ],
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      accent.withValues(alpha: 0.55),
+                      const Color(0xFF15181C),
+                    ],
+                  ),
                 ),
-              ),
-              child: Stack(
-                children: [
-                  Positioned(
-                    right: -18,
-                    bottom: -18,
-                    child: Icon(
-                      icon,
-                      size: 92,
-                      color: Colors.white.withValues(alpha: 0.12),
-                    ),
-                  ),
-                  Center(
-                    child: Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.14),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.25),
-                        ),
-                      ),
-                      child: Icon(icon, size: 26, color: Colors.white),
-                    ),
-                  ),
-                  if (badge != null)
+                child: Stack(
+                  children: [
                     Positioned(
-                      top: 8,
-                      right: 8,
+                      right: -18,
+                      bottom: -18,
+                      child: Icon(
+                        icon,
+                        size: 92,
+                        color: Colors.white.withValues(alpha: 0.12),
+                      ),
+                    ),
+                    Center(
                       child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
+                        width: 52,
+                        height: 52,
                         decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.4),
-                          borderRadius: BorderRadius.circular(4),
+                          color: Colors.white.withValues(alpha: 0.14),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.25),
+                          ),
                         ),
-                        child: Text(
-                          badge!,
-                          style: const TextStyle(
-                            fontSize: 8,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.5,
-                            color: Colors.white,
+                        child: Icon(icon, size: 26, color: Colors.white),
+                      ),
+                    ),
+                    if (badge != null)
+                      Positioned(
+                        top: 8,
+                        right: 8,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.4),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            badge!,
+                            style: const TextStyle(
+                              fontSize: 8,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.5,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
             Padding(
@@ -211,7 +202,7 @@ class _OptionCard extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    maxLines: 1,
+                    maxLines: 2,
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
@@ -342,12 +333,14 @@ class _ObsGoLiveScreenState extends State<ObsGoLiveScreen> {
       ]);
       if (!mounted) return;
       final matches = results[0] as List<RemoteMatchOption>;
+      final ids = matches.map((match) => match.matchId).toSet();
       setState(() {
         _matches = matches;
         _packages = results[1] as List<RemoteOverlayPackage>;
         _tickers = results[2] as List<RemoteTicker>;
-        _selectedId =
-            _selectedId ?? (matches.isEmpty ? null : matches.first.matchId);
+        _selectedId = ids.contains(_selectedId)
+            ? _selectedId
+            : (matches.isEmpty ? null : matches.first.matchId);
         _loading = false;
       });
     } catch (_) {
@@ -515,7 +508,7 @@ class _ObsGoLiveScreenState extends State<ObsGoLiveScreen> {
                   ),
                   const SizedBox(height: 18),
                   const SectionHeader(title: 'OBS setup'),
-                  _stepsCard(scheme, match),
+                  _stepsCard(scheme),
                   const SizedBox(height: 12),
                   Text(
                     'No operator login needed: this screen already has the '
@@ -609,8 +602,8 @@ class _ObsGoLiveScreenState extends State<ObsGoLiveScreen> {
     );
   }
 
-  Widget _stepsCard(ColorScheme scheme, RemoteMatchOption match) {
-    final steps = <(String, String)>[
+  Widget _stepsCard(ColorScheme scheme) {
+    const steps = <(String, String)>[
       ('1', 'In OBS add a Browser source.'),
       ('2', 'Paste the overlay link above as the URL.'),
       (
