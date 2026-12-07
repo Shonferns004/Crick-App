@@ -321,38 +321,55 @@ class _ObsGoLiveScreenState extends State<ObsGoLiveScreen> {
   }
 
   Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    final hadData = _matches.isNotEmpty;
+    if (!hadData) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+
+    // Local pass first: the repository already holds the match list, so the
+    // screen renders instantly even when the broadcast server is asleep.
     try {
-      final base = await _api.baseUrl();
+      final local = await _localOptions();
+      if (!mounted) return;
+      if (local.isNotEmpty) {
+        setState(() {
+          _matches = _sorted(local);
+          _selectedId =
+              _selectedId ?? (_matches.isEmpty ? null : _matches.first.matchId);
+          _loading = false;
+          _error = null;
+        });
+      }
+    } catch (_) {
+      // Keep whatever we have.
+    }
+
+    try {
+      final base = await _api.baseUrl().timeout(
+        const Duration(seconds: 8),
+        onTimeout: () => null,
+      );
       if (!mounted) return;
       if (base == null) {
-        setState(() {
-          _loading = false;
-          _error = 'Could not reach the broadcast server.';
-        });
+        if (_matches.isEmpty) {
+          setState(() {
+            _loading = false;
+            _error = 'Could not reach the broadcast server.';
+          });
+        }
         return;
       }
       final results = await Future.wait([
         _api.matchOptions(),
         _api.overlayPackages(),
         _api.tickers(),
-      ]);
+      ]).timeout(const Duration(seconds: 12));
       if (!mounted) return;
-      var matches = results[0] as List<RemoteMatchOption>;
-      if (matches.isEmpty) {
-        // The options endpoint can return empty while the app still holds the
-        // match list from the repository; fall back so OBS is never blocked.
-        matches = await _localOptions();
-      }
-      matches = [...matches]
-        ..sort(
-          (a, b) => a.status == b.status
-              ? 0
-              : (a.status == 'live' ? -1 : (b.status == 'live' ? 1 : 0)),
-        );
+      final remote = results[0] as List<RemoteMatchOption>;
+      final matches = _sorted(remote.isEmpty ? _matches : remote);
       final ids = matches.map((match) => match.matchId).toSet();
       setState(() {
         _matches = matches;
@@ -362,14 +379,28 @@ class _ObsGoLiveScreenState extends State<ObsGoLiveScreen> {
             ? _selectedId
             : (matches.isEmpty ? null : matches.first.matchId);
         _loading = false;
+        _error = null;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'Could not reach the broadcast server.';
+        if (_matches.isEmpty) {
+          _error = 'Could not reach the broadcast server.';
+        }
       });
     }
+  }
+
+  List<RemoteMatchOption> _sorted(List<RemoteMatchOption> matches) {
+    final list = [...matches];
+    list.sort((a, b) {
+      if (a.status == b.status) return 0;
+      if (a.status == 'live') return -1;
+      if (b.status == 'live') return 1;
+      return 0;
+    });
+    return list;
   }
 
   Future<List<RemoteMatchOption>> _localOptions() async {
