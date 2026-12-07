@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:cricket_app/data/models.dart';
@@ -142,6 +142,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final size = tester.getSize(find.byType(RecentResultCard).first);
-    expect(size.width, lessThanOrEqualTo(420));
+    expect(size.width, lessThanOrEqualTo(330));
   });
 }
+

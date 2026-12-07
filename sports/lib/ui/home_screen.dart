@@ -45,6 +45,23 @@ enum _HomeCreateAction {
   help,
 }
 
+/// Shared by the measuring pass and the menu rows so the width always fits.
+const _createMenuLabelStyle = TextStyle(
+  fontSize: 13.5,
+  fontWeight: FontWeight.w500,
+  height: 1.2,
+);
+
+const _createMenuItems = <(String, _HomeCreateAction)>[
+  ('Start a match', _HomeCreateAction.startMatch),
+  ('Go live', _HomeCreateAction.goLive),
+  ('Add a tournament / series', _HomeCreateAction.tournament),
+  ('Add team', _HomeCreateAction.addTeam),
+  ('Add friends', _HomeCreateAction.addFriends),
+  ('Looking for', _HomeCreateAction.looking),
+  ('Get help', _HomeCreateAction.help),
+];
+
 class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
   final _createAnchorKey = GlobalKey();
@@ -381,7 +398,27 @@ class _HomeScreenState extends State<HomeScreen>
     final overlay = Overlay.of(context).context.findRenderObject();
     if (anchor is! RenderBox || overlay is! RenderBox) return;
 
-    const menuWidth = 160.0;
+    // Size the menu from its longest label so nothing wraps, and cap it to the
+    // screen so it stays readable on small phones and doesn't stretch on big
+    // ones.
+    final textScaler = MediaQuery.textScalerOf(context);
+    var widest = 0.0;
+    for (final item in _createMenuItems) {
+      final painter = TextPainter(
+        text: TextSpan(text: item.$1, style: _createMenuLabelStyle),
+        textDirection: TextDirection.ltr,
+        textScaler: textScaler,
+        maxLines: 1,
+      )..layout();
+      widest = math.max(widest, painter.width);
+      painter.dispose();
+    }
+    final availableWidth = math.max(150.0, overlay.size.width - 16);
+    final maxWidth = math.min(320.0, availableWidth);
+    final menuWidth = (widest + 34)
+        .clamp(math.min(190.0, maxWidth), maxWidth)
+        .toDouble();
+
     final reduceMotion =
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     final topLeft = anchor.localToGlobal(Offset.zero, ancestor: overlay);
@@ -396,7 +433,7 @@ class _HomeScreenState extends State<HomeScreen>
     const gap = 2.0;
     final top = topLeft.dy + anchor.size.height + gap;
     // Grow downwards from the top edge instead of sideways from the right.
-    const menuOrigin = Offset(menuWidth / 2, 0);
+    final menuOrigin = Offset(menuWidth / 2, 0);
 
     setState(() => _createMenuOpen = true);
     _HomeCreateAction? action;
@@ -1900,27 +1937,23 @@ class _CreateMenuCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    const items = <(String, _HomeCreateAction)>[
-      ('Start a match', _HomeCreateAction.startMatch),
-      ('Go live', _HomeCreateAction.goLive),
-      ('Add a tournament / series', _HomeCreateAction.tournament),
-      ('Add team', _HomeCreateAction.addTeam),
-      ('Add friends', _HomeCreateAction.addFriends),
-      ('Looking for', _HomeCreateAction.looking),
-      ('Get help', _HomeCreateAction.help),
-    ];
     return Material(
       color: const Color(0xFF181A1E),
       elevation: 14,
       borderRadius: BorderRadius.circular(18),
       clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
+        padding: const EdgeInsets.symmetric(vertical: 6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (var i = 0; i < items.length; i++)
-              _animatedRow(items[i].$1, items[i].$2, scheme, i),
+            for (var i = 0; i < _createMenuItems.length; i++)
+              _animatedRow(
+                _createMenuItems[i].$1,
+                _createMenuItems[i].$2,
+                scheme,
+                i,
+              ),
           ],
         ),
       ),
@@ -1954,19 +1987,17 @@ class _CreateMenuCard extends StatelessWidget {
     return InkWell(
       onTap: () => onSelected(action),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 42),
+        constraints: const BoxConstraints(minHeight: 44),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text(
               label,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-                height: 1.2,
-                color: scheme.onSurface,
-              ),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: _createMenuLabelStyle.copyWith(color: scheme.onSurface),
             ),
           ),
         ),

@@ -55,11 +55,12 @@ class RecentResultsRow extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         // Leave a slice of the next card visible as a scroll affordance, but
-        // never stretch a single card past a comfortable reading width.
+        // never let a card stretch: past ~330dp the row contents start to
+        // spread out and the card looks empty on wide phones.
         final available = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : 360.0;
-        final cardWidth = (available - 28).clamp(200.0, 420.0);
+        final cardWidth = (available - 26).clamp(240.0, 330.0);
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           clipBehavior: Clip.none,

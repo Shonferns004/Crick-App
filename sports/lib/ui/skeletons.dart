@@ -150,9 +150,12 @@ class HomeSkeleton extends StatelessWidget {
                         Spacer(),
                         Row(
                           children: [
-                            SkeletonLine(width: 48),
-                            Spacer(),
-                            SkeletonBox(width: 86, height: 30, radius: 15),
+                            SkeletonLine(width: 44),
+                            const Spacer(),
+                            Expanded(
+                              flex: 3,
+                              child: SkeletonBox(height: 30, radius: 15),
+                            ),
                           ],
                         ),
                       ],
