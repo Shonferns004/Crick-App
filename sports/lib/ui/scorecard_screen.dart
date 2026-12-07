@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../data/models.dart';
+import '../data/mvp_api.dart';
 import '../domain/highlights.dart';
 import '../domain/scoring_engine.dart';
 import '../state/app_state.dart';
@@ -35,6 +36,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
   Team? _teamB;
   Map<String, Player> _players = {};
   List<_InningsView> _innings = [];
+  MatchMvpResult _mvp = MatchMvpResult.empty;
   bool _loading = true;
   bool _started = false;
 
@@ -56,14 +58,14 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
     }
     final teams = await repo.getTeams();
     final players = await repo.getPlayers();
+    final matchPlayers = await repo.getMatchPlayers(match.id);
     final inningsList = await repo.getInnings(match.id);
     final engine = const ScoringEngine();
     final views = <_InningsView>[];
     for (final innings in inningsList) {
-      final squad = await repo.getMatchPlayers(
-        match.id,
-        teamId: innings.battingTeamId,
-      );
+      final squad = matchPlayers
+          .where((entry) => entry.teamId == innings.battingTeamId)
+          .toList();
       final events = await repo.getEvents(innings.id);
       views.add(
         _InningsView(
@@ -79,6 +81,12 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
         ),
       );
     }
+    MatchMvpResult mvp = MatchMvpResult.empty;
+    try {
+      mvp = await MvpApi().forMatch(match.id);
+    } catch (_) {
+      // The scorecard still renders without MVP points when offline.
+    }
     if (!mounted) return;
     setState(() {
       _match = match;
@@ -86,6 +94,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
       _teamB = teams.where((t) => t.id == match.teamBId).firstOrNull;
       _players = {for (final p in players) p.id: p};
       _innings = views;
+      _mvp = mvp;
       _loading = false;
     });
   }
@@ -176,7 +185,173 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
             nameOf: _name,
           ),
         ),
+        if (_mvp.players.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          _mvpCard(context),
+        ],
       ],
+    );
+  }
+
+  Widget _mvpCard(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final potm = _mvp.playerOfMatch;
+    final fighter = _mvp.fighterOfMatch;
+    final top = _mvp.players.take(5).toList();
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.military_tech_rounded,
+                size: 18,
+                color: AppColors.amber,
+              ),
+              const SizedBox(width: 6),
+              const Expanded(
+                child: Text(
+                  'Most Valuable Player',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                ),
+              ),
+              Pill(text: 'MVP', color: AppColors.amber),
+            ],
+          ),
+          if (potm != null) ...[
+            const SizedBox(height: 10),
+            _mvpHighlight(
+              scheme,
+              label: 'Player of the Match',
+              score: potm,
+              color: AppColors.amber,
+            ),
+          ],
+          if (fighter != null) ...[
+            const SizedBox(height: 6),
+            _mvpHighlight(
+              scheme,
+              label: 'Fighter of the Match',
+              score: fighter,
+              color: AppColors.teal,
+            ),
+          ],
+          const SizedBox(height: 12),
+          for (var i = 0; i < top.length; i++) ...[
+            if (i > 0) Divider(height: 14, color: scheme.outlineVariant),
+            Row(
+              children: [
+                SizedBox(
+                  width: 18,
+                  child: Text(
+                    '${i + 1}',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        top[i].name,
+                        maxLines: 1,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (top[i].breakdown.isNotEmpty)
+                        Text(
+                          top[i].breakdown,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Text(
+                  top[i].totalText,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 8),
+          Text(
+            '10 runs = 1 point · strike-rate, wicket quality, maidens and '
+            'fielding included.',
+            style: TextStyle(fontSize: 9.5, color: scheme.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _mvpHighlight(
+    ColorScheme scheme, {
+    required String label,
+    required MvpPlayer score,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.emoji_events_rounded, size: 16, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                Text(
+                  score.name,
+                  maxLines: 1,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            '${score.totalText} pts',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
+        ],
+      ),
     );
   }
 

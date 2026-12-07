@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../data/models.dart';
+import '../data/mvp_api.dart';
 import '../data/tournament_api.dart';
 import '../data/tournament_stats.dart';
 import '../state/app_state.dart';
@@ -27,6 +28,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
   final _api = TournamentApi();
   late Tournament _tournament = widget.tournament;
   TournamentStats _stats = TournamentStats.empty;
+  TournamentMvpResult _mvp = TournamentMvpResult.empty;
   List<Match> _matches = [];
   Map<String, Team> _teams = {};
   bool _loading = true;
@@ -62,6 +64,13 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
               ),
             );
       final stats = await TournamentStats.build(repo, mine);
+      TournamentMvpResult mvp = TournamentMvpResult.empty;
+      try {
+        mvp = await MvpApi().forTournament(_tournament.id);
+      } catch (_) {
+        // MVP points come from the backend engine; the page still works
+        // without them when the server is unreachable.
+      }
       Tournament detail = _tournament;
       if (token != null) {
         try {
@@ -76,6 +85,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
         _matches = mine;
         _teams = {for (final t in teams) t.id: t};
         _stats = stats;
+        _mvp = mvp;
         _loading = false;
       });
     } catch (_) {
@@ -292,7 +302,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${_matches.length} match${_matches.length == 1 ? '' : 'es'} · ${_tournament.category}',
+                  '${_matches.length} match${_matches.length == 1 ? '' : 'es'} Â· ${_tournament.category}',
                   style: TextStyle(
                     fontSize: 10.5,
                     color: scheme.onSurfaceVariant,
@@ -493,7 +503,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                   _dayLabel(match.createdAt),
                   '${match.overs} Ov',
                   if (match.venue.isNotEmpty) match.venue,
-                ].join(' · '),
+                ].join(' Â· '),
                 maxLines: 2,
                 style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
               ),
@@ -802,27 +812,54 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
 
   // ------------------------------------------------------------- leaderboard
   Widget _leaderboardTab(ColorScheme scheme) {
-    final bowling = _boardMode == 1;
-    final rows = bowling ? _stats.topBowling : _stats.topBatting;
-    final visible = rows.where((row) {
-      return bowling ? row.ballsBowled > 0 : row.innings > 0;
-    }).toList();
+    final mode = _boardMode;
+    final rows = <({String name, String detail})>[
+      if (mode == 1)
+        ..._stats.topBowling
+            .where((row) => row.ballsBowled > 0)
+            .map(
+              (row) => (
+                name: row.name,
+                detail: '${row.wickets} wkts Â· ${row.economyText} econ',
+              ),
+            )
+      else if (mode == 2)
+        ..._mvp.players
+            .where((row) => row.total > 0)
+            .map((row) => (name: row.name, detail: '${row.totalText} pts'))
+      else
+        ..._stats.topBatting
+            .where((row) => row.innings > 0)
+            .map(
+              (row) => (
+                name: row.name,
+                detail: '${row.runs} runs Â· ${row.strikeRateText} SR',
+              ),
+            ),
+    ];
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
       children: [
-        Row(
-          children: [
-            _toggle('Batting', _boardMode == 0, () {
-              setState(() => _boardMode = 0);
-            }),
-            const SizedBox(width: 8),
-            _toggle('Bowling', _boardMode == 1, () {
-              setState(() => _boardMode = 1);
-            }),
-          ],
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              _toggle('Batting', mode == 0, () {
+                setState(() => _boardMode = 0);
+              }),
+              const SizedBox(width: 8),
+              _toggle('Bowling', mode == 1, () {
+                setState(() => _boardMode = 1);
+              }),
+              const SizedBox(width: 8),
+              _toggle('MVP', mode == 2, () {
+                setState(() => _boardMode = 2);
+              }),
+            ],
+          ),
         ),
         const SizedBox(height: 14),
-        if (visible.isEmpty)
+        if (rows.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 40),
             child: Column(
@@ -834,9 +871,11 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  bowling
-                      ? 'No records found for bowling leaderboard.'
-                      : 'No records found for batting leaderboard.',
+                  switch (mode) {
+                    1 => 'No records found for bowling leaderboard.',
+                    2 => 'No MVP points yet. Score a match to build this list.',
+                    _ => 'No records found for batting leaderboard.',
+                  },
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 12),
                 ),
@@ -857,7 +896,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
             ),
           )
         else
-          for (var i = 0; i < visible.length; i++)
+          for (var i = 0; i < rows.length; i++)
             Container(
               margin: const EdgeInsets.only(bottom: 8),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -880,7 +919,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                   ),
                   Expanded(
                     child: Text(
-                      visible[i].name,
+                      rows[i].name,
                       maxLines: 1,
                       style: const TextStyle(
                         fontSize: 12.5,
@@ -889,9 +928,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                     ),
                   ),
                   Text(
-                    bowling
-                        ? '${visible[i].wickets} wkts · ${visible[i].economyText} econ'
-                        : '${visible[i].runs} runs · ${visible[i].strikeRateText} SR',
+                    rows[i].detail,
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
@@ -1007,6 +1044,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
     ].where((entry) => entry.$2.isNotEmpty).toList();
 
     if (entries.isEmpty) {
+      final suggested = _mvp.heroes;
       return ListView(
         padding: const EdgeInsets.fromLTRB(16, 40, 16, 28),
         children: [
@@ -1022,17 +1060,79 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
             style: TextStyle(fontSize: 12, height: 1.45),
           ),
           const SizedBox(height: 18),
-          SizedBox(
-            height: 46,
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.teal,
-                foregroundColor: Colors.white,
+          if (suggested != null) ...[
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.amber.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: AppColors.amber.withValues(alpha: 0.3),
+                ),
               ),
-              onPressed: _pickHeroes,
-              child: const Text('Set tournament heroes'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.auto_awesome_rounded,
+                        size: 15,
+                        color: AppColors.amber,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Suggested from MVP points',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  _suggestionRow('Player', suggested.player),
+                  _suggestionRow('Batter', suggested.batter),
+                  _suggestionRow('Bowler', suggested.bowler),
+                ],
+              ),
             ),
-          ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 46,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.teal,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () => _savePatch({
+                  'heroes': {
+                    'player': suggested.player,
+                    'batter': suggested.batter,
+                    'bowler': suggested.bowler,
+                  },
+                }),
+                child: const Text('Use MVP winners'),
+              ),
+            ),
+            const SizedBox(height: 6),
+            TextButton(
+              onPressed: _pickHeroes,
+              child: const Text('Pick manually'),
+            ),
+          ] else
+            SizedBox(
+              height: 46,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.teal,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: _pickHeroes,
+                child: const Text('Set tournament heroes'),
+              ),
+            ),
         ],
       );
     }
@@ -1082,6 +1182,31 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
           ),
         TextButton(onPressed: _pickHeroes, child: const Text('Change heroes')),
       ],
+    );
+  }
+
+  Widget _suggestionRow(String label, String name) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 52,
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              name,
+              maxLines: 1,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

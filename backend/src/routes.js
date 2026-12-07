@@ -8,6 +8,7 @@ import { buildOverlayStats } from './overlaystats.js';
 import { packageApi } from './packages.js';
 import { discoveryApi, ensureUsername } from './discovery.js';
 import { tournamentApi } from './tournaments.js';
+import { aggregateMvp, computeMatchMvp } from './mvp.js';
 
 export const api = Router();
 
@@ -503,6 +504,47 @@ api.get('/me', requireAuth, h(async (req, res) => {
 }));
 
 /* ----------------------------------------------------------------------- state */
+
+/** Match MVP (Player of the Match, Fighter, per-player points). */
+api.get('/matches/:id/mvp', h(async (req, res) => {
+  const match = await one('SELECT * FROM matches WHERE id = $1', [req.params.id]);
+  if (!match) return res.status(404).json({ error: 'match not found' });
+
+  const innings = await many(
+    'SELECT * FROM innings WHERE match_id = $1 ORDER BY number',
+    [match.id],
+  );
+  const inningsIds = innings.map((inn) => inn.id);
+  const events = inningsIds.length
+    ? await many(
+        'SELECT * FROM ball_events WHERE innings_id = ANY($1::text[]) ORDER BY innings_id, seq',
+        [inningsIds],
+      )
+    : [];
+  const matchPlayers = await many(
+    'SELECT player_id, team_id, batting_order FROM match_players WHERE match_id = $1',
+    [match.id],
+  );
+  const playerIds = [...new Set(matchPlayers.map((entry) => entry.player_id))];
+  const players = playerIds.length
+    ? await many('SELECT id, name FROM players WHERE id = ANY($1::text[])', [playerIds])
+    : [];
+
+  const eventsByInnings = {};
+  for (const event of events) {
+    (eventsByInnings[event.innings_id] ||= []).push(event);
+  }
+
+  res.json(
+    computeMatchMvp({
+      match,
+      innings,
+      eventsByInnings,
+      players,
+      matchPlayers,
+    }),
+  );
+}));
 
 /** Full snapshot for the online-only Flutter repository. */
 api.get('/state', h(async (_req, res) => {

@@ -1,4 +1,4 @@
-import '../domain/scoring_engine.dart';
+﻿import '../domain/scoring_engine.dart';
 import 'models.dart';
 import 'repository.dart';
 
@@ -78,10 +78,10 @@ class TournamentPlayerLine {
   final int catches;
 
   String get strikeRateText =>
-      balls == 0 ? '—' : ((runs / balls) * 100).toStringAsFixed(1);
+      balls == 0 ? 'â€”' : ((runs / balls) * 100).toStringAsFixed(1);
 
   String get economyText => ballsBowled == 0
-      ? '—'
+      ? 'â€”'
       : (runsConceded / (ballsBowled / 6)).toStringAsFixed(2);
 }
 
@@ -269,6 +269,7 @@ class TournamentStats {
       final last = states.last;
       final firstTeam = first.innings.battingTeamId;
       final lastTeam = last.innings.battingTeamId;
+
       final firstDraft = standing(firstTeam)..played += 1;
       final lastDraft = standing(lastTeam)..played += 1;
 

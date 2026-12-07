@@ -2,6 +2,7 @@ import { Router } from 'express';
 
 import { requireAuth } from './auth.js';
 import { many, newId, now, one, q } from './db.js';
+import { aggregateMvp, computeMatchMvp } from './mvp.js';
 
 export const tournamentApi = Router();
 
@@ -317,6 +318,60 @@ tournamentApi.delete(
     }
     await q('DELETE FROM tournaments WHERE id = $1', [req.params.id]);
     res.json({ ok: true });
+  }),
+);
+
+/** Tournament MVP table, aggregated from every completed match. */
+tournamentApi.get(
+  '/tournaments/:id/mvp',
+  h(async (req, res) => {
+    const tournament = await one('SELECT * FROM tournaments WHERE id = $1', [
+      req.params.id,
+    ]);
+    if (!tournament) return res.status(404).json({ error: 'tournament not found' });
+
+    const matches = await many(
+      'SELECT * FROM matches WHERE lower(tournament) = lower($1)',
+      [tournament.name],
+    );
+    const results = [];
+    for (const match of matches) {
+      const innings = await many(
+        'SELECT * FROM innings WHERE match_id = $1 ORDER BY number',
+        [match.id],
+      );
+      const ids = innings.map((inn) => inn.id);
+      const events = ids.length
+        ? await many(
+            'SELECT * FROM ball_events WHERE innings_id = ANY($1::text[]) ORDER BY innings_id, seq',
+            [ids],
+          )
+        : [];
+      const matchPlayers = await many(
+        'SELECT player_id, team_id, batting_order FROM match_players WHERE match_id = $1',
+        [match.id],
+      );
+      const playerIds = [...new Set(matchPlayers.map((entry) => entry.player_id))];
+      const players = playerIds.length
+        ? await many('SELECT id, name FROM players WHERE id = ANY($1::text[])', [
+            playerIds,
+          ])
+        : [];
+      const eventsByInnings = {};
+      for (const event of events) {
+        (eventsByInnings[event.innings_id] ||= []).push(event);
+      }
+      results.push(
+        computeMatchMvp({
+          match,
+          innings,
+          eventsByInnings,
+          players,
+          matchPlayers,
+        }),
+      );
+    }
+    res.json({ matches: matches.length, ...aggregateMvp(results) });
   }),
 );
 

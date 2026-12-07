@@ -1,0 +1,204 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { aggregateMvp, computeMatchMvp } from '../src/mvp.js';
+
+const match = (overrides = {}) => ({
+  id: 'm1',
+  team_a_id: 't1',
+  team_b_id: 't2',
+  overs: 20,
+  status: 'completed',
+  ...overrides,
+});
+
+const innings = (overrides = {}) => ({
+  id: 'i1',
+  match_id: 'm1',
+  batting_team_id: 't1',
+  bowling_team_id: 't2',
+  number: 1,
+  target: null,
+  ...overrides,
+});
+
+const ball = (overrides = {}) => ({
+  id: `e${Math.random()}`,
+  innings_id: 'i1',
+  seq: 0,
+  batter_id: 'p1',
+  non_striker_id: 'p2',
+  bowler_id: 'b1',
+  runs_bat: 0,
+  extra_runs: 0,
+  extra_type: 'none',
+  is_wicket: 0,
+  wicket_type: null,
+  dismissed_player_id: null,
+  fielder_id: null,
+  ...overrides,
+});
+
+const squad = (players) =>
+  players.map(([playerId, teamId, order]) => ({
+    player_id: playerId,
+    team_id: teamId,
+    batting_order: order,
+  }));
+
+test('batting: 10 runs is one point', () => {
+  const events = [
+    ...Array.from({ length: 4 }, () => ball({ runs_bat: 6 })),
+    ...Array.from({ length: 4 }, () => ball({ runs_bat: 4 })),
+    ...Array.from({ length: 20 }, () => ball({ runs_bat: 1, batter_id: 'p2' })),
+  ];
+  let i = 0;
+  for (const event of events) {
+    event.seq = i;
+    event.id = `e${i++}`;
+  }
+  // p1 40 off 8, p2 20 off 20 → team 60 in 28 balls. p1 outscores team SR.
+  const result = computeMatchMvp({
+    match: match(),
+    innings: [innings()],
+    eventsByInnings: { i1: events },
+    players: [
+      { id: 'p1', name: 'P One' },
+      { id: 'p2', name: 'P Two' },
+      { id: 'b1', name: 'B One' },
+    ],
+    matchPlayers: squad([
+      ['p1', 't1', 0],
+      ['p2', 't1', 1],
+      ['b1', 't2', 10],
+    ]),
+  });
+  const p1 = result.players.find((player) => player.playerId === 'p1');
+  const p2 = result.players.find((player) => player.playerId === 'p2');
+  assert.equal(p1.batting > 0, true);
+  // p2 scored slower than the team so no penalty is applied.
+  assert.equal(p2.batting, 2);
+});
+
+test('bowling: wicket quality, 3-wicket bonus and fielder 20%', () => {
+  const events = [
+    ball({
+      id: 'e1',
+      seq: 0,
+      is_wicket: 1,
+      wicket_type: 'caught',
+      fielder_id: 'f1',
+      dismissed_player_id: 'p1',
+    }),
+    ball({
+      id: 'e2',
+      seq: 1,
+      batter_id: 'p3',
+      is_wicket: 1,
+      wicket_type: 'bowled',
+      dismissed_player_id: 'p3',
+    }),
+    ball({
+      id: 'e3',
+      seq: 2,
+      batter_id: 'p4',
+      is_wicket: 1,
+      wicket_type: 'lbw',
+      dismissed_player_id: 'p4',
+    }),
+    ball({ id: 'e4', seq: 3, batter_id: 'p2', runs_bat: 2 }),
+  ];
+  const result = computeMatchMvp({
+    match: match(),
+    innings: [innings()],
+    eventsByInnings: { i1: events },
+    players: [
+      { id: 'b1', name: 'Bowler' },
+      { id: 'f1', name: 'Fielder' },
+    ],
+    matchPlayers: squad([
+      ['p1', 't1', 0],
+      ['p2', 't1', 1],
+      ['p3', 't1', 2],
+      ['p4', 't1', 3],
+      ['b1', 't2', 6],
+      ['f1', 't2', 7],
+    ]),
+  });
+  const bowler = result.players.find((player) => player.playerId === 'b1');
+  const fielder = result.players.find((player) => player.playerId === 'f1');
+  // 3 top-order wickets at 1.8 each plus 0.5 for the third wicket.
+  assert.ok(Math.abs(bowler.bowling - 5.9) < 0.2, `bowling ${bowler.bowling}`);
+  assert.ok(Math.abs(fielder.fielding - 0.36) < 0.0001);
+});
+
+test('player of the match: winning side wins inside the top three', () => {
+  const firstEvents = [
+    ...Array.from({ length: 5 }, () => ball({ runs_bat: 6, batter_id: 'a1' })),
+    ...Array.from({ length: 5 }, () => ball({ runs_bat: 6, batter_id: 'a1' })),
+  ];
+  let i = 0;
+  for (const event of firstEvents) {
+    event.seq = i;
+    event.id = `a${i++}`;
+  }
+  const secondEvents = Array.from({ length: 5 }, () =>
+    ball({ innings_id: 'i2', runs_bat: 6, batter_id: 'b1', bowler_id: 'a3' }),
+  );
+  let j = 0;
+  for (const event of secondEvents) {
+    event.seq = j;
+    event.id = `b${j++}`;
+  }
+
+  const result = computeMatchMvp({
+    match: match(),
+    innings: [
+      innings(),
+      innings({
+        id: 'i2',
+        number: 2,
+        batting_team_id: 't2',
+        bowling_team_id: 't1',
+        target: 61,
+      }),
+    ],
+    eventsByInnings: { i1: firstEvents, i2: secondEvents },
+    players: [
+      { id: 'a1', name: 'Top' },
+      { id: 'b1', name: 'Fighter' },
+      { id: 'a3', name: 'Bowler A' },
+    ],
+    matchPlayers: squad([
+      ['a1', 't1', 0],
+      ['a2', 't1', 1],
+      ['a3', 't1', 5],
+      ['b1', 't2', 0],
+      ['b2', 't2', 1],
+    ]),
+  });
+
+  assert.equal(result.winnerTeamId, 't1');
+  assert.equal(result.playerOfMatch.playerId, 'a1');
+  assert.equal(result.fighterOfMatch.playerId, 'b1');
+});
+
+test('aggregateMvp sums matches and suggests heroes', () => {
+  const aggregate = aggregateMvp([
+    {
+      players: [
+        { playerId: 'p1', name: 'A', batting: 6, bowling: 0, fielding: 0, total: 6 },
+        { playerId: 'p2', name: 'B', batting: 2, bowling: 3, fielding: 0, total: 5 },
+      ],
+    },
+    {
+      players: [
+        { playerId: 'p1', name: 'A', batting: 2, bowling: 1, fielding: 0, total: 3 },
+        { playerId: 'p2', name: 'B', batting: 0, bowling: 2, fielding: 1, total: 3 },
+      ],
+    },
+  ]);
+  assert.equal(aggregate.players[0].playerId, 'p1');
+  assert.equal(aggregate.players[0].total, 9);
+  assert.deepEqual(aggregate.heroes, { player: 'A', batter: 'A', bowler: 'B' });
+});
