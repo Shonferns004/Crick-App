@@ -285,7 +285,7 @@ Future<bool> _showProUpsell(BuildContext context) async {
 }
 
 /// OBS setup done inside the app: pick a match, copy the match id, share the
-/// overlay link and open the live overlay controls — no OBS operator login.
+/// overlay link and open the live overlay controls â€” no OBS operator login.
 class ObsGoLiveScreen extends StatefulWidget {
   const ObsGoLiveScreen({super.key});
 
@@ -326,13 +326,33 @@ class _ObsGoLiveScreenState extends State<ObsGoLiveScreen> {
       _error = null;
     });
     try {
+      final base = await _api.baseUrl();
+      if (!mounted) return;
+      if (base == null) {
+        setState(() {
+          _loading = false;
+          _error = 'Could not reach the broadcast server.';
+        });
+        return;
+      }
       final results = await Future.wait([
         _api.matchOptions(),
         _api.overlayPackages(),
         _api.tickers(),
       ]);
       if (!mounted) return;
-      final matches = results[0] as List<RemoteMatchOption>;
+      var matches = results[0] as List<RemoteMatchOption>;
+      if (matches.isEmpty) {
+        // The options endpoint can return empty while the app still holds the
+        // match list from the repository; fall back so OBS is never blocked.
+        matches = await _localOptions();
+      }
+      matches = [...matches]
+        ..sort(
+          (a, b) => a.status == b.status
+              ? 0
+              : (a.status == 'live' ? -1 : (b.status == 'live' ? 1 : 0)),
+        );
       final ids = matches.map((match) => match.matchId).toSet();
       setState(() {
         _matches = matches;
@@ -350,6 +370,29 @@ class _ObsGoLiveScreenState extends State<ObsGoLiveScreen> {
         _error = 'Could not reach the broadcast server.';
       });
     }
+  }
+
+  Future<List<RemoteMatchOption>> _localOptions() async {
+    final repo = AppScope.of(context).repository;
+    final matches = await repo.getMatches();
+    final teams = {for (final team in await repo.getTeams()) team.id: team};
+    return [
+      for (final match in matches)
+        RemoteMatchOption(
+          matchId: match.id,
+          status: match.status.name,
+          venue: match.venue,
+          overs: match.overs,
+          tournament: match.tournament,
+          overlaySlug: match.overlaySlug,
+          overlayName: match.overlayName,
+          teamAName: teams[match.teamAId]?.name ?? 'Team A',
+          teamAShort: teams[match.teamAId]?.shortName ?? '',
+          teamBName: teams[match.teamBId]?.name ?? 'Team B',
+          teamBShort: teams[match.teamBId]?.shortName ?? '',
+          createdAt: match.createdAt,
+        ),
+    ];
   }
 
   String _overlayUrl(RemoteMatchOption match) {
@@ -409,17 +452,30 @@ class _ObsGoLiveScreenState extends State<ObsGoLiveScreen> {
           : _matches.isEmpty
           ? EmptyState(
               icon: Icons.sports_cricket_outlined,
-              title: 'No matches yet',
-              body: 'Start a match first, then come back to set up OBS.',
-              action: FilledButton.icon(
-                onPressed: () async {
-                  await Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const MatchSetupScreen()),
-                  );
-                  if (mounted) _load();
-                },
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Start a match'),
+              title: 'No matches found',
+              body:
+                  'Start a match first, then come back to set up OBS. If you '
+                  'already have matches, refresh to fetch them again.',
+              action: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FilledButton.icon(
+                    onPressed: () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const MatchSetupScreen(),
+                        ),
+                      );
+                      if (mounted) _load();
+                    },
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Start a match'),
+                  ),
+                  TextButton(
+                    onPressed: _load,
+                    child: const Text('Refresh matches'),
+                  ),
+                ],
               ),
             )
           : ListView(
@@ -526,7 +582,7 @@ class _ObsGoLiveScreenState extends State<ObsGoLiveScreen> {
   }
 
   String _matchLabel(RemoteMatchOption option) {
-    final status = option.status.isEmpty ? '' : ' · ${option.status}';
+    final status = option.status.isEmpty ? '' : ' Â· ${option.status}';
     return '${option.teamAName} vs ${option.teamBName}$status';
   }
 
@@ -564,7 +620,7 @@ class _ObsGoLiveScreenState extends State<ObsGoLiveScreen> {
               if (match.tournament.isNotEmpty) match.tournament,
               if (match.venue.isNotEmpty) match.venue,
               if (match.overs > 0) '${match.overs} overs',
-            ].join(' · '),
+            ].join(' Â· '),
             style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
           ),
         ],
@@ -608,7 +664,7 @@ class _ObsGoLiveScreenState extends State<ObsGoLiveScreen> {
       ('2', 'Paste the overlay link above as the URL.'),
       (
         '3',
-        'Set the size to 1920 × 1080 and keep "Shutdown source when not visible" off.',
+        'Set the size to 1920 Ã— 1080 and keep "Shutdown source when not visible" off.',
       ),
       ('4', 'Use Overlay controls here to switch graphics live.'),
     ];
