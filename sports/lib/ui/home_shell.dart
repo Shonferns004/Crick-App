@@ -39,12 +39,12 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     // Order must match kFloatingTabs: Home, Cricket, Watch, Community, Store.
-    const pages = <Widget>[
-      HomeScreen(),
-      CricketScreen(),
-      WatchScreen(),
-      CommunityScreen(),
-      StoreScreen(),
+    final pages = <Widget>[
+      const HomeScreen(),
+      const CricketScreen(),
+      WatchScreen(isActive: _index == 2),
+      const CommunityScreen(),
+      const StoreScreen(),
     ];
     return Scaffold(
       body: Stack(

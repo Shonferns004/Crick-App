@@ -280,7 +280,8 @@
 
   async function refreshTickers() {
     if (PREVIEW) return;
-    const data = await getJSON('/api/tickers');
+    const suffix = MATCH_ID ? `?match=${encodeURIComponent(MATCH_ID)}` : '';
+    const data = await getJSON(`/api/tickers${suffix}`);
     renderTicker(Array.isArray(data) ? data : []);
   }
 

@@ -15,7 +15,11 @@ import 'theme.dart';
 import 'widgets.dart';
 
 class WatchScreen extends StatefulWidget {
-  const WatchScreen({super.key});
+  const WatchScreen({super.key, this.isActive = true});
+
+  /// True while this tab is the visible one; used to refresh the stream list
+  /// when the user comes back to it (e.g. after starting a phone broadcast).
+  final bool isActive;
 
   @override
   State<WatchScreen> createState() => _WatchScreenState();
@@ -39,6 +43,14 @@ class _WatchScreenState extends State<WatchScreen> {
     super.didChangeDependencies();
     if (!_started) {
       _started = true;
+      _load();
+    }
+  }
+
+  @override
+  void didUpdateWidget(WatchScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isActive && !oldWidget.isActive) {
       _load();
     }
   }
@@ -146,7 +158,7 @@ class _WatchScreenState extends State<WatchScreen> {
         actions: [
           IconButton(
             tooltip: 'Go Live',
-            onPressed: () => showGoLiveChooser(context),
+            onPressed: () => showGoLive(context),
             icon: const Icon(Icons.podcasts_rounded),
           ),
           IconButton(
@@ -237,7 +249,7 @@ class _WatchScreenState extends State<WatchScreen> {
         ] else ...[
           StaggeredEntrance(
             index: 0,
-            child: _NoLiveCard(onTap: () => showGoLiveChooser(context)),
+            child: _NoLiveCard(onTap: () => showGoLive(context)),
           ),
           const SizedBox(height: 16),
         ],
@@ -268,7 +280,7 @@ class _WatchScreenState extends State<WatchScreen> {
               title: 'No videos yet',
               body: 'Live streams and highlight clips will show up here.',
               action: FilledButton.icon(
-                onPressed: () => showGoLiveChooser(context),
+                onPressed: () => showGoLive(context),
                 icon: const Icon(Icons.podcasts_rounded),
                 label: const Text('Go Live'),
               ),

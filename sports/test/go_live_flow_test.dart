@@ -1,6 +1,5 @@
 import 'package:cricket_app/data/repository.dart';
 import 'package:cricket_app/state/app_state.dart';
-import 'package:cricket_app/ui/go_live_chooser.dart';
 import 'package:cricket_app/ui/home_screen.dart';
 import 'package:cricket_app/ui/theme.dart';
 import 'package:flutter/material.dart';
@@ -35,30 +34,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Go live on mobile'), findsOneWidget);
-    expect(find.text('Go live on OBS'), findsOneWidget);
-  });
-
-  testWidgets('OBS screen resolves instead of spinning forever', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    await tester.binding.setSurfaceSize(const Size(390, 900));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(
-      AppScope(
-        state: AppState(CricketRepository()),
-        child: MaterialApp(
-          theme: AppTheme.build(),
-          home: const ObsGoLiveScreen(),
-        ),
-      ),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 2));
-    await tester.pump(const Duration(seconds: 2));
-
-    expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(tester.takeException(), isNull);
+    expect(find.text('Go live with phone'), findsOneWidget);
+    expect(find.text('Go live with OBS'), findsOneWidget);
   });
 }

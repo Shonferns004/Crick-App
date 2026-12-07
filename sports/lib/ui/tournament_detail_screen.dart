@@ -330,7 +330,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     visualDensity: VisualDensity.compact,
                   ),
-                  onPressed: () => showGoLiveChooser(context),
+                  onPressed: () => showGoLive(context),
                   child: const Text('Go live', style: TextStyle(fontSize: 11)),
                 ),
               ),

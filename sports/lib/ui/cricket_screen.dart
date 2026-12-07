@@ -264,7 +264,7 @@ class _CricketScreenState extends State<CricketScreen> {
               minimumSize: const Size(64, 38),
               padding: const EdgeInsets.symmetric(horizontal: 14),
             ),
-            onPressed: () => showGoLiveChooser(context),
+            onPressed: () => showGoLive(context),
             child: Text(
               isPro ? 'Open' : 'Unlock',
               style: const TextStyle(fontSize: 12),

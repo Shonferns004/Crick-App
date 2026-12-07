@@ -523,7 +523,7 @@ class _HomeScreenState extends State<HomeScreen>
       case _HomeCreateAction.startMatch:
         _open(const MatchSetupScreen(), fromBottom: true);
       case _HomeCreateAction.goLive:
-        showGoLiveChooser(context);
+        showGoLive(context);
       case _HomeCreateAction.tournament:
         _open(const TournamentsScreen(), fromBottom: true);
       case _HomeCreateAction.addTeam:
@@ -608,7 +608,7 @@ class _HomeScreenState extends State<HomeScreen>
                         subtitle: 'Stream from the camera or a browser source',
                         onTap: () {
                           Navigator.of(sheetContext).pop();
-                          showGoLiveChooser(context);
+                          showGoLive(context);
                         },
                       ),
                       _CreateListTile(

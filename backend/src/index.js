@@ -1,6 +1,7 @@
 import './env.js';
 import express from 'express';
 import cors from 'cors';
+import compression from 'compression';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { api, startRealtime } from './routes.js';
@@ -13,6 +14,17 @@ const app = express();
 app.set('trust proxy', 1);
 
 app.use(cors());
+app.use(
+  compression({
+    filter: (req, res) => {
+      // Never buffer the live SSE streams.
+      if (req.path.includes('/stream')) return false;
+      const type = String(res.getHeader('Content-Type') || '');
+      if (type.includes('text/event-stream')) return false;
+      return compression.filter(req, res);
+    },
+  }),
+);
 app.use(express.json({ limit: '40mb' }));
 
 app.use('/api', api);

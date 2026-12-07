@@ -143,7 +143,8 @@ class ApiClient {
   /// LAN answers in milliseconds; a sleeping Render instance can take ~40s,
   /// so https candidates get a longer probe.
   Duration _probeTimeoutFor(String candidate) => candidate.startsWith('https')
-      ? const Duration(seconds: 40)
+      // Render's free tier can take close to a minute to wake up.
+      ? const Duration(seconds: 75)
       : const Duration(seconds: 2);
 
   Future<String?> baseUrl({bool force = false}) async {
@@ -235,12 +236,35 @@ class ApiClient {
     }
   }
 
-  Future<List<RemoteTicker>> tickers() async {
+  Future<bool> setMatchTicker(String matchId, String text) async {
+    final base = await baseUrl();
+    if (base == null) return false;
+    try {
+      final res = await http
+          .put(
+            Uri.parse('$base/api/matches/$matchId/ticker'),
+            headers: {
+              'Content-Type': 'application/json',
+              'x-sync-key': kSyncKey,
+            },
+            body: jsonEncode({'text': text}),
+          )
+          .timeout(const Duration(seconds: 12));
+      return res.statusCode >= 200 && res.statusCode < 300;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<List<RemoteTicker>> tickers({String? matchId}) async {
     final base = await baseUrl();
     if (base == null) return const [];
     try {
+      final query = matchId == null || matchId.isEmpty
+          ? ''
+          : '?match=${Uri.encodeQueryComponent(matchId)}';
       final res = await http
-          .get(Uri.parse('$base${ApiPaths.tickers}'))
+          .get(Uri.parse('$base${ApiPaths.tickers}$query'))
           .timeout(_requestTimeout);
       if (res.statusCode != 200) return const [];
       final list = jsonDecode(res.body) as List<dynamic>;

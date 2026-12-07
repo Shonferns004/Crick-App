@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 
 import '../data/api.dart';
 import '../data/api_client.dart';
+import '../state/app_state.dart';
 import 'obs_shared.dart';
 import 'theme.dart';
+import 'ticker_editor.dart';
 import 'widgets.dart';
 
 class ObsOverlayScreen extends StatefulWidget {
@@ -25,6 +27,30 @@ class ObsOverlayScreen extends StatefulWidget {
 
 class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
   String? _introBusy;
+  late List<RemoteTicker> _tickers = List.of(widget.tickers);
+  String _customTicker = '';
+  String? _packageFilter;
+  bool _savingTicker = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshTickers();
+  }
+
+  Future<void> _refreshTickers() async {
+    final tickers = await ApiClient().tickers(matchId: widget.match.matchId);
+    if (!mounted) return;
+    final customId = 'custom:${widget.match.matchId}';
+    String custom = '';
+    for (final ticker in tickers) {
+      if (ticker.id == customId) custom = ticker.text;
+    }
+    setState(() {
+      _tickers = tickers.isEmpty ? List.of(widget.tickers) : tickers;
+      _customTicker = custom;
+    });
+  }
 
   String get _baseUrl => kApiBaseUrl.endsWith('/')
       ? kApiBaseUrl.substring(0, kApiBaseUrl.length - 1)
@@ -34,6 +60,15 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
     final slug = widget.match.overlaySlug.trim();
     if (slug.isEmpty || slug == 'builtin') return null;
     return widget.packages.where((package) => package.slug == slug).firstOrNull;
+  }
+
+  RemoteOverlayPackage? get _chosenPackage {
+    final slug = _packageFilter;
+    if (slug == null) return _selectedPackage;
+    for (final package in widget.packages) {
+      if (package.slug == slug) return package;
+    }
+    return _selectedPackage;
   }
 
   String _graphicUrl(RemoteOverlayPackage pkg, RemoteOverlayGraphic graphic) {
@@ -51,7 +86,7 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
       url: '$_baseUrl/overlay/?match=$matchId',
     );
 
-    final pkg = _selectedPackage;
+    final pkg = _chosenPackage;
     if (pkg == null || pkg.graphics.isEmpty) return builtIn;
 
     return _OverlayLink(
@@ -215,18 +250,22 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
     final groupColor = link.group.startsWith('MAIN')
         ? AppColors.amber
         : scheme.primary;
-    final selectedPackage = _selectedPackage;
-    final usesControls =
-        selectedPackage != null && selectedPackage.graphics.isNotEmpty;
-    final packageGroups = widget.match.overlaySlug.trim().isEmpty
-        ? widget.packages
-        : (usesControls
-              ? <RemoteOverlayPackage>[selectedPackage]
-              : const <RemoteOverlayPackage>[]);
-    final packageGraphicCount = packageGroups.fold<int>(
-      0,
-      (sum, pkg) => sum + pkg.graphics.length,
-    );
+    final selectedPackage = _chosenPackage;
+    final packages = widget.packages;
+    final filterSlug = _packageFilter ?? selectedPackage?.slug;
+    RemoteOverlayPackage? shown;
+    for (final package in packages) {
+      if (package.slug == filterSlug) {
+        shown = package;
+        break;
+      }
+    }
+    shown ??= packages.isEmpty ? null : packages.first;
+    final activeShown = shown != null && shown.graphics.isNotEmpty;
+    final packageGroups = shown == null
+        ? const <RemoteOverlayPackage>[]
+        : <RemoteOverlayPackage>[shown];
+    final packageGraphicCount = shown?.graphics.length ?? 0;
 
     return Scaffold(
       appBar: AppBar(title: const Text('OBS overlay')),
@@ -261,10 +300,10 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
           ),
           const SizedBox(height: 9),
           Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.fromLTRB(10, 8, 4, 9),
             decoration: BoxDecoration(
-              color: Colors.black,
-              borderRadius: BorderRadius.circular(16),
+              color: scheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: scheme.outlineVariant),
             ),
             child: Column(
@@ -274,74 +313,76 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 3,
+                        horizontal: 6,
+                        vertical: 2,
                       ),
                       decoration: BoxDecoration(
                         color: groupColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(5),
+                        borderRadius: BorderRadius.circular(4),
                       ),
                       child: Text(
                         link.group,
                         style: TextStyle(
-                          fontSize: 8,
+                          fontSize: 7.5,
                           fontWeight: FontWeight.w900,
-                          letterSpacing: 0.6,
+                          letterSpacing: 0.5,
                           color: groupColor,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         link.label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
+                    _TinyIconButton(
+                      tooltip: 'Copy OBS link',
+                      icon: Icons.copy_rounded,
+                      color: AppColors.teal,
+                      onPressed: _copy,
+                    ),
                   ],
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 2),
                 Text(
-                  link.detail,
-                  style: TextStyle(
-                    fontSize: 10.5,
+                  link.url,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 9.5,
                     height: 1.35,
-                    color: scheme.onSurfaceVariant,
+                    color: AppColors.grey4,
                   ),
                 ),
-                const SizedBox(height: 11),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(11),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: scheme.outlineVariant),
-                  ),
-                  child: SelectableText(
-                    link.url,
-                    style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 10.5,
-                      height: 1.45,
-                      color: AppColors.grey4,
+                const SizedBox(height: 3),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.tag_rounded,
+                      size: 10,
+                      color: scheme.onSurfaceVariant,
                     ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  height: 46,
-                  child: FilledButton.icon(
-                    onPressed: _copy,
-                    icon: const Icon(Icons.copy_rounded, size: 18),
-                    label: const Text('Copy OBS link'),
-                  ),
+                    const SizedBox(width: 3),
+                    Expanded(
+                      child: Text(
+                        'Match ID ${widget.match.matchId}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -349,20 +390,55 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
           if (packageGroups.isNotEmpty) ...[
             const SizedBox(height: 20),
             ObsSectionTitle(
-              usesControls ? 'Overlay controls' : 'Package overlays',
+              'Overlay packages',
               trailing: Text(
-                '$packageGraphicCount',
+                '${widget.packages.length}',
                 style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
               ),
             ),
             const SizedBox(height: 9),
+            if (widget.packages.length > 1) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainer,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: scheme.outlineVariant),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    isExpanded: true,
+                    value: shown?.slug,
+                    dropdownColor: scheme.surfaceContainerHigh,
+                    style: TextStyle(fontSize: 12, color: scheme.onSurface),
+                    items: [
+                      for (final package in widget.packages)
+                        DropdownMenuItem(
+                          value: package.slug,
+                          child: Text(
+                            '${package.name} · v${package.version}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) =>
+                        setState(() => _packageFilter = value),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 9),
+            ],
             Text(
-              usesControls
+              packageGraphicCount == 0
+                  ? 'This package has no graphics yet.'
+                  : activeShown
                   ? 'Tap a template to show it. Use the pin to hold it and the '
                         'eye to hide it. Events return to the scoreboard '
                         'automatically.'
-                  : 'Every graphic is a separate OBS browser source. Copy any '
-                        'link and add it to OBS.',
+                  : 'This package is not the one set on the match, so it runs '
+                        'as its own OBS browser source. Copy a link and add it '
+                        'to OBS.',
               style: TextStyle(
                 fontSize: 10.5,
                 height: 1.35,
@@ -370,7 +446,7 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            if (usesControls) ...[
+            if (activeShown) ...[
               Row(
                 children: [
                   Expanded(
@@ -427,28 +503,26 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: _PackageOverlayRow(
                     graphic: graphic,
-                    subtitle: packageGroups.length > 1
-                        ? '${pkg.name} · ${graphic.key}'
-                        : graphic.key,
-                    isMain: usesControls && graphic.key == 'scoreboard',
+                    subtitle: graphic.key,
+                    isMain: activeShown && graphic.key == 'scoreboard',
                     color: scheme.primary,
-                    onTap: usesControls
+                    onTap: activeShown
                         ? () => _showGraphic(graphic.name, graphic.key)
                         : () => _copyValue(
                             _graphicUrl(pkg, graphic),
                             '${graphic.name} OBS link copied',
                           ),
-                    onHold: usesControls
+                    onHold: activeShown
                         ? () => _showGraphic(
                             graphic.name,
                             graphic.key,
                             hold: true,
                           )
                         : null,
-                    onHide: usesControls
+                    onHide: activeShown
                         ? () => _hideGraphic(graphic.name, graphic.key)
                         : null,
-                    onCopy: usesControls
+                    onCopy: activeShown
                         ? null
                         : () => _copyValue(
                             _graphicUrl(pkg, graphic),
@@ -532,13 +606,15 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
           ),
           const SizedBox(height: 20),
           ObsSectionTitle(
-            'Active ticker lines',
+            'Ticker',
             trailing: Text(
-              '${widget.tickers.length}',
+              '${_tickers.length} lines',
               style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
             ),
           ),
           const SizedBox(height: 9),
+          _tickerDropdown(),
+          const SizedBox(height: 12),
           _tickerCard(),
           const SizedBox(height: 18),
           _obsHelpCard(),
@@ -658,7 +734,7 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
 
   Widget _tickerCard() {
     final scheme = Theme.of(context).colorScheme;
-    if (widget.tickers.isEmpty) {
+    if (_tickers.isEmpty) {
       return Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
@@ -667,7 +743,8 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
           border: Border.all(color: scheme.outlineVariant),
         ),
         child: Text(
-          'No ticker lines are active. The overlay will show a waiting message until the scorer or admin adds one.',
+          'No ticker lines are active yet. Use Change ticker to put your own '
+          'line on the overlay.',
           style: TextStyle(
             fontSize: 11.5,
             height: 1.4,
@@ -683,9 +760,9 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
         border: Border.all(color: scheme.outlineVariant),
       ),
       child: Column(
-        children: widget.tickers.asMap().entries.map((entry) {
+        children: _tickers.asMap().entries.map((entry) {
           final ticker = entry.value;
-          final last = entry.key == widget.tickers.length - 1;
+          final last = entry.key == _tickers.length - 1;
           return Container(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
             decoration: BoxDecoration(
@@ -719,6 +796,154 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
             ),
           );
         }).toList(),
+      ),
+    );
+  }
+
+  List<RemoteTicker> get _visibleTickers {
+    final customId = 'custom:${widget.match.matchId}';
+    return [
+      for (final ticker in _tickers)
+        if (ticker.id != customId) ticker,
+    ];
+  }
+
+  String get _tickerSelectValue {
+    final custom = _customTicker.trim();
+    if (custom.isEmpty) return 'auto';
+    final lines = _visibleTickers;
+    for (var i = 0; i < lines.length; i++) {
+      if (lines[i].text.trim() == custom) return 'line:$i';
+    }
+    return 'custom';
+  }
+
+  Widget _tickerDropdown() {
+    final scheme = Theme.of(context).colorScheme;
+    final pro = AppScope.of(context).isPro;
+    final tickers = _visibleTickers;
+    final selected = _tickerSelectValue;
+    final dropdown = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          isExpanded: true,
+          value: selected,
+          dropdownColor: scheme.surfaceContainerHigh,
+          icon: Icon(
+            pro ? Icons.expand_more_rounded : Icons.lock_outline_rounded,
+            size: 18,
+          ),
+          style: TextStyle(fontSize: 12, color: scheme.onSurface),
+          items: [
+            const DropdownMenuItem(
+              value: 'auto',
+              child: Text(
+                'Auto · all active lines',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            for (var i = 0; i < tickers.length; i++)
+              DropdownMenuItem(
+                value: 'line:$i',
+                child: Text(
+                  '${tickers[i].kind.toUpperCase()} · ${tickers[i].text}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            const DropdownMenuItem(
+              value: 'custom',
+              child: Text(
+                'Custom line…',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+          onChanged: (pro && !_savingTicker)
+              ? (value) {
+                  if (value != null) _onTickerSelected(value);
+                }
+              : null,
+        ),
+      ),
+    );
+
+    if (pro) return dropdown;
+    return Stack(
+      children: [
+        IgnorePointer(child: dropdown),
+        Positioned.fill(
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: _promptTickerPro,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _promptTickerPro() async {
+    final unlocked = await ensureProForTicker(context);
+    if (unlocked && mounted) setState(() {});
+  }
+
+  Future<void> _onTickerSelected(String value) async {
+    if (value == 'custom') {
+      await _openTickerEditor();
+      return;
+    }
+    final text = value == 'auto'
+        ? ''
+        : _visibleTickers[int.parse(value.split(':').last)].text;
+    if (!await ensureProForTicker(context) || !mounted) return;
+    await _saveTicker(text);
+  }
+
+  Future<void> _openTickerEditor() async {
+    if (!await ensureProForTicker(context)) return;
+    if (!mounted) return;
+    final text = await editTickerLine(context, _customTicker);
+    if (text == null || !mounted) return;
+    await _saveTicker(text);
+  }
+
+  Future<void> _saveTicker(String text) async {
+    setState(() => _savingTicker = true);
+    final ok = await ApiClient().setMatchTicker(widget.match.matchId, text);
+    if (!mounted) return;
+    if (!ok) {
+      setState(() => _savingTicker = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not save the ticker. Check the connection.'),
+        ),
+      );
+      return;
+    }
+    final customId = 'custom:${widget.match.matchId}';
+    setState(() {
+      _savingTicker = false;
+      _customTicker = text;
+      _tickers = [
+        if (text.isNotEmpty)
+          RemoteTicker(id: customId, text: text, kind: 'news'),
+        ..._tickers.where((ticker) => ticker.id != customId),
+      ];
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(text.isEmpty ? 'Ticker line cleared' : 'Ticker updated'),
       ),
     );
   }

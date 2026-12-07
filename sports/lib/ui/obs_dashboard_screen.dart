@@ -9,7 +9,11 @@ import 'theme.dart';
 import 'widgets.dart';
 
 class ObsDashboardScreen extends StatefulWidget {
-  const ObsDashboardScreen({super.key});
+  const ObsDashboardScreen({super.key, this.embedded = false});
+
+  /// True when opened from inside the scorer app. Hides the sign-out action
+  /// so the scorer's own session is never ended by the broadcast screen.
+  final bool embedded;
 
   @override
   State<ObsDashboardScreen> createState() => _ObsDashboardScreenState();
@@ -102,11 +106,12 @@ class _ObsDashboardScreenState extends State<ObsDashboardScreen> {
             onPressed: () => _load(initial: _matches.isEmpty),
             icon: const Icon(Icons.refresh_rounded),
           ),
-          IconButton(
-            tooltip: 'Sign out',
-            onPressed: _signOut,
-            icon: const Icon(Icons.logout_rounded),
-          ),
+          if (!widget.embedded)
+            IconButton(
+              tooltip: 'Sign out',
+              onPressed: _signOut,
+              icon: const Icon(Icons.logout_rounded),
+            ),
         ],
       ),
       body: RefreshIndicator(
@@ -262,12 +267,24 @@ class _ObsDashboardScreenState extends State<ObsDashboardScreen> {
                 const SizedBox(height: 16),
                 Row(
                   children: [
-                    _Stat(value: '$tournamentCount', label: 'Tournaments'),
-                    const SizedBox(width: 22),
-                    _Stat(value: '${_matches.length}', label: 'Matches'),
-                    const SizedBox(width: 22),
-                    _Stat(value: '$liveCount', label: 'Live now'),
-                    const Spacer(),
+                    Expanded(
+                      child: _Stat(
+                        value: '$tournamentCount',
+                        label: 'Tournaments',
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _Stat(
+                        value: '${_matches.length}',
+                        label: 'Matches',
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _Stat(value: '$liveCount', label: 'Live now'),
+                    ),
+                    const SizedBox(width: 4),
                     Icon(
                       Icons.chevron_right_rounded,
                       color: scheme.onSurfaceVariant,

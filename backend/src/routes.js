@@ -431,6 +431,12 @@ api.get('/health', h(async (_req, res) => {
   res.json({ ok: db?.ok === 1, service: 'crikapp-backend', db: 'postgres', time: now() });
 }));
 
+/** Lightweight keep-alive endpoint. Does not touch the database. */
+api.get('/ping', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ ok: true, service: 'crikapp-backend', time: now() });
+});
+
 /* ---------------------------------------------------------------------- auth */
 
 api.post('/auth/register', h(async (req, res) => {
@@ -792,8 +798,10 @@ api.get('/matches/:id/stream', h(async (req, res) => {
 
   res.set({
     'Content-Type': 'text/event-stream',
-    'Cache-Control': 'no-cache',
+    'Cache-Control': 'no-cache, no-transform',
     Connection: 'keep-alive',
+    // Prevent Cloudflare/nginx from buffering the overlay SSE stream.
+    'X-Accel-Buffering': 'no',
   });
   res.flushHeaders?.();
   res.write(`event: hello\ndata: ${JSON.stringify(await liveView(match))}\n\n`);
@@ -1445,10 +1453,29 @@ api.post('/posts/:id/like', h(async (req, res) => {
 
 /* --------------------------------------------------------------------- tickers */
 
-api.get('/tickers', h(async (_req, res) => {
+api.get('/tickers', h(async (req, res) => {
+  const matchId = String(req.query.match || '').trim();
   const rows = await many(
     'SELECT id, text, kind, sort_order AS "sortOrder" FROM tickers WHERE active = 1 ORDER BY sort_order, created_at',
   );
+
+  // A per-match ticker line set from the app (PRO) comes first.
+  const customItems = [];
+  if (matchId) {
+    const custom = await one(
+      'SELECT ticker_text FROM matches WHERE id = $1',
+      [matchId],
+    );
+    const text = String(custom?.ticker_text || '').trim();
+    if (text) {
+      customItems.push({
+        id: `custom:${matchId}`,
+        text,
+        kind: 'news',
+        sortOrder: -2000,
+      });
+    }
+  }
 
   // Put the match being scored right now at the front of the ticker, so the
   // overlay and the app show the live score even when no admin ticker exists.
@@ -1484,7 +1511,29 @@ api.get('/tickers', h(async (_req, res) => {
     });
   }
 
-  res.json([...liveItems, ...rows]);
+  const customText = customItems.length ? customItems[0].text : '';
+  res.json([
+    ...customItems,
+    ...liveItems.filter((item) => item.text !== customText),
+    ...rows.filter((row) => row.text !== customText),
+  ]);
+}));
+
+/** PRO operator: set the ticker line the overlay shows for this match. */
+api.put('/matches/:id/ticker', h(async (req, res) => {
+  const matchId = String(req.params.id || '').trim();
+  if (!matchId) return res.status(400).json({ error: 'match id required' });
+  const text = String(req.body?.text ?? '').trim().slice(0, 160);
+
+  const match = await one('SELECT id FROM matches WHERE id = $1', [matchId]);
+  if (!match) return res.status(404).json({ error: 'match not found' });
+
+  await q('UPDATE matches SET ticker_text = $2, updated_at = $3 WHERE id = $1', [
+    matchId,
+    text || null,
+    now(),
+  ]);
+  res.json({ ok: true, text });
 }));
 
 /* ----------------------------------------------------------------------- store */
