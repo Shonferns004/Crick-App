@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:flutter/services.dart';
 
 import '../data/api.dart';
@@ -300,6 +303,7 @@ class _ObsGoLiveScreenState extends State<ObsGoLiveScreen> {
   List<RemoteTicker> _tickers = [];
   String? _selectedId;
   bool _loading = true;
+  bool _started = false;
   String? _error;
 
   String get _base {
@@ -315,8 +319,11 @@ class _ObsGoLiveScreenState extends State<ObsGoLiveScreen> {
   }
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // AppScope lookups (repository) are only legal from here, not initState.
+    if (_started) return;
+    _started = true;
     _load();
   }
 
@@ -347,48 +354,91 @@ class _ObsGoLiveScreenState extends State<ObsGoLiveScreen> {
       // Keep whatever we have.
     }
 
-    try {
-      final base = await _api.baseUrl().timeout(
-        const Duration(seconds: 8),
-        onTimeout: () => null,
-      );
-      if (!mounted) return;
-      if (base == null) {
-        if (_matches.isEmpty) {
-          setState(() {
-            _loading = false;
-            _error = 'Could not reach the broadcast server.';
-          });
-        }
-        return;
-      }
-      final results = await Future.wait([
-        _api.matchOptions(),
-        _api.overlayPackages(),
-        _api.tickers(),
-      ]).timeout(const Duration(seconds: 12));
-      if (!mounted) return;
-      final remote = results[0] as List<RemoteMatchOption>;
-      final matches = _sorted(remote.isEmpty ? _matches : remote);
+    // Direct HTTP read: no health probe, no cached base. This is the same
+    // public endpoint the OBS dashboard uses.
+    final remote = await _fetchMatchOptions();
+    if (!mounted) return;
+    if (remote != null) {
+      final matches = _sorted(remote);
       final ids = matches.map((match) => match.matchId).toSet();
       setState(() {
         _matches = matches;
-        _packages = results[1] as List<RemoteOverlayPackage>;
-        _tickers = results[2] as List<RemoteTicker>;
         _selectedId = ids.contains(_selectedId)
             ? _selectedId
             : (matches.isEmpty ? null : matches.first.matchId);
         _loading = false;
         _error = null;
       });
-    } catch (_) {
-      if (!mounted) return;
+    } else if (_matches.isEmpty) {
       setState(() {
         _loading = false;
-        if (_matches.isEmpty) {
-          _error = 'Could not reach the broadcast server.';
-        }
+        _error =
+            'Could not reach the broadcast server. Check your connection and '
+            'tap refresh.';
       });
+    }
+
+    // Overlay packages and tickers only power the controls; fetch them
+    // best-effort so a slow server never blocks the match list.
+    try {
+      final results = await Future.wait([
+        _api.overlayPackages(),
+        _api.tickers(),
+      ]).timeout(const Duration(seconds: 8));
+      if (!mounted) return;
+      setState(() {
+        _packages = results[0] as List<RemoteOverlayPackage>;
+        _tickers = results[1] as List<RemoteTicker>;
+      });
+    } catch (_) {
+      // Controls still work with the built-in overlay.
+    }
+  }
+
+  /// Returns null when the server could not be reached, [] when it answered
+  /// with no matches.
+  Future<List<RemoteMatchOption>?> _fetchMatchOptions() async {
+    try {
+      final res = await http
+          .get(Uri.parse('$_base/api/match-options'))
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) return null;
+      final list = jsonDecode(res.body);
+      if (list is! List) return null;
+      final options = <RemoteMatchOption>[];
+      for (final raw in list) {
+        if (raw is! Map) continue;
+        final map = raw.cast<String, dynamic>();
+        final teamA = map['teamA'] is Map
+            ? (map['teamA'] as Map).cast<String, dynamic>()
+            : const <String, dynamic>{};
+        final teamB = map['teamB'] is Map
+            ? (map['teamB'] as Map).cast<String, dynamic>()
+            : const <String, dynamic>{};
+        options.add(
+          RemoteMatchOption(
+            matchId: map['matchId']?.toString() ?? '',
+            status: map['status']?.toString() ?? 'setup',
+            venue: map['venue']?.toString() ?? '',
+            overs: (map['overs'] as num?)?.toInt() ?? 0,
+            tournament: map['tournament']?.toString() ?? 'CrikApp League',
+            overlaySlug: map['overlaySlug']?.toString() ?? '',
+            overlayName: map['overlayName']?.toString() ?? '',
+            teamAName: teamA['name']?.toString() ?? 'Team A',
+            teamAShort: teamA['shortName']?.toString() ?? '',
+            teamBName: teamB['name']?.toString() ?? 'Team B',
+            teamBShort: teamB['shortName']?.toString() ?? '',
+            createdAt: map['createdAt'] is num
+                ? DateTime.fromMillisecondsSinceEpoch(
+                    (map['createdAt'] as num).toInt(),
+                  )
+                : null,
+          ),
+        );
+      }
+      return options.where((option) => option.matchId.isNotEmpty).toList();
+    } catch (_) {
+      return null;
     }
   }
 
