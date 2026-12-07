@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../data/models.dart';
 import '../state/app_state.dart';
+import 'match_center_screen.dart';
 import 'scoring_screen.dart';
-import 'scorecard_screen.dart';
 import 'skeletons.dart';
 import 'staggered.dart';
 import 'widgets.dart';
@@ -48,7 +48,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
   Future<void> _open(Match m) async {
     final page = m.status == MatchStatus.live || m.status == MatchStatus.setup
         ? ScoringScreen(matchId: m.id)
-        : ScorecardScreen(matchId: m.id);
+        : MatchCenterScreen(matchId: m.id);
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
     if (mounted) _load();
   }

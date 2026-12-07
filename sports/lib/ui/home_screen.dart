@@ -18,7 +18,6 @@ import 'match_setup_screen.dart';
 import 'matches_screen.dart';
 import 'notifications_screen.dart';
 import 'recent_results_row.dart';
-import 'scorecard_screen.dart';
 import 'scoring_screen.dart';
 import 'skeletons.dart';
 import 'staggered.dart';
@@ -238,8 +237,8 @@ class _HomeScreenState extends State<HomeScreen>
           color: AppColors.red,
           title: '$nameA vs $nameB',
           body: current == null
-              ? 'Match in progress â€” tap to continue scoring'
-              : '${current.text} (${current.overs} ov) Â· tap to continue',
+              ? 'Match in progress ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â tap to continue scoring'
+              : '${current.text} (${current.overs} ov) Ãƒâ€šÃ‚Â· tap to continue',
           live: true,
           onTap: () {
             Navigator.of(context).pop();
@@ -257,11 +256,11 @@ class _HomeScreenState extends State<HomeScreen>
           color: AppColors.green,
           title: '$nameA vs $nameB',
           body: m.resultText.isEmpty
-              ? 'Match completed â€” scorecard ready'
+              ? 'Match completed ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â scorecard ready'
               : m.resultText,
           onTap: () {
             Navigator.of(context).pop();
-            _open(ScorecardScreen(matchId: m.id));
+            _open(MatchCenterScreen(matchId: m.id));
           },
         ),
       );
@@ -994,7 +993,7 @@ class _HomeScreenState extends State<HomeScreen>
         '${resultDateLabel(match.createdAt)}  |  ${match.overs} Ov.'
         '${match.venue.isEmpty ? '' : '  |  ${match.venue}'}';
     final top =
-        '${match.venue.isEmpty ? 'Local ground' : match.venue}  Â·  '
+        '${match.venue.isEmpty ? 'Local ground' : match.venue}  Ãƒâ€šÃ‚Â·  '
         '${teamA?.shortName ?? 'A'} vs ${teamB?.shortName ?? 'B'}';
 
     return Container(
@@ -1087,7 +1086,7 @@ class _HomeScreenState extends State<HomeScreen>
                 _contactAction(
                   'Insights',
                   scheme,
-                  () => _open(ScorecardScreen(matchId: match.id)),
+                  () => _open(MatchCenterScreen(matchId: match.id)),
                 ),
                 const SizedBox(width: 8),
                 _contactAction('Squads', scheme, () => _showSquads(match)),
@@ -1357,7 +1356,9 @@ class _HomeScreenState extends State<HomeScreen>
                                           teamFor: _team,
                                           scoresFor: (id) => _scores[id],
                                           onOpen: (match) => _open(
-                                            ScorecardScreen(matchId: match.id),
+                                            MatchCenterScreen(
+                                              matchId: match.id,
+                                            ),
                                           ),
                                         ),
                                       ],
@@ -1616,7 +1617,7 @@ class _HomeScreenState extends State<HomeScreen>
                     Text(
                       needsTeams
                           ? 'Add two squads to begin'
-                          : 'Ball by ball Â· works offline',
+                          : 'Ball by ball Ãƒâ€šÃ‚Â· works offline',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

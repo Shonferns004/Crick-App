@@ -7,9 +7,9 @@ import '../data/tournament_api.dart';
 import '../data/tournament_stats.dart';
 import '../state/app_state.dart';
 import 'go_live_screen.dart';
+import 'match_center_screen.dart';
 import 'match_setup_screen.dart';
 import 'mvp_breakdown_sheet.dart';
-import 'scorecard_screen.dart';
 import 'teams_screen.dart';
 import 'theme.dart';
 import 'tournament_form_screen.dart';
@@ -303,7 +303,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${_matches.length} match${_matches.length == 1 ? '' : 'es'} Â· ${_tournament.category}',
+                  '${_matches.length} match${_matches.length == 1 ? '' : 'es'} Ã‚Â· ${_tournament.category}',
                   style: TextStyle(
                     fontSize: 10.5,
                     color: scheme.onSurfaceVariant,
@@ -477,7 +477,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => _open(ScorecardScreen(matchId: match.id)),
+        onTap: () => _open(MatchCenterScreen(matchId: match.id)),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(
@@ -504,7 +504,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                   _dayLabel(match.createdAt),
                   '${match.overs} Ov',
                   if (match.venue.isNotEmpty) match.venue,
-                ].join(' Â· '),
+                ].join(' Ã‚Â· '),
                 maxLines: 2,
                 style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
               ),
@@ -824,7 +824,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
             .map(
               (row) => (
                 name: row.name,
-                detail: '${row.wickets} wkts · ${row.economyText} econ',
+                detail: '${row.wickets} wkts Â· ${row.economyText} econ',
               ),
             )
       else if (mode == 2)
@@ -837,7 +837,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
             .map(
               (row) => (
                 name: row.name,
-                detail: '${row.runs} runs · ${row.strikeRateText} SR',
+                detail: '${row.runs} runs Â· ${row.strikeRateText} SR',
               ),
             ),
     ];

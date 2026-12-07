@@ -10,8 +10,8 @@ import '../domain/live_score.dart';
 import '../state/app_state.dart';
 import 'discover_screen.dart';
 import 'player_performance_screen.dart';
-import 'scorecard_screen.dart';
 import 'stats_screen.dart';
+import 'match_center_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -376,7 +376,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
                         child: Text(
                           player.teamId == null
                               ? player.name
-                              : '${player.name} · ${_teams[player.teamId]?.shortName ?? ''}',
+                              : '${player.name} Ã‚Â· ${_teams[player.teamId]?.shortName ?? ''}',
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -623,7 +623,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
       if (_city.isNotEmpty) _city,
       if (_followerCount > 0) '$_followerCount followers',
       if (_followingCount > 0) '$_followingCount following',
-    ].join(' · ');
+    ].join(' Ã‚Â· ');
     final skills = [
       _role,
       _battingStyle,
@@ -819,7 +819,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
                         .firstOrNull
                         ?.matchLabel ??
                     'Individual Match',
-                onTap: () => _open(ScorecardScreen(matchId: match.id)),
+                onTap: () => _open(MatchCenterScreen(matchId: match.id)),
               ),
             ),
       ],
@@ -914,7 +914,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
             _InningsRow(
               item: item,
               onTap: () {
-                _open(ScorecardScreen(matchId: item.matchId));
+                _open(MatchCenterScreen(matchId: item.matchId));
               },
             ),
       ],
@@ -1050,7 +1050,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
                 _ => AppColors.amber,
               },
               onTap: () =>
-                  _open(ScorecardScreen(matchId: bestInnings[i].matchId)),
+                  _open(MatchCenterScreen(matchId: bestInnings[i].matchId)),
             ),
           ),
         const SizedBox(height: 6),
@@ -1135,9 +1135,9 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
         moments.add(
           _Moment(
             icon: Icons.local_fire_department_rounded,
-            title: 'Hundred — ${item.runs}',
+            title: 'Hundred Ã¢â‚¬â€ ${item.runs}',
             subtitle:
-                '${item.teamName} vs ${item.opponentName} · ${item.balls} balls',
+                '${item.teamName} vs ${item.opponentName} Ã‚Â· ${item.balls} balls',
             date: item.date,
             weight: 4,
             matchId: item.matchId,
@@ -1147,9 +1147,9 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
         moments.add(
           _Moment(
             icon: Icons.bolt_rounded,
-            title: 'Fifty — ${item.runs}',
+            title: 'Fifty Ã¢â‚¬â€ ${item.runs}',
             subtitle:
-                '${item.teamName} vs ${item.opponentName} · ${item.sixes} sixes',
+                '${item.teamName} vs ${item.opponentName} Ã‚Â· ${item.sixes} sixes',
             date: item.date,
             weight: 3,
             matchId: item.matchId,
@@ -1212,7 +1212,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
           borderRadius: BorderRadius.circular(16),
           child: InkWell(
             borderRadius: BorderRadius.circular(16),
-            onTap: () => _open(ScorecardScreen(matchId: moment.matchId)),
+            onTap: () => _open(MatchCenterScreen(matchId: moment.matchId)),
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Row(
@@ -1370,7 +1370,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Played ${teamMatches.length}  ·  Won $won  ·  Lost $lost',
+                                'Played ${teamMatches.length}  Ã‚Â·  Won $won  Ã‚Â·  Lost $lost',
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   color: scheme.onSurfaceVariant,
@@ -1483,7 +1483,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
                                   if (user.role.isNotEmpty) user.role,
                                   if (user.city.isNotEmpty) user.city,
                                   '@${user.username}',
-                                ].join(' · '),
+                                ].join(' Ã‚Â· '),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -1923,7 +1923,7 @@ class _ProfileMatchCard extends StatelessWidget {
       _dateLabel(match.createdAt),
       '${match.overs} Ov',
       if (match.venue.isNotEmpty) match.venue,
-    ].where((part) => part.isNotEmpty).join(' · ');
+    ].where((part) => part.isNotEmpty).join(' Ã‚Â· ');
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -2256,7 +2256,7 @@ class _AwardCard extends StatelessWidget {
                 [
                   if (innings.tournament.isNotEmpty) innings.tournament,
                   if (innings.date != null) _date(innings.date!),
-                ].join(' · '),
+                ].join(' Ã‚Â· '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 9.5, color: scheme.onSurfaceVariant),
@@ -2345,7 +2345,7 @@ class _BadgeGroup extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  '$title · ${unlocked.length}/${thresholds.length}',
+                  '$title Ã‚Â· ${unlocked.length}/${thresholds.length}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(

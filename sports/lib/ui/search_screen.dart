@@ -4,12 +4,12 @@ import '../data/models.dart';
 import '../state/app_state.dart';
 import 'community_screen.dart';
 import 'matches_screen.dart';
-import 'scorecard_screen.dart';
 import 'scoring_screen.dart';
 import 'skeletons.dart';
 import 'staggered.dart';
 import 'stats_screen.dart';
 import 'teams_screen.dart';
+import 'match_center_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -256,17 +256,17 @@ class _SearchScreenState extends State<SearchScreen> {
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
       children: staggeredChildren([
         if (teams.isNotEmpty) ...[
-          SectionHeader(title: 'Teams · ${teams.length}'),
+          SectionHeader(title: 'Teams Ã‚Â· ${teams.length}'),
           ...teams.map(_teamTile),
           const SizedBox(height: 18),
         ],
         if (players.isNotEmpty) ...[
-          SectionHeader(title: 'Players · ${players.length}'),
+          SectionHeader(title: 'Players Ã‚Â· ${players.length}'),
           ...players.take(12).map(_playerTile),
           const SizedBox(height: 18),
         ],
         if (matches.isNotEmpty) ...[
-          SectionHeader(title: 'Matches · ${matches.length}'),
+          SectionHeader(title: 'Matches Ã‚Â· ${matches.length}'),
           ...matches.take(10).map(_matchTile),
         ],
       ]),
@@ -287,7 +287,7 @@ class _SearchScreenState extends State<SearchScreen> {
           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
         ),
         subtitle: Text(
-          '${_teamCount(team.id)} players · ${team.shortName}',
+          '${_teamCount(team.id)} players Ã‚Â· ${team.shortName}',
           style: const TextStyle(fontSize: 11),
         ),
         trailing: Icon(
@@ -328,7 +328,7 @@ class _SearchScreenState extends State<SearchScreen> {
           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
         ),
         subtitle: Text(
-          '${player.role.label}${team == null ? '' : ' · ${team.name}'}',
+          '${player.role.label}${team == null ? '' : ' Ã‚Â· ${team.name}'}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 11),
@@ -369,7 +369,7 @@ class _SearchScreenState extends State<SearchScreen> {
           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
         ),
         subtitle: Text(
-          '${match.venue.isEmpty ? 'Local ground' : match.venue} · ${match.overs} overs',
+          '${match.venue.isEmpty ? 'Local ground' : match.venue} Ã‚Â· ${match.overs} overs',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 11),
@@ -382,7 +382,7 @@ class _SearchScreenState extends State<SearchScreen> {
         onTap: () => _open(
           live
               ? ScoringScreen(matchId: match.id)
-              : ScorecardScreen(matchId: match.id),
+              : MatchCenterScreen(matchId: match.id),
         ),
       ),
     );

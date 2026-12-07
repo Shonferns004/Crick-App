@@ -9,10 +9,10 @@ import 'live_strip.dart';
 import 'match_setup_screen.dart';
 import 'matches_screen.dart';
 import 'scoring_screen.dart';
-import 'scorecard_screen.dart';
 import 'skeletons.dart';
 import 'staggered.dart';
 import 'stats_screen.dart';
+import 'match_center_screen.dart';
 import 'theme.dart';
 import 'ticker_strip.dart';
 import 'widgets.dart';
@@ -298,7 +298,7 @@ class _CricketScreenState extends State<CricketScreen> {
             onTap: () => _open(
               m.status == MatchStatus.live || m.status == MatchStatus.setup
                   ? ScoringScreen(matchId: m.id)
-                  : ScorecardScreen(matchId: m.id),
+                  : MatchCenterScreen(matchId: m.id),
             ),
           ),
         );
@@ -351,7 +351,7 @@ class _CricketScreenState extends State<CricketScreen> {
                 ),
               ),
               subtitle: Text(
-                '${r.runs} runs · ${r.wickets} wkts',
+                '${r.runs} runs Ã‚Â· ${r.wickets} wkts',
                 style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
               ),
               trailing: Text(
