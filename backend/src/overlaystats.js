@@ -16,6 +16,10 @@ export function buildOverlayStats(events, playerName) {
   let strikerId = null;
   let nonStrikerId = null;
   let bowlerId = null;
+  let lastTotal = 0;
+  let lastWasWicket = false;
+  let prevOverCompleted = false;
+  let rows = [];
 
   for (const e of events) {
     const isWide = e.extra_type === 'wide';
@@ -23,8 +27,12 @@ export function buildOverlayStats(events, playerName) {
     const batRuns = e.extra_type === 'none' || isNoBall ? Number(e.runs_bat) : 0;
     const total = batRuns + Number(e.extra_runs || 0);
 
-    // First ball of a new over clears the over strip.
-    if (legal > 0 && legal % 6 === 0) thisOver.length = 0;
+    // First ball of a new over clears the over strip and swaps the display rows.
+    if (prevOverCompleted) {
+      thisOver.length = 0;
+      if (rows.length === 2 && rows[1] === e.batter_id) rows = [rows[1], rows[0]];
+      prevOverCompleted = false;
+    }
 
     if (e.extra_type !== 'penalty') runs += total;
 
@@ -44,9 +52,25 @@ export function buildOverlayStats(events, playerName) {
     if (!isWide && !isNoBall) {
       legal += 1;
       partnershipBalls += 1;
+      if (legal > 0 && legal % 6 === 0) prevOverCompleted = true;
     }
     partnershipRuns += total;
     if (batRuns === 6) sixes += 1;
+
+    // Keep the two display rows stable. A new batter takes the row of the
+    // batter who left, so only the striker arrow moves during an over.
+    const pair = [e.batter_id, e.non_striker_id].filter(Boolean);
+    if (!rows.length) {
+      rows = [...pair];
+    } else {
+      for (const id of pair) {
+        if (rows.includes(id)) continue;
+        const staleIndex = rows.findIndex((rowId) => !pair.includes(rowId));
+        if (staleIndex >= 0) rows[staleIndex] = id;
+        else rows.push(id);
+      }
+      rows = rows.filter((id) => pair.includes(id));
+    }
 
     let display = '•';
     if (isWide) display = Number(e.extra_runs) > 1 ? `${e.extra_runs}wd` : 'wd';
@@ -66,6 +90,8 @@ export function buildOverlayStats(events, playerName) {
     strikerId = e.batter_id;
     nonStrikerId = e.non_striker_id;
     bowlerId = e.bowler_id;
+    lastTotal = total;
+    lastWasWicket = Boolean(e.is_wicket);
   }
 
   const batterRow = (id, onStrike) => {
@@ -82,6 +108,13 @@ export function buildOverlayStats(events, playerName) {
       onStrike,
     };
   };
+
+  // Stable rows for the scorebar: rows only swap when an over ends.
+  const overEnd = prevOverCompleted;
+  let nextStrikerId = strikerId;
+  if (!lastWasWicket && (overEnd || lastTotal % 2 === 1)) nextStrikerId = nonStrikerId;
+  if (overEnd && rows.length === 2 && rows[1] === nextStrikerId) rows = [rows[1], rows[0]];
+  const rowBatters = rows.map((id) => batterRow(id, id === nextStrikerId)).filter(Boolean);
 
   const bowlerRow = () => {
     if (!bowlerId) return null;
@@ -116,6 +149,7 @@ export function buildOverlayStats(events, playerName) {
       runRate: legal === 0 ? 0 : Number((runs / (legal / 6)).toFixed(2)),
     },
     batters: [batterRow(strikerId, true), batterRow(nonStrikerId, false)].filter(Boolean),
+    rowBatters,
     bowler: bowlerRow(),
     bowlers: allBowlers,
     thisOver,

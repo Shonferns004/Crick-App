@@ -292,6 +292,7 @@
       },
       partnership: data.partnership || view.partnership || { runs: 0, balls: 0 },
       thisOver: Array.isArray(data.thisOver) ? data.thisOver : view.thisOver,
+      rowBatters: Array.isArray(data.rowBatters) ? data.rowBatters : view.rowBatters,
       score: {
         ...(view.score || {}),
         runs: score.runs ?? 0,
@@ -318,6 +319,7 @@
       score.runs, score.wickets, score.overs, data.target, batters[0]?.runs, batters[0]?.balls,
       batters[0]?.onStrike, batters[1]?.runs, bowler?.overs, bowler?.runs, bowler?.wickets,
       Array.isArray(data.thisOver) ? data.thisOver.join('|') : '',
+      Array.isArray(data.rowBatters) ? data.rowBatters.map((b) => `${b.id}:${b.onStrike ? 1 : 0}`).join('|') : '',
     ]);
     if (api.cmsSignature === signature) return;
     api.cmsSignature = signature;
