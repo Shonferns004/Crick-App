@@ -1,0 +1,14 @@
+name = "crikapp-keepalive"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Every 5 minutes. Render free spins down after ~15 minutes idle.
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+BACKEND_URL = "https://crikapp-api.onrender.com"
+
+# No route is configured on purpose: this worker runs on workers.dev and
+# calls the Render origin directly. Do not route api.yourdomain.com to this
+# worker or the fetch would loop back into the worker.

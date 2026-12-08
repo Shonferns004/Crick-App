@@ -4,6 +4,7 @@ import Overlays from './Overlays.jsx';
 import Scoring from './Scoring.jsx';
 import DiscoveryAnalytics from './DiscoveryAnalytics.jsx';
 import Badges from './Badges.jsx';
+import { Icon, BrandMark } from './icons.jsx';
 
 /* ------------------------------------------------------------------ login */
 
@@ -18,9 +19,10 @@ function Login({ onDone }) {
     setError('');
     setBusy(true);
     try {
-      await adminLogin(base.replace(/\/+$/, ''), key.trim());
-      persist(base.replace(/\/+$/, ''), key.trim());
-      onDone();
+      const clean = base.trim().replace(/\/+$/, '');
+      await adminLogin(clean, key.trim());
+      persist(clean, key.trim());
+      onDone(clean);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -29,29 +31,51 @@ function Login({ onDone }) {
   }
 
   return (
-    <div className="login-wrap">
+    <div className="login">
       <form className="login-card" onSubmit={submit}>
-        <div className="logo">ðŸ</div>
-        <h1>CrikApp Admin</h1>
-        <p className="muted">Import overlays, manage tickers, score live matches.</p>
-        <label>
-          API base
-          <input value={base} onChange={(e) => setBase(e.target.value)} placeholder="http://localhost:4000" />
-        </label>
-        <label>
-          Admin key
-          <input
-            type="password"
-            value={key}
-            onChange={(e) => setKey(e.target.value)}
-            placeholder="admin123"
-            autoFocus
-          />
-        </label>
-        <button className="primary" disabled={busy}>
-          {busy ? 'Signing inâ€¦' : 'Sign in'}
-        </button>
-        <p className="error">{error}</p>
+        <div className="login-brand">
+          <BrandMark size={30} />
+          <div className="login-brand-text">
+            <strong>CrikApp</strong>
+            <span>Admin console</span>
+          </div>
+        </div>
+
+        <div>
+          <h1 className="login-title">Sign in to the control room.</h1>
+          <p className="login-sub">Score matches, import OBS overlays and run the live app from one desk.</p>
+        </div>
+
+        <div className="login-form">
+          <label className="field">
+            <span className="field-label">API base</span>
+            <input
+              value={base}
+              onChange={(e) => setBase(e.target.value)}
+              placeholder="http://localhost:4000"
+              autoComplete="url"
+            />
+          </label>
+          <label className="field">
+            <span className="field-label">Admin key</span>
+            <input
+              type="password"
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+              placeholder="admin123"
+              autoComplete="current-password"
+              autoFocus
+            />
+          </label>
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="btn btn-primary btn-block" disabled={busy}>
+            {busy ? 'Signing in…' : 'Sign in'}
+          </button>
+        </div>
+
+        <p className="login-foot">
+          <Icon name="key" size={12} /> The key is stored in this browser only.
+        </p>
       </form>
     </div>
   );
@@ -59,43 +83,129 @@ function Login({ onDone }) {
 
 /* ---------------------------------------------------------------- overview */
 
-function Overview({ data }) {
-  const cards = useMemo(
-    () => [
-      ['Users', data.users],
-      ['Teams', data.teams],
-      ['Matches', data.matches],
-      ['Live now', data.liveMatches],
-      ['Posts', data.posts],
-      ['Hidden posts', data.hiddenPosts],
-      ['Tickers', data.tickers],
-      ['Active tickers', data.activeTickers],
-      ['Orders', data.orders],
-      ['Revenue', `Rs ${data.revenue}`],
-    ],
-    [data],
-  );
+function Overview({ data, base, go, onOpenSetup }) {
+  const recent = data.recentMatches ?? [];
+  const money = (value) => Number(value || 0).toLocaleString();
+  const cards = [
+    ['Users', data.users, `${data.teams} teams`],
+    ['Live now', data.liveMatches, data.liveMatches ? 'on air' : 'no fixture live'],
+    ['Matches', data.matches, 'in catalogue'],
+    ['Posts', data.posts, `${data.hiddenPosts} hidden`],
+    ['Active tickers', data.activeTickers, `${data.tickers} total`],
+    ['Orders', data.orders, 'store orders'],
+    ['Revenue', `Rs ${money(data.revenue)}`, 'all time'],
+    ['Teams', data.teams, 'registered sides'],
+    ['Hidden posts', data.hiddenPosts, 'moderated'],
+    ['Tickers', data.tickers, 'in queue'],
+  ];
+
+  const jumps = [
+    { id: 'scoring', action: () => go('scoring'), icon: 'scoring', title: 'Score a live match', sub: 'Balls, extras, wickets and undo' },
+    { id: 'overlays', action: () => go('overlays'), icon: 'overlays', title: 'Import an OBS overlay', sub: 'ZIP package to browser source' },
+    { id: 'setup', action: onOpenSetup, icon: 'overlays', title: 'Configure the built-in scorebar', sub: 'Ticker, position, theme and URL' },
+    { id: 'tickers', action: () => go('tickers'), icon: 'tickers', title: 'Write a ticker line', sub: 'Scrolling news, scores and promos' },
+    { id: 'posts', action: () => go('posts'), icon: 'posts', title: 'Review community posts', sub: 'Hide or delete reported content' },
+  ];
 
   return (
     <>
-      <div className="stats">
-        {cards.map(([label, value]) => (
-          <div className="stat" key={label}>
-            <div className="v">{value}</div>
-            <div className="l">{label}</div>
+      <div className="readout">
+        {cards.map(([label, value, note]) => (
+          <div className="readout-cell" key={label}>
+            <span className="readout-label">{label}</span>
+            <div className={`readout-value${label === 'Live now' && Number(value) > 0 ? ' live' : ''}`}>{value ?? 0}</div>
+            <span className="readout-note">{note}</span>
           </div>
         ))}
       </div>
-      <div className="card">
-        <h3>Recent matches</h3>
-        {data.recentMatches.length === 0 && <p className="muted">No matches yet.</p>}
-        {data.recentMatches.map((m) => (
-          <div className="list-row" key={m.id}>
-            <span className="mono">{m.id}</span>
-            <span className={`badge ${m.status}`}>{m.status}</span>
-            <span className="muted small">{fmtDate(m.created_at)}</span>
+
+      <div className="layout-main">
+        <section className="panel">
+          <div className="panel-head">
+            <div>
+              <h2 className="panel-title">Recent matches</h2>
+              <p className="panel-sub">Newest fixtures created in the app.</p>
+            </div>
+            <div className="panel-actions">
+              <span className="count-chip">{recent.length}</span>
+            </div>
           </div>
-        ))}
+          {recent.length === 0 ? (
+            <div className="empty">
+              <span className="empty-icon"><Icon name="matches" size={16} /></span>
+              <strong>No matches yet</strong>
+              <p>Fixtures appear here as soon as the app creates them. Score the first one from Live scoring.</p>
+            </div>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Match</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recent.map((m) => (
+                    <tr key={m.id}>
+                      <td className="id-cell">{m.id}</td>
+                      <td><span className={`badge ${m.status}`}>{m.status}</span></td>
+                      <td className="muted small tabular">{fmtDate(m.created_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <div className="stack">
+          <section className="panel">
+            <div className="panel-head">
+              <h2 className="panel-title">Jump back in</h2>
+            </div>
+            {jumps.map((item) => (
+              <button key={item.id} className="action-row" onClick={item.action}>
+                <span className="action-icon"><Icon name={item.icon} size={14} /></span>
+                <span className="action-text">
+                  <strong>{item.title}</strong>
+                  <span>{item.sub}</span>
+                </span>
+                <Icon className="action-go" name="arrowRight" size={14} />
+              </button>
+            ))}
+          </section>
+
+          <section className="panel">
+            <div className="panel-head">
+              <h2 className="panel-title">Signal</h2>
+              <div className="panel-actions">
+                <span className="badge completed">Connected</span>
+              </div>
+            </div>
+            <div className="signal-row">
+              <span className="signal-dot" />
+              <span className="signal-label">API</span>
+              <span className="signal-value mono" title={base}>{base}</span>
+            </div>
+            <div className="signal-row">
+              <span className={`signal-dot ${data.liveMatches ? 'live' : 'idle'}`} />
+              <span className="signal-label">Live now</span>
+              <span className="signal-value">{data.liveMatches ? `${data.liveMatches} match${data.liveMatches === 1 ? '' : 'es'} on air` : 'No fixture live'}</span>
+            </div>
+            <div className="signal-row">
+              <span className={`signal-dot ${data.activeTickers ? 'warn' : 'idle'}`} />
+              <span className="signal-label">Tickers</span>
+              <span className="signal-value">{data.activeTickers} active of {data.tickers}</span>
+            </div>
+            <div className="signal-row">
+              <span className="signal-dot" />
+              <span className="signal-label">Revenue</span>
+              <span className="signal-value tabular">Rs {money(data.revenue)} across {data.orders} orders</span>
+            </div>
+          </section>
+        </div>
       </div>
     </>
   );
@@ -104,6 +214,8 @@ function Overview({ data }) {
 /* ------------------------------------------------------------------- posts */
 
 function Posts({ rows, onChanged, notify }) {
+  const hidden = rows.filter((p) => p.hidden).length;
+
   async function toggle(post) {
     try {
       await api(localStorage.getItem('crikapp_admin_base'), `/admin/posts/${post.id}`, {
@@ -129,50 +241,70 @@ function Posts({ rows, onChanged, notify }) {
   }
 
   return (
-    <div className="card">
-      <h3>All posts</h3>
-      <table>
-        <thead>
-          <tr>
-            <th>Kind</th>
-            <th>Author</th>
-            <th>Title</th>
-            <th>Likes</th>
-            <th>Status</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((p) => (
-            <tr key={p.id}>
-              <td>
-                <span className="badge setup">{p.kind}</span>
-              </td>
-              <td>{p.author}</td>
-              <td>
-                <strong>{p.title}</strong>
-                <div className="muted small clamp">{p.body}</div>
-              </td>
-              <td>{p.likes}</td>
-              <td>{p.hidden ? <span className="badge hiddenp">hidden</span> : <span className="badge completed">visible</span>}</td>
-              <td className="row-actions">
-                <button onClick={() => toggle(p)}>{p.hidden ? 'Unhide' : 'Hide'}</button>
-                <button className="danger" onClick={() => remove(p)}>
-                  Delete
-                </button>
-              </td>
-            </tr>
-          ))}
-          {rows.length === 0 && (
-            <tr>
-              <td colSpan="6" className="muted">
-                No posts yet.
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-    </div>
+    <section className="panel">
+      <div className="panel-head">
+        <div>
+          <h2 className="panel-title">Community and looking-for posts</h2>
+          <p className="panel-sub">Hiding pulls a post from every feed without deleting the record.</p>
+        </div>
+        <div className="panel-actions">
+          <span className="count-chip">{rows.length} total</span>
+          <span className="count-chip">{hidden} hidden</span>
+        </div>
+      </div>
+      {rows.length === 0 ? (
+        <div className="empty">
+          <span className="empty-icon"><Icon name="posts" size={16} /></span>
+          <strong>No posts yet</strong>
+          <p>Community and looking-for posts appear here as soon as users publish them.</p>
+        </div>
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Kind</th>
+                <th>Author</th>
+                <th>Post</th>
+                <th className="right">Likes</th>
+                <th>Status</th>
+                <th className="right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((p) => (
+                <tr key={p.id}>
+                  <td><span className="badge setup">{p.kind}</span></td>
+                  <td>{p.author}</td>
+                  <td className="title-cell" style={{ maxWidth: 520 }}>
+                    <strong>{p.title}</strong>
+                    <div className="muted small clamp">{p.body}</div>
+                  </td>
+                  <td className="right tabular">{p.likes}</td>
+                  <td>
+                    {p.hidden
+                      ? <span className="badge hiddenp">hidden</span>
+                      : <span className="badge completed">visible</span>}
+                  </td>
+                  <td>
+                    <div className="cell-actions">
+                      <button className="btn btn-sm" onClick={() => toggle(p)}>
+                        <Icon name={p.hidden ? 'eye' : 'eyeOff'} />
+                        {p.hidden ? 'Unhide' : 'Hide'}
+                      </button>
+                      <button className="btn btn-sm btn-danger" onClick={() => remove(p)}>
+                        <Icon name="trash" />
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -183,6 +315,7 @@ function Tickers({ rows, onChanged, notify, base }) {
   const [kind, setKind] = useState('news');
   const [order, setOrder] = useState(0);
   const [busy, setBusy] = useState(false);
+  const active = rows.filter((t) => t.active).length;
 
   async function create(event) {
     event.preventDefault();
@@ -229,73 +362,103 @@ function Tickers({ rows, onChanged, notify, base }) {
 
   return (
     <>
-      <div className="card" style={{ marginBottom: 16 }}>
-        <h3>New ticker</h3>
-        <form className="ticker-form" onSubmit={create}>
-          <input
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Riverside XI 42/1 (5.2) â€” Kabir 21*"
-            maxLength={140}
-          />
-          <select value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="news">news</option>
-            <option value="score">score</option>
-            <option value="promo">promo</option>
-          </select>
-          <input
-            className="order"
-            type="number"
-            value={order}
-            onChange={(e) => setOrder(e.target.value)}
-            title="Sort order"
-          />
-          <button className="primary" disabled={busy}>
-            {busy ? 'Creatingâ€¦' : 'Create'}
-          </button>
-        </form>
-        <p className="muted small">Active tickers scroll in the app's top strip, ordered by sort order.</p>
-      </div>
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <h2 className="panel-title">New ticker line</h2>
+            <p className="panel-sub">The line goes live the moment you create it and turn it on.</p>
+          </div>
+        </div>
+        <div className="panel-body">
+          <form className="ticker-form" onSubmit={create}>
+            <label className="field">
+              <span className="field-label">Text</span>
+              <input
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="Riverside XI 42/1 (5.2) — Kabir 21*"
+                maxLength={140}
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">Kind</span>
+              <select value={kind} onChange={(e) => setKind(e.target.value)}>
+                <option value="news">news</option>
+                <option value="score">score</option>
+                <option value="promo">promo</option>
+              </select>
+            </label>
+            <label className="field">
+              <span className="field-label">Order</span>
+              <input
+                type="number"
+                value={order}
+                onChange={(e) => setOrder(e.target.value)}
+                title="Sort order"
+              />
+            </label>
+            <button className="btn btn-primary" disabled={busy}>
+              {busy ? 'Creating…' : 'Create'}
+            </button>
+          </form>
+        </div>
+      </section>
 
-      <div className="card">
-        <h3>All tickers</h3>
-        <table>
-          <thead>
-            <tr>
-              <th>Text</th>
-              <th>Kind</th>
-              <th>Order</th>
-              <th>Status</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((t) => (
-              <tr key={t.id}>
-                <td>{t.text}</td>
-                <td>
-                  <span className="badge setup">{t.kind}</span>
-                </td>
-                <td>{t.sort_order}</td>
-                <td>{t.active ? <span className="badge completed">active</span> : <span className="badge hiddenp">off</span>}</td>
-                <td className="row-actions">
-                  <button onClick={() => toggle(t)}>{t.active ? 'Turn off' : 'Turn on'}</button>
-                  <button className="danger" onClick={() => remove(t)}>
-                    Delete
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan="5" className="muted">
-                  No tickers yet â€” create one above.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <h2 className="panel-title">Ticker queue</h2>
+            <p className="panel-sub">Turn a line off to stop it broadcasting without losing the copy.</p>
+          </div>
+          <div className="panel-actions">
+            <span className="count-chip">{active} active</span>
+            <span className="count-chip">{rows.length} total</span>
+          </div>
+        </div>
+        {rows.length === 0 ? (
+          <div className="empty">
+            <span className="empty-icon"><Icon name="tickers" size={16} /></span>
+            <strong>No tickers yet</strong>
+            <p>Create the first line above, then turn it on to scroll it in the app.</p>
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Text</th>
+                  <th>Kind</th>
+                  <th>Order</th>
+                  <th>Status</th>
+                  <th className="right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((t) => (
+                  <tr key={t.id}>
+                    <td className="title-cell" style={{ maxWidth: 560 }}>{t.text}</td>
+                    <td><span className="badge setup">{t.kind}</span></td>
+                    <td className="tabular">{t.sort_order}</td>
+                    <td>{t.active ? <span className="badge completed">active</span> : <span className="badge hiddenp">off</span>}</td>
+                    <td>
+                      <div className="cell-actions">
+                        <button className="btn btn-sm" onClick={() => toggle(t)}>
+                          <Icon name={t.active ? 'eyeOff' : 'eye'} />
+                          {t.active ? 'Turn off' : 'Turn on'}
+                        </button>
+                        <button className="btn btn-sm btn-danger" onClick={() => remove(t)}>
+                          <Icon name="trash" />
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </>
   );
 }
@@ -304,6 +467,7 @@ function Tickers({ rows, onChanged, notify, base }) {
 
 function Matches({ rows, onChanged, notify, base }) {
   const [draft, setDraft] = useState({});
+  const live = rows.filter((m) => m.status === 'live').length;
 
   async function save(match) {
     const status = draft[match.matchId] || match.status;
@@ -320,163 +484,204 @@ function Matches({ rows, onChanged, notify, base }) {
   }
 
   return (
-    <div className="card">
-      <h3>Matches</h3>
-      <table>
-        <thead>
-          <tr>
-            <th>Match</th>
-            <th>Status</th>
-            <th>Score</th>
-            <th>Venue</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((m) => (
-            <tr key={m.matchId}>
-              <td>
-                {m.teamA?.shortName ?? '?'} v {m.teamB?.shortName ?? '?'}
-                <div className="muted small mono">{m.matchId}</div>
-              </td>
-              <td>
-                <span className={`badge ${m.status}`}>{m.status}</span>
-              </td>
-              <td>{m.score ? `${m.score.runs}/${m.score.wickets} (${m.score.overs})` : 'â€”'}</td>
-              <td className="muted small">{m.venue ?? ''}</td>
-              <td className="row-actions">
-                <select
-                  value={draft[m.matchId] || m.status}
-                  onChange={(e) => setDraft({ ...draft, [m.matchId]: e.target.value })}
-                >
-                  {['setup', 'live', 'completed', 'abandoned'].map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
-                <button onClick={() => save(m)}>Save</button>
-              </td>
-            </tr>
-          ))}
-          {rows.length === 0 && (
-            <tr>
-              <td colSpan="5" className="muted">
-                No matches yet.
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-    </div>
+    <section className="panel">
+      <div className="panel-head">
+        <div>
+          <h2 className="panel-title">Fixtures</h2>
+          <p className="panel-sub">Changing status controls where the match appears in the app.</p>
+        </div>
+        <div className="panel-actions">
+          <span className="count-chip">{live} live</span>
+          <span className="count-chip">{rows.length} total</span>
+        </div>
+      </div>
+      {rows.length === 0 ? (
+        <div className="empty">
+          <span className="empty-icon"><Icon name="matches" size={16} /></span>
+          <strong>No matches yet</strong>
+          <p>Fixtures created by the app will be listed here with their score and venue.</p>
+        </div>
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Match</th>
+                <th>Status</th>
+                <th>Score</th>
+                <th>Venue</th>
+                <th className="right">Set status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((m) => (
+                <tr key={m.matchId}>
+                  <td className="title-cell">
+                    <strong>{m.teamA?.shortName ?? '?'} v {m.teamB?.shortName ?? '?'}</strong>
+                    <div className="id-cell">{m.matchId}</div>
+                  </td>
+                  <td><span className={`badge ${m.status}`}>{m.status}</span></td>
+                  <td className="tabular">{m.score ? `${m.score.runs}/${m.score.wickets} (${m.score.overs})` : '—'}</td>
+                  <td className="muted small">{m.venue ?? '—'}</td>
+                  <td>
+                    <div className="cell-actions">
+                      <select
+                        aria-label={`Status for ${m.matchId}`}
+                        value={draft[m.matchId] || m.status}
+                        onChange={(e) => setDraft({ ...draft, [m.matchId]: e.target.value })}
+                      >
+                        {['setup', 'live', 'completed', 'abandoned'].map((s) => (
+                          <option key={s} value={s}>{s}</option>
+                        ))}
+                      </select>
+                      <button className="btn btn-sm" onClick={() => save(m)}>Save</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 
 /* ------------------------------------------------------------ users/orders */
 
 function Users({ rows }) {
+  const admins = rows.filter((u) => u.role && u.role !== 'user').length;
   return (
-    <div className="card">
-      <h3>Users</h3>
-      <table>
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Email</th>
-            <th>Role</th>
-            <th>Joined</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((u) => (
-            <tr key={u.id}>
-              <td>{u.name}</td>
-              <td className="muted">{u.email}</td>
-              <td>
-                <span className="badge setup">{u.role}</span>
-              </td>
-              <td className="muted small">{fmtDate(u.created_at)}</td>
-            </tr>
-          ))}
-          {rows.length === 0 && (
-            <tr>
-              <td colSpan="4" className="muted">
-                No users yet.
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-    </div>
+    <section className="panel">
+      <div className="panel-head">
+        <div>
+          <h2 className="panel-title">Registered accounts</h2>
+          <p className="panel-sub">Everyone who has joined the app, newest records included.</p>
+        </div>
+        <div className="panel-actions">
+          {admins > 0 && <span className="count-chip">{admins} staff</span>}
+          <span className="count-chip">{rows.length} total</span>
+        </div>
+      </div>
+      {rows.length === 0 ? (
+        <div className="empty">
+          <span className="empty-icon"><Icon name="users" size={16} /></span>
+          <strong>No users yet</strong>
+          <p>Accounts appear here as soon as people sign up in the app.</p>
+        </div>
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Joined</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((u) => (
+                <tr key={u.id}>
+                  <td><strong>{u.name}</strong></td>
+                  <td className="muted">{u.email}</td>
+                  <td><span className="badge setup">{u.role}</span></td>
+                  <td className="muted small tabular">{fmtDate(u.created_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 
 function Orders({ rows }) {
+  const gross = rows.reduce((sum, order) => sum + Number(order.total || 0), 0);
   return (
-    <div className="card">
-      <h3>Orders</h3>
-      <table>
-        <thead>
-          <tr>
-            <th>Order</th>
-            <th>Total</th>
-            <th>Items</th>
-            <th>Created</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((o) => (
-            <tr key={o.id}>
-              <td className="mono">{o.id}</td>
-              <td>Rs {o.total}</td>
-              <td className="muted small">{o.items_json}</td>
-              <td className="muted small">{fmtDate(o.created_at)}</td>
-            </tr>
-          ))}
-          {rows.length === 0 && (
-            <tr>
-              <td colSpan="4" className="muted">
-                No orders yet.
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-    </div>
+    <section className="panel">
+      <div className="panel-head">
+        <div>
+          <h2 className="panel-title">Store orders</h2>
+          <p className="panel-sub">Totals recorded by the app's checkout flow.</p>
+        </div>
+        <div className="panel-actions">
+          <span className="count-chip">Rs {gross.toLocaleString()} gross</span>
+          <span className="count-chip">{rows.length} orders</span>
+        </div>
+      </div>
+      {rows.length === 0 ? (
+        <div className="empty">
+          <span className="empty-icon"><Icon name="orders" size={16} /></span>
+          <strong>No orders yet</strong>
+          <p>Completed checkouts will be listed here with their totals and line items.</p>
+        </div>
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Order</th>
+                <th>Total</th>
+                <th>Items</th>
+                <th>Created</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((o) => (
+                <tr key={o.id}>
+                  <td className="id-cell">{o.id}</td>
+                  <td className="tabular"><strong>Rs {o.total}</strong></td>
+                  <td className="muted small mono clamp" style={{ maxWidth: 520 }}>{o.items_json}</td>
+                  <td className="muted small tabular">{fmtDate(o.created_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 
 /* -------------------------------------------------------------------- shell */
 
 const TABS = [
-  ['overview', 'Overview'],
-  ['posts', 'Posts'],
-  ['tickers', 'Tickers'],
-  ['overlays', 'Overlays'],
-  ['scoring', 'Scoring'],
-  ['discovery', 'Discovery'],
-  ['badges', 'Badges'],
-  ['matches', 'Matches'],
-  ['users', 'Users'],
-  ['orders', 'Orders'],
+  { id: 'overview', label: 'Overview', icon: 'overview', title: 'Matchday control room.', sub: 'Community, fixtures and overlays at a glance. Every action here writes to the live app.' },
+  { id: 'posts', label: 'Posts', icon: 'posts', title: 'Community posts.', sub: 'Hide a post to pull it from every feed without deleting the record.' },
+  { id: 'tickers', label: 'Tickers', icon: 'tickers', title: 'Ticker queue.', sub: 'Active lines scroll in the app top strip, ordered by sort order.' },
+  { id: 'overlays', label: 'Overlays', icon: 'overlays', title: 'OBS overlay desk.', sub: 'Import a package, choose a graphic and copy its browser-source URL.' },
+  { id: 'scoring', label: 'Scoring', icon: 'scoring', title: 'Live scoring.', sub: 'Backend authoritative: every ball updates the app, the SSE stream and every overlay.' },
+  { id: 'discovery', label: 'Discovery', icon: 'discovery', title: 'Discovery analytics.', sub: 'Recommendation impressions and follow conversion for the selected period.' },
+  { id: 'badges', label: 'Badges', icon: 'badges', title: 'Achievements and MVP.', sub: 'Badge rules, awards and the weights behind Player of the Match.' },
+  { id: 'matches', label: 'Matches', icon: 'matches', title: 'Match catalogue.', sub: 'Move fixtures between setup, live, completed and abandoned.' },
+  { id: 'users', label: 'Users', icon: 'users', title: 'Accounts.', sub: 'Everyone registered in the app, with role and join date.' },
+  { id: 'orders', label: 'Orders', icon: 'orders', title: 'Orders.', sub: 'Store orders and totals recorded by the app.' },
 ];
 
 export default function App() {
+  const [initialSetup] = useState(() => typeof window !== 'undefined' && window.location.hash === '#overlay-setup');
   const [authed, setAuthed] = useState(Boolean(savedKey()));
-  const [tab, setTab] = useState('overview');
+  const [tab, setTab] = useState(initialSetup ? 'overlays' : 'overview');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const [toast, setToast] = useState('');
-  const base = useMemo(defaultBase, []);
+  const [base, setBase] = useState(defaultBase);
+  const [overlayMode, setOverlayMode] = useState(initialSetup ? 'builtin' : 'imported');
+
+  const meta = useMemo(() => TABS.find((t) => t.id === tab) ?? TABS[0], [tab]);
 
   const notify = useCallback((message) => {
     setToast(message);
     window.clearTimeout(notify.timer);
-    notify.timer = window.setTimeout(() => setToast(''), 2400);
+    notify.timer = window.setTimeout(() => setToast(''), 2800);
   }, []);
 
   const load = useCallback(async () => {
     if (!authed) return;
+    setError('');
     if (tab === 'overlays' || tab === 'scoring' || tab === 'discovery' || tab === 'badges') {
       setData([]);
       setLoading(false);
@@ -499,6 +704,7 @@ export default function App() {
         clearSession();
         setAuthed(false);
       } else {
+        setError(err.message);
         notify(err.message);
       }
     } finally {
@@ -513,81 +719,157 @@ export default function App() {
   if (!authed) {
     return (
       <Login
-        onDone={() => {
+        onDone={(nextBase) => {
+          setBase(nextBase);
           setAuthed(true);
-          setTab('overview');
+          setTab(initialSetup ? 'overlays' : 'overview');
+          setOverlayMode(initialSetup ? 'builtin' : 'imported');
+          setData(null);
         }}
       />
     );
   }
 
+  const go = (next) => {
+    if (next === tab) {
+      load();
+      return;
+    }
+    setData(null);
+    setError('');
+    setTab(next);
+  };
+
+  const openOverlaySetup = () => {
+    setOverlayMode('builtin');
+    go('overlays');
+  };
+
+  const signOut = () => {
+    clearSession();
+    setAuthed(false);
+    setData(null);
+  };
+
   return (
     <div className="app">
-      <aside className="sidebar">
-        <div className="brand">
-          <span>ðŸ</span> CrikApp
+      <aside className="rail">
+        <div className="rail-brand" title="CrikApp Admin">
+          <BrandMark size={24} />
         </div>
-        <nav>
-          {TABS.map(([id, label]) => (
+        <nav className="rail-nav" aria-label="Admin sections">
+          {TABS.map((item) => (
             <button
-              key={id}
-              className={`nav ${tab === id ? 'active' : ''}`}
-              onClick={() => {
-                setData(null);
-                setTab(id);
-              }}
+              key={item.id}
+              className={`rail-item${tab === item.id ? ' active' : ''}`}
+              onClick={() => go(item.id)}
+              aria-current={tab === item.id ? 'page' : undefined}
             >
-              {label}
+              <Icon name={item.icon} />
+              <span>{item.label}</span>
             </button>
           ))}
         </nav>
-        <a
-          className="nav overlay-link"
-          href={`${base}/overlay/setup.html`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          OBS overlay â†—
-        </a>
-        <button
-          className="logout"
-          onClick={() => {
-            clearSession();
-            setAuthed(false);
-          }}
-        >
-          Sign out
-        </button>
+        <div className="rail-foot">
+          <button className="rail-item" onClick={openOverlaySetup} title="Open the overlay setup desk">
+            <Icon name="overlays" />
+            <span>OBS</span>
+          </button>
+          <button className="rail-item" onClick={signOut} title="Sign out of the admin console">
+            <Icon name="logout" />
+            <span>Exit</span>
+          </button>
+        </div>
       </aside>
 
-      <main>
+      <div className="shell">
         <header className="topbar">
-          <h2>{TABS.find(([id]) => id === tab)?.[1]}</h2>
+          <div className="crumbs">
+            <span className="crumb-brand">CrikApp</span>
+            <span className="crumb-sep">/</span>
+            <span className="crumb-current">{meta.label}</span>
+          </div>
           <div className="top-actions">
-            <span className="muted small">{base}</span>
-            <button onClick={load} disabled={loading}>
-              {loading ? 'Refreshingâ€¦' : 'Refresh'}
+            <span className="api-pill" title={base}>
+              <span className="api-dot" />
+              {base.replace(/^https?:\/\//, '')}
+            </span>
+            <button className="btn btn-sm" onClick={load} disabled={loading}>
+              <Icon name="refresh" />
+              {loading ? 'Refreshing…' : 'Refresh'}
+            </button>
+            <button className="btn btn-sm" onClick={openOverlaySetup}>
+              <Icon name="overlays" />
+              Overlay setup
             </button>
           </div>
         </header>
 
-        {!data && loading && <p className="muted">Loadingâ€¦</p>}
-        {!data && !loading && <p className="muted">No data.</p>}
+        <main className="main">
+          <div className="main-inner">
+            <div className="page-head">
+              <div>
+                <h1 className="page-title">{meta.title}</h1>
+                <p className="page-sub">{meta.sub}</p>
+              </div>
+            </div>
 
-        {data && tab === 'overview' && <Overview data={data} />}
-        {data && tab === 'posts' && <Posts rows={data} onChanged={load} notify={notify} />}
-        {data && tab === 'tickers' && <Tickers rows={data} onChanged={load} notify={notify} base={base} />}
-        {data && tab === 'overlays' && <Overlays base={base} notify={notify} />}
-        {data && tab === 'scoring' && <Scoring base={base} notify={notify} />}
-        {data && tab === 'discovery' && <DiscoveryAnalytics base={base} notify={notify} />}
-        {data && tab === 'badges' && <Badges base={base} notify={notify} />}
-        {data && tab === 'matches' && <Matches rows={data} onChanged={load} notify={notify} base={base} />}
-        {data && tab === 'users' && <Users rows={data} />}
-        {data && tab === 'orders' && <Orders rows={data} />}
-      </main>
+            {!data && loading && (
+              <div className="panel">
+                <div className="skeleton" aria-label="Loading">
+                  <div className="skeleton-line w-40" />
+                  <div className="skeleton-line h-28" />
+                  <div className="skeleton-line h-28" />
+                  <div className="skeleton-line w-70" />
+                  <div className="skeleton-line h-28" />
+                </div>
+              </div>
+            )}
 
-      <div className={`toast ${toast ? 'show' : ''}`}>{toast}</div>
+            {!data && !loading && error && (
+              <div className="panel">
+                <div className="empty">
+                  <span className="empty-icon"><Icon name="alert" size={16} /></span>
+                  <strong>Could not reach the admin API</strong>
+                  <p>{error}. Check the API base in the top bar and that the backend is running.</p>
+                  <button className="btn btn-sm" style={{ marginTop: 12 }} onClick={load}>
+                    <Icon name="refresh" />
+                    Retry
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {!data && !loading && !error && (
+              <div className="panel">
+                <div className="empty">
+                  <span className="empty-icon"><Icon name="alert" size={16} /></span>
+                  <strong>No data returned</strong>
+                  <p>The API answered without a payload. Refresh, or check the admin route on the backend.</p>
+                </div>
+              </div>
+            )}
+
+            {data && tab === 'overview' && <Overview data={data} base={base} go={go} onOpenSetup={openOverlaySetup} />}
+            {data && tab === 'posts' && <Posts rows={data} onChanged={load} notify={notify} />}
+            {data && tab === 'tickers' && <Tickers rows={data} onChanged={load} notify={notify} base={base} />}
+            {data && tab === 'overlays' && (
+              <Overlays base={base} notify={notify} mode={overlayMode} onModeChange={setOverlayMode} />
+            )}
+            {data && tab === 'scoring' && <Scoring base={base} notify={notify} />}
+            {data && tab === 'discovery' && <DiscoveryAnalytics base={base} notify={notify} />}
+            {data && tab === 'badges' && <Badges base={base} notify={notify} />}
+            {data && tab === 'matches' && <Matches rows={data} onChanged={load} notify={notify} base={base} />}
+            {data && tab === 'users' && <Users rows={data} />}
+            {data && tab === 'orders' && <Orders rows={data} />}
+          </div>
+        </main>
+      </div>
+
+      <div className={`toast${toast ? ' show' : ''}`} role="status" aria-live="polite">
+        <span className="toast-dot" />
+        <span>{toast}</span>
+      </div>
     </div>
   );
 }
-

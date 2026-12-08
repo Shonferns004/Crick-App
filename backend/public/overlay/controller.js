@@ -22,6 +22,7 @@
       value === 'team-intro' ||
       value === 'player-intro' ||
       value === 'toss' ||
+      value === 'replay' ||
       value.startsWith('event-') ||
       value.includes('intro') ||
       value.includes('result') ||

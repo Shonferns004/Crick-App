@@ -77,31 +77,60 @@
     const score = match.score || {};
     const batters = Array.isArray(match.batters) ? match.batters : [];
     const bowler = match.bowler || null;
+    const partnership = match.partnership || {};
 
-    if (typeof batting.color === 'number') {
-      const bright = `#${(batting.color & 0xffffff).toString(16).padStart(6, '0')}`;
-      document.documentElement.style.setProperty('--team-2', bright);
-      document.documentElement.style.setProperty('--team', shade(bright, 0.68));
+    const runs = Number(score.runs ?? 0);
+    const wickets = Number(score.wickets ?? 0);
+    const overs = score.overs ?? '0.0';
+    const legalBalls = Number(score.legalBalls ?? 0);
+    const totalBalls = Number(match.overs || 20) * 6;
+    const ballsLeft = Math.max(0, totalBalls - legalBalls);
+    const target = Number(match.target || 0);
+    const need = target ? Math.max(0, target - runs) : 0;
+    const crr = Number(score.runRate ?? (legalBalls ? runs / (legalBalls / 6) : 0));
+    const rrr = target && ballsLeft > 0 ? need / (ballsLeft / 6) : 0;
+
+    document.documentElement.style.setProperty('--bat-color', teamColor(batting));
+    document.documentElement.style.setProperty('--bowl-color', teamColor(bowling));
+
+    $('batCrest').textContent = String(batting.shortName || batting.name || '—').toUpperCase().slice(0, 5);
+    $('bowlCrest').textContent = String(bowling.shortName || bowling.name || '—').toUpperCase().slice(0, 5);
+    $('batName').textContent = batting.name || batting.shortName || '—';
+    $('bowlName').textContent = bowling.name || bowling.shortName || '—';
+
+    $('runs').textContent = String(runs);
+    $('wickets').textContent = String(wickets);
+    $('overs').textContent = overs;
+    $('crr').textContent = crr.toFixed(2);
+    $('targetLabel').textContent = target ? 'Target' : 'Bowler';
+    $('target').textContent = target ? String(target) : bowler ? `${bowler.wickets}-${bowler.runs}` : '—';
+
+    $('chaseKicker').textContent = target ? 'Run chase' : 'First innings';
+    if (target) {
+      if (need <= 0) {
+        $('chaseMain').innerHTML = `<b>${esc(String(batting.shortName || batting.name || 'TEAM').toUpperCase())}</b> WON`;
+      } else if (ballsLeft <= 0) {
+        $('chaseMain').innerHTML = 'MATCH COMPLETE';
+      } else {
+        $('chaseMain').innerHTML = `NEED <b>${need}</b> FROM <b>${ballsLeft}</b> BALL${ballsLeft === 1 ? '' : 'S'}`;
+      }
+      $('chaseSub').textContent = `TARGET ${target} · RRR ${rrr ? rrr.toFixed(2) : '—'}`;
+    } else {
+      $('chaseMain').innerHTML = `PARTNERSHIP <b>${Number(partnership.runs ?? 0)}</b> RUNS`;
+      $('chaseSub').textContent = `SIXES ${Number(match.sixes ?? 0)} · CRR ${crr.toFixed(2)}`;
     }
 
-    $('batShort').textContent = (batting.shortName || '—').toUpperCase();
-    $('bowlShort').textContent = (bowling.shortName || '—').toUpperCase();
-
-    $('b1name').textContent = batters[0]?.name || '—';
-    $('b1runs').textContent = batters[0] ? `${batters[0].runs} (${batters[0].balls})` : '';
-    $('b2name').textContent = batters[1]?.name || '—';
-    $('b2runs').textContent = batters[1] ? `${batters[1].runs} (${batters[1].balls})` : '';
-    $('tri1').style.visibility = batters[0] ? 'visible' : 'hidden';
-
-    $('runs').textContent = String(score.runs ?? 0);
-    $('wickets').textContent = String(score.wickets ?? 0);
-    $('overs').textContent = score.overs ?? '0.0';
-    $('crr').textContent = Number(score.runRate ?? 0).toFixed(2);
-    $('partnership').textContent = String(match.partnership?.runs ?? 0);
+    $('partnership').textContent = `${Number(partnership.runs ?? 0)} (${Number(partnership.balls ?? 0)})`;
     $('sixes').textContent = String(match.sixes ?? 0);
 
+    $('b1name').textContent = batters[0]?.name || '—';
+    $('b1runs').textContent = batters[0] ? `${batters[0].runs} (${batters[0].balls})` : '—';
+    $('b2name').textContent = batters[1]?.name || '—';
+    $('b2runs').textContent = batters[1] ? `${batters[1].runs} (${batters[1].balls})` : '—';
+    $('strikerItem').classList.toggle('on-strike', Boolean(batters[0]));
+
     $('bowlerName').textContent = bowler?.name || '—';
-    $('bowlerFig').textContent = bowler ? `${bowler.overs}-${bowler.runs}-${bowler.wickets}` : '';
+    $('bowlerFig').textContent = bowler ? `${bowler.wickets}-${bowler.runs} ${bowler.overs}` : '—';
 
     const balls = Array.isArray(match.thisOver) ? match.thisOver.slice(-8) : [];
     const overSignature = balls.join('|');
@@ -118,16 +147,14 @@
                 : b === '•'
                   ? 'dot'
                   : '';
-          return b === '•' ? `<span class="ball dot"><i></i></span>` : `<span class="ball ${cls}">${esc(b)}</span>`;
+          return b === '•' ? '<span class="ball dot"><i></i></span>' : `<span class="ball ${cls}">${esc(b)}</span>`;
         })
         .join('');
     }
 
     if (last) {
-      const runs = Number(score.runs ?? 0);
-      const wickets = Number(score.wickets ?? 0);
       if (runs !== last.runs) {
-        const el = document.querySelector('.sb-score');
+        const el = $('batScore');
         el.classList.remove('pop');
         void el.offsetWidth;
         el.classList.add('pop');
@@ -145,7 +172,7 @@
         setTimeout(() => barEl.classList.remove('flash-boundary'), 900);
       }
     }
-    last = { runs: Number(score.runs ?? 0), wickets: Number(score.wickets ?? 0) };
+    last = { runs, wickets };
   }
 
   const LABEL = { score: 'SCORE', promo: 'OFFER', news: 'NEWS' };
@@ -192,11 +219,11 @@
   }
 
   function teamColor(team) {
-    if (!team) return '#e21c28';
+    if (!team) return '#cf4324';
     if (typeof team.color === 'number') {
       return `#${(team.color & 0xffffff).toString(16).padStart(6, '0')}`;
     }
-    return String(team.color || '#e21c28');
+    return String(team.color || '#cf4324');
   }
 
   function showTeamIntro(payload) {

@@ -857,11 +857,7 @@ api.post('/matches/:id/intro', h(async (req, res) => {
 }));
 
 /** OBS operator control: switch the single controller link to another graphic. */
-api.post('/matches/:id/graphic', h(async (req, res) => {
-  const key = req.headers['x-sync-key'] || req.query.key;
-  if (key !== (process.env.SYNC_KEY || 'cricket')) {
-    return res.status(401).json({ error: 'invalid sync key' });
-  }
+api.post('/matches/:id/graphic', requireScorerOrAdmin, h(async (req, res) => {
   const match = await matchRow(req.params.id);
   if (!match) return res.status(404).json({ error: 'match not found' });
 
@@ -1397,6 +1393,39 @@ async function undoManualBall(matchId) {
   broadcast(match.id, view);
   return view;
 }
+
+async function endFirstInnings(matchId) {
+  const match = await matchRow(matchId);
+  if (!match) throw fail('match not found', 404);
+  const inningsList = await inningsOf(match.id);
+  const innings = inningsList.at(-1);
+  if (!innings) throw fail('match has no innings', 409);
+  if (innings.number !== 1) throw fail('the second innings has already started', 409);
+  const score = computeInnings(await eventsOf(innings.id), match.overs, innings.target);
+  if (score.legalBalls === 0) throw fail('the first innings has not started yet', 409);
+  if (inningsList.some((entry) => Number(entry.number) === 2)) {
+    throw fail('the second innings has already started', 409);
+  }
+
+  await q(
+    `INSERT INTO innings (id, match_id, number, batting_team_id, bowling_team_id, target)
+     VALUES ($1, $2, 2, $3, $4, $5)`,
+    [`${match.id}_i2`, match.id, innings.bowling_team_id, innings.batting_team_id, score.runs + 1],
+  );
+  await q('UPDATE matches SET updated_at = $1 WHERE id = $2', [now(), match.id]);
+
+  const view = await liveView(await matchRow(match.id));
+  broadcast(match.id, view);
+  return view;
+}
+
+api.post('/broadcast/:id/end-innings', requireScorerOrAdmin, h(async (req, res) => {
+  try {
+    res.json(await endFirstInnings(req.params.id));
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+}));
 
 api.post('/broadcast/:id/score', requireScorerOrAdmin, h(async (req, res) => {
   try {

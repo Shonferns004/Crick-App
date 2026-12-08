@@ -28,12 +28,19 @@ Rebuild after changing anything in `src/`.
 
 | Tab | Actions |
 | --- | --- |
-| Overview | users, teams, matches, live matches, posts, tickers, orders, revenue |
+| Overview | users, teams, matches, live matches, posts, tickers, orders, revenue, quick jumps |
 | Posts | hide / unhide / delete community and looking-for posts |
 | Tickers | create scrolling lines (news / score / promo), turn on/off, delete |
+| Overlays | import ZIP packages, preview graphics, copy OBS URLs; configure the built-in scorebar + ticker |
+| Scoring | live scoring console: runs, extras, wickets, undo, output links |
+| Discovery | recommendation impressions, CTR, follow conversion, top accounts |
+| Badges | badge rules and medals, MVP weights, recalculation |
 | Matches | live score, change status (setup / live / completed / abandoned) |
 | Users | list with role and join date |
 | Orders | store orders with totals |
+
+The old standalone `/overlay/setup.html` page now redirects into the panel at
+**Overlays → Built-in scorebar**.
 
 The key lives in `localStorage` and is sent as `X-Admin-Key`.
 
@@ -42,7 +49,12 @@ The key lives in `localStorage` and is sent as `X-Admin-Key`.
 ```
 src/
   main.jsx      React root
-  App.jsx       shell + all pages
+  App.jsx       shell, login, overview, posts, tickers, matches, users, orders
+  Overlays.jsx  ZIP overlay desk + built-in scorebar setup
+  Scoring.jsx   live scoring console
+  DiscoveryAnalytics.jsx
+  Badges.jsx    achievements + MVP weights
+  icons.jsx     authored line icons and brand mark
   api.js        fetch wrapper, session storage
-  styles.css    dark theme
+  styles.css    Cricket Motion Studio instrument theme
 ```

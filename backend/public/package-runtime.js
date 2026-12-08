@@ -16,11 +16,45 @@
     return value;
   };
 
+  let replayTimer = null;
+  let controlTimer = null;
+  let baseGraphic = api.currentGraphic && api.currentGraphic !== 'replay' ? api.currentGraphic : 'scoreboard';
+
+  function ensureReplayWatermark() {
+    if (document.getElementById('crikappReplayWatermark')) return;
+    const el = document.createElement('div');
+    el.id = 'crikappReplayWatermark';
+    el.style.cssText =
+      'position:fixed;top:24px;right:28px;z-index:2147483647;display:none;align-items:center;gap:8px;' +
+      'padding:8px 13px;border-radius:3px;background:rgba(8,11,14,.86);border:1px solid rgba(255,255,255,.2);' +
+      'color:#fff;font:600 11px/1 "Barlow","Segoe UI",sans-serif;letter-spacing:.18em;text-transform:uppercase;' +
+      'box-shadow:0 6px 20px rgba(0,0,0,.35);backdrop-filter:blur(6px);';
+    el.innerHTML = '<span class="crikapp-replay-dot"></span><span>Replay</span>';
+    document.body.appendChild(el);
+  }
+
+  function setReplayWatermark(show) {
+    ensureReplayWatermark();
+    const el = document.getElementById('crikappReplayWatermark');
+    if (el) el.style.display = show ? 'inline-flex' : 'none';
+  }
+
+  function replayDuration() {
+    const theme = window.CMS_RENDERER && window.CMS_RENDERER.theme;
+    const graphic = theme && Array.isArray(theme.graphics)
+      ? theme.graphics.find((entry) => entry.key === 'replay')
+      : null;
+    const seconds = Number(graphic && graphic.duration) || 4.2;
+    return Math.max(2200, Math.min(15000, Math.round(seconds * 1000 + 700)));
+  }
+
   const style = document.createElement('style');
   style.textContent =
     'html,body{margin:0;padding:0;width:100%;height:100%;background:transparent;overflow:hidden;}' +
     'body{position:relative;}' +
     '*,*::before,*::after{box-sizing:border-box;}' +
+    'body{transition:opacity .22s ease;}' +
+    'html.crikapp-booting body{opacity:0;}' +
     '.crikapp-team-intro{position:fixed;inset:0;z-index:2147483646;display:none;align-items:center;justify-content:center;pointer-events:none;background:radial-gradient(circle at 50% 55%,rgba(0,0,0,.78),rgba(0,0,0,.28) 52%,transparent 76%);}' +
     '.crikapp-team-intro.show{display:flex;}' +
     '.crikapp-ti-card{display:flex;align-items:center;gap:28px;min-width:680px;max-width:1100px;padding:28px 44px;border-radius:24px;background:linear-gradient(115deg,var(--ti-team,#e21c28),rgba(5,8,12,.94) 72%);border:1px solid rgba(255,255,255,.18);box-shadow:0 30px 90px rgba(0,0,0,.6);color:#fff;font-family:"Segoe UI",Inter,Roboto,system-ui,sans-serif;animation:crikappTiIn .6s cubic-bezier(.16,1,.3,1) both;}' +
@@ -28,8 +62,17 @@
     '.crikapp-ti-kicker{font-size:13px;font-weight:800;letter-spacing:.24em;color:rgba(255,255,255,.64);}' +
     '.crikapp-ti-name{margin-top:8px;font-size:50px;font-weight:900;letter-spacing:-.03em;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}' +
     '@keyframes crikappTiIn{from{opacity:0;transform:translateY(40px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}' +
-    '@keyframes crikappTiOut{from{opacity:1;transform:translateY(0) scale(1)}to{opacity:0;transform:translateY(-22px) scale(.98)}}';
+    '@keyframes crikappTiOut{from{opacity:1;transform:translateY(0) scale(1)}to{opacity:0;transform:translateY(-22px) scale(.98)}}' +
+    '@keyframes crikappReplayPulse{0%,100%{opacity:.55;transform:scale(1)}50%{opacity:1;transform:scale(1.2)}}' +
+    '.crikapp-replay-dot{width:6px;height:6px;border-radius:50%;background:#c81d33;box-shadow:0 0 0 3px rgba(200,29,51,.18);animation:crikappReplayPulse 1.4s ease-in-out infinite;}';
   document.head.appendChild(style);
+  // Hide the package's sample/demo content until the first real match payload
+  // arrives, so the preview never flashes a different team.
+  document.documentElement.classList.add('crikapp-booting');
+  // Only fall back to the package's sample when there is no match pinned.
+  setTimeout(() => {
+    if (!matchId) document.documentElement.classList.remove('crikapp-booting');
+  }, 8000);
 
   let introTimer = null;
   let introHideTimer = null;
@@ -164,7 +207,7 @@
     const bowling = battingIsA ? teamB : teamA;
     const batters = Array.isArray(data.batters) ? data.batters : [];
     const score = data.score || {};
-    const target = data.target ?? view.match?.target ?? null;
+    const target = data.target !== undefined ? data.target : (view.match?.target ?? null);
     const oversLimit = Number(data.overs || 20);
     const legal = Number(score.legalBalls || 0);
     const ballsRemaining = Math.max(0, oversLimit * 6 - legal);
@@ -212,6 +255,7 @@
         equation,
         rr: Number(score.runRate || 0).toFixed(2),
         rrr: rrr == null ? '' : rrr.toFixed(2),
+        projected: Number(data.projected ?? view.match?.projected ?? 0),
         innings: Number(data.inningsNumber || 1),
         inningsLabel: data.inningsLabel || (Number(data.inningsNumber || 1) === 1 ? '1ST INNINGS' : '2ND INNINGS'),
       },
@@ -247,6 +291,7 @@
         economy: bowler.overs ? (Number(bowler.runs || 0) / Number(bowler.overs || 1)).toFixed(2) : '0.00',
       },
       partnership: data.partnership || view.partnership || { runs: 0, balls: 0 },
+      thisOver: Array.isArray(data.thisOver) ? data.thisOver : view.thisOver,
       score: {
         ...(view.score || {}),
         runs: score.runs ?? 0,
@@ -271,7 +316,8 @@
 
     const signature = JSON.stringify([
       score.runs, score.wickets, score.overs, data.target, batters[0]?.runs, batters[0]?.balls,
-      batters[1]?.runs, bowler?.overs, bowler?.runs, bowler?.wickets,
+      batters[0]?.onStrike, batters[1]?.runs, bowler?.overs, bowler?.runs, bowler?.wickets,
+      Array.isArray(data.thisOver) ? data.thisOver.join('|') : '',
     ]);
     if (api.cmsSignature === signature) return;
     api.cmsSignature = signature;
@@ -283,6 +329,26 @@
   function setGraphic(key) {
     const value = String(key || '').trim();
     if (!value) return;
+    if (replayTimer) {
+      clearTimeout(replayTimer);
+      replayTimer = null;
+    }
+    if (controlTimer) {
+      clearTimeout(controlTimer);
+      controlTimer = null;
+    }
+    if (value === 'replay') {
+      setReplayWatermark(true);
+      replayTimer = setTimeout(() => {
+        replayTimer = null;
+        setGraphic(baseGraphic || 'scoreboard');
+      }, replayDuration());
+    } else {
+      setReplayWatermark(false);
+      if (value === 'scoreboard' || value === 'compact-scoreboard' || value === 'ticker') {
+        baseGraphic = value;
+      }
+    }
     api.currentGraphic = value;
     api.graphic = api.graphic || value;
     try {
@@ -303,6 +369,15 @@
   function apply(raw) {
     if (!raw || typeof raw !== 'object') return;
     const data = enrich(raw);
+    const hasTeam = Boolean(
+      (data.teamA && (data.teamA.id || data.teamA.name)) ||
+        (data.teamB && (data.teamB.id || data.teamB.name)),
+    );
+    const hasScore =
+      Number(data.score?.runs || 0) > 0 || Boolean(data.battingTeamId);
+    if (hasTeam || hasScore) {
+      document.documentElement.classList.remove('crikapp-booting');
+    }
     api.data = data;
     try {
       if (typeof api.update === 'function') api.update(data);
@@ -349,6 +424,8 @@
     api.ready = true;
     api.emit('ready', { matchId, graphic: api.graphic });
     // Show the package's default/static state even before live data arrives.
+    ensureReplayWatermark();
+    setReplayWatermark(false);
     try { apply({}); } catch {}
     if (document.body) ensureTeamIntro();
     if (!matchId) return;
@@ -376,6 +453,34 @@
     source.addEventListener('graphic-trigger', (event) => {
       try { const payload = JSON.parse(event.data); enter(payload); setTimeout(() => exit(payload), Number(payload.duration || 5000)); } catch { enter({}); }
     });
+    const embedded = window.parent && window.parent !== window;
+    if (!embedded) {
+      source.addEventListener('graphic-control', (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.hide) {
+            setGraphic(baseGraphic || 'scoreboard');
+            return;
+          }
+          if (!data.key) return;
+          const previous = api.currentGraphic && api.currentGraphic !== 'replay' ? api.currentGraphic : baseGraphic;
+          setGraphic(data.key);
+          const transient =
+            data.key !== 'replay' &&
+            (data.transient ||
+              data.key.startsWith('event-') ||
+              /intro|result|break|timeout|milestone/.test(data.key));
+          if (transient) {
+            controlTimer = setTimeout(() => {
+              controlTimer = null;
+              setGraphic(previous || baseGraphic || 'scoreboard');
+            }, Math.max(1500, Math.min(20000, Number(data.duration) || 5000)));
+          }
+        } catch {
+          /* ignore malformed control messages */
+        }
+      });
+    }
     source.addEventListener('team-intro', (event) => {
       try { showTeamIntro(JSON.parse(event.data)); } catch { showTeamIntro({}); }
     });

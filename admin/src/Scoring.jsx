@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
+import { Icon } from './icons.jsx';
 
 export default function Scoring({ base, notify }) {
   const [matches, setMatches] = useState([]);
@@ -7,6 +8,7 @@ export default function Scoring({ base, notify }) {
   const [live, setLive] = useState(null);
   const [busy, setBusy] = useState(false);
   const [connected, setConnected] = useState(false);
+  const [replayBusy, setReplayBusy] = useState(false);
 
   const loadMatches = useCallback(async () => {
     try {
@@ -87,94 +89,243 @@ export default function Scoring({ base, notify }) {
   const scoreText = live ? `${live.score?.runs ?? 0}/${live.score?.wickets ?? 0} (${live.score?.overs ?? '0.0'})` : '—';
   const outputObs = matchId ? `${base}/output/obs/${matchId}` : '';
   const outputLive = matchId ? `${base}/output/live/${matchId}` : '';
+  const inningsNumber = Number(live?.inningsNumber || 1);
+  const target = Number(live?.target || 0);
+  const oversLimit = Number(live?.overs || 20);
+  const legalBalls = Number(live?.score?.legalBalls || 0);
+  const ballsRemaining = Math.max(0, oversLimit * 6 - legalBalls);
+  const required = target ? Math.max(0, target - Number(live?.score?.runs || 0)) : 0;
+  const requiredRate = target && ballsRemaining ? required / (ballsRemaining / 6) : 0;
+  const runRate = Number(live?.score?.runRate || 0);
+  const canEndInnings = Boolean(live) && inningsNumber === 1 && legalBalls > 0;
+
+  async function endInnings() {
+    if (!matchId || !canEndInnings) return;
+    if (!window.confirm('End the first innings now and start the chase? The target is set from the current total.')) return;
+    setBusy(true);
+    try {
+      const next = await api(base, `/broadcast/${matchId}/end-innings`, { method: 'POST' });
+      setLive(next);
+      notify('Second innings started');
+    } catch (err) {
+      notify(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function replay() {
+    if (!matchId) return;
+    setReplayBusy(true);
+    try {
+      await api(base, `/matches/${matchId}/graphic`, {
+        method: 'POST',
+        body: JSON.stringify({ graphic: 'replay', transient: true, hold: false, duration: 5000 }),
+      });
+      notify('Replay overlay sent', 'The replay clears after 5 seconds.');
+    } catch (err) {
+      notify(err.message);
+    } finally {
+      setReplayBusy(false);
+    }
+  }
+
+  const striker = live?.batters?.[0];
+  const nonStriker = live?.batters?.[1];
 
   return (
-    <div className="scoring-page">
-      <div className="card">
-        <div className="scoring-head">
+    <div className="stack">
+      <section className="panel">
+        <div className="panel-head">
           <div>
-            <h3>Match scoring</h3>
-            <p className="muted small">Score the live match here. Every ball updates the app, the SSE stream and every overlay.</p>
+            <h2 className="panel-title">Match console</h2>
+            <p className="panel-sub">Pick the fixture you are scoring. Every key writes through the backend.</p>
           </div>
-          <span className={`control-status ${connected ? 'ok' : 'bad'}`}>{connected ? 'Output connected' : 'Server offline'}</span>
-        </div>
-
-        <div className="scoring-bar">
-          <label>
-            <span>Match</span>
-            <select value={matchId} onChange={(e) => setMatchId(e.target.value)}>
-              {matches.map((m) => (
-                <option key={m.matchId} value={m.matchId}>
-                  {m.teamA?.name ?? 'Team A'} vs {m.teamB?.name ?? 'Team B'} · {m.status}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div>
-            <span className="muted small">Score</span>
-            <strong>{scoreText}</strong>
-          </div>
-          <div>
-            <span className="muted small">Current</span>
-            <strong>{current ? `${current.teamA?.shortName ?? ''} v ${current.teamB?.shortName ?? ''}` : '—'}</strong>
-          </div>
-          <div className="scoring-links">
-            <a className="button" href={outputObs} target="_blank" rel="noreferrer">OBS output</a>
-            <a className="button" href={outputLive} target="_blank" rel="noreferrer">Browser output</a>
+          <div className="panel-actions">
+            <span className={`status-pill ${connected ? 'ok' : 'bad'}`}>
+              {connected ? 'Output connected' : 'Server offline'}
+            </span>
           </div>
         </div>
-      </div>
-
-      <div className="scoring-grid">
-        <div className="card">
-          <h3>Live score</h3>
-          <div className="scoring-live">
-            <div>
-              <span className="muted small">Striker</span>
-              <strong>{live?.batters?.[0]?.name ?? '—'} <em>{live?.batters?.[0] ? `${live.batters[0].runs} (${live.batters[0].balls})` : ''}</em></strong>
+        <div className="panel-body">
+          <div className="scoring-top">
+            <label className="field">
+              <span className="field-label">Match</span>
+              <select value={matchId} onChange={(e) => setMatchId(e.target.value)}>
+                {matches.map((m) => (
+                  <option key={m.matchId} value={m.matchId}>
+                    {m.teamA?.name ?? 'Team A'} vs {m.teamB?.name ?? 'Team B'} · {m.status}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="field">
+              <span className="field-label">Score</span>
+              <span className="score-inline">{scoreText}</span>
             </div>
-            <div>
-              <span className="muted small">Non-striker</span>
-              <strong>{live?.batters?.[1]?.name ?? '—'} <em>{live?.batters?.[1] ? `${live.batters[1].runs} (${live.batters[1].balls})` : ''}</em></strong>
+            <div className="field">
+              <span className="field-label">Current</span>
+              <span className="score-inline sub">
+                {current ? `${current.teamA?.shortName ?? ''} v ${current.teamB?.shortName ?? ''}` : '—'}
+              </span>
             </div>
-            <div>
-              <span className="muted small">Bowler</span>
-              <strong>{live?.bowler?.name ?? '—'} <em>{live?.bowler ? `${live.bowler.overs}-${live.bowler.runs}-${live.bowler.wickets}` : ''}</em></strong>
-            </div>
-            <div>
-              <span className="muted small">This over</span>
-              <strong>{(live?.thisOver || []).join(' ') || '—'}</strong>
+            <div className="page-actions">
+              <a className="btn btn-sm" href={outputObs} target="_blank" rel="noreferrer">
+                <Icon name="external" />
+                OBS output
+              </a>
+              <a className="btn btn-sm" href={outputLive} target="_blank" rel="noreferrer">
+                <Icon name="external" />
+                Browser output
+              </a>
             </div>
           </div>
-          <button className="danger" onClick={undo} disabled={busy || !live}>Undo last ball</button>
+
+          <div className="chase-strip">
+            <div className="chase-item">
+              <span className="chase-label">Innings</span>
+              <b>{inningsNumber === 1 ? '1st innings' : '2nd innings'}</b>
+            </div>
+            {target > 0 ? (
+              <>
+                <div className="chase-item">
+                  <span className="chase-label">Target</span>
+                  <b>{target}</b>
+                </div>
+                <div className="chase-item">
+                  <span className="chase-label">Need</span>
+                  <b>{required}</b>
+                  <span className="chase-note">from {ballsRemaining} balls</span>
+                </div>
+                <div className="chase-item">
+                  <span className="chase-label">RRR</span>
+                  <b>{requiredRate ? requiredRate.toFixed(2) : '—'}</b>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="chase-item">
+                  <span className="chase-label">CRR</span>
+                  <b>{runRate.toFixed(2)}</b>
+                </div>
+                <div className="chase-item">
+                  <span className="chase-label">Partnership</span>
+                  <b>{live?.partnership?.runs ?? 0}</b>
+                  <span className="chase-note">({live?.partnership?.balls ?? 0} balls)</span>
+                </div>
+                <div className="chase-item">
+                  <span className="chase-label">Balls left</span>
+                  <b>{ballsRemaining}</b>
+                </div>
+              </>
+            )}
+          </div>
         </div>
+      </section>
 
-        <div className="card">
-          <h3>Runs</h3>
-          <div className="scoring-buttons">
-            {[0, 1, 2, 3, 4, 6].map((n) => (
-              <button key={n} onClick={() => score({ runsBat: n })} disabled={busy}>{n}</button>
-            ))}
+      <div className="score-grid">
+        <section className="panel">
+          <div className="panel-head">
+            <h2 className="panel-title">Live score</h2>
+            <div className="panel-actions">
+              {live && <span className="count-chip">{inningsNumber === 1 ? '1st innings' : '2nd innings'}</span>}
+              <span className={`badge ${live ? 'live' : 'setup'}`}>{live ? 'on air' : 'no feed'}</span>
+            </div>
           </div>
-          <h3>Extras</h3>
-          <div className="scoring-buttons">
-            <button onClick={() => score({ extraType: 'wide' })} disabled={busy}>WD</button>
-            <button onClick={() => score({ extraType: 'noBall' })} disabled={busy}>NB</button>
-            <button onClick={() => score({ extraType: 'bye', extraRuns: 1 })} disabled={busy}>B</button>
-            <button onClick={() => score({ extraType: 'legBye', extraRuns: 1 })} disabled={busy}>LB</button>
+          <div className="panel-body">
+            <div className="score-cells">
+              <div className="score-cell">
+                <span className="score-cell-label">Striker</span>
+                <span className="score-cell-value">{striker?.name ?? '—'}</span>
+                <span className="score-cell-meta">{striker ? `${striker.runs} (${striker.balls})` : '—'}</span>
+              </div>
+              <div className="score-cell">
+                <span className="score-cell-label">Non-striker</span>
+                <span className="score-cell-value">{nonStriker?.name ?? '—'}</span>
+                <span className="score-cell-meta">{nonStriker ? `${nonStriker.runs} (${nonStriker.balls})` : '—'}</span>
+              </div>
+              <div className="score-cell">
+                <span className="score-cell-label">Bowler</span>
+                <span className="score-cell-value">{live?.bowler?.name ?? '—'}</span>
+                <span className="score-cell-meta">
+                  {live?.bowler ? `${live.bowler.overs}-${live.bowler.runs}-${live.bowler.wickets}` : '—'}
+                </span>
+              </div>
+              <div className="score-cell">
+                <span className="score-cell-label">This over</span>
+                <span className="score-cell-value">{(live?.thisOver || []).join(' ') || '—'}</span>
+                <span className="score-cell-meta">ball by ball</span>
+              </div>
+            </div>
           </div>
-          <h3>Wickets</h3>
-          <div className="scoring-buttons wickets">
-            {['bowled', 'caught', 'lbw', 'runOut', 'stumped'].map((type) => (
-              <button key={type} onClick={() => score({ isWicket: true, wicketType: type })} disabled={busy}>
-                W · {type}
+          <div className="panel-foot">
+            <button className="btn btn-sm btn-danger" onClick={undo} disabled={busy || !live}>
+              <Icon name="refresh" />
+              Undo last ball
+            </button>
+            {canEndInnings && (
+              <button className="btn btn-sm" onClick={() => void endInnings()} disabled={busy}>
+                <Icon name="arrowRight" />
+                End 1st innings
               </button>
-            ))}
+            )}
+            <span>Polling live state every 3s.</span>
           </div>
-          <p className="muted small">
-            Backend stays authoritative. Imported Neon Strike graphics and the built-in ticker receive this score automatically.
-          </p>
-        </div>
+        </section>
+
+        <section className="panel">
+          <div className="panel-head">
+            <h2 className="panel-title">Scoring console</h2>
+            <div className="panel-actions">
+              <button className="btn btn-sm" onClick={() => void replay()} disabled={!matchId || replayBusy}>
+                <Icon name="play" />
+                Replay
+              </button>
+              {current && <span className={`badge ${current.status}`}>{current.status}</span>}
+            </div>
+          </div>
+
+          <div className="console-section">
+            <h3 className="console-title">Runs</h3>
+            <div className="key-grid">
+              {[0, 1, 2, 3, 4, 6].map((n) => (
+                <button
+                  key={n}
+                  className={`key${n === 4 || n === 6 ? ' boundary' : ''}`}
+                  onClick={() => score({ runsBat: n })}
+                  disabled={busy}
+                  aria-label={`${n} run${n === 1 ? '' : 's'}`}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="console-section">
+            <h3 className="console-title">Extras</h3>
+            <div className="key-grid keys-4">
+              <button className="key text" onClick={() => score({ extraType: 'wide' })} disabled={busy}>Wide</button>
+              <button className="key text" onClick={() => score({ extraType: 'noBall' })} disabled={busy}>No ball</button>
+              <button className="key text" onClick={() => score({ extraType: 'bye', extraRuns: 1 })} disabled={busy}>Bye</button>
+              <button className="key text" onClick={() => score({ extraType: 'legBye', extraRuns: 1 })} disabled={busy}>Leg bye</button>
+            </div>
+          </div>
+
+          <div className="console-section">
+            <h3 className="console-title">Wickets</h3>
+            <div className="key-grid keys-5">
+              {['bowled', 'caught', 'lbw', 'runOut', 'stumped'].map((type) => (
+                <button key={type} className="key wicket" onClick={() => score({ isWicket: true, wicketType: type })} disabled={busy}>
+                  {type === 'runOut' ? 'run out' : type}
+                </button>
+              ))}
+            </div>
+            <p className="hint" style={{ marginTop: 10 }}>
+              Backend stays authoritative. Imported Neon Strike graphics and the built-in ticker receive this score automatically.
+            </p>
+          </div>
+        </section>
       </div>
     </div>
   );

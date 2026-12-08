@@ -276,7 +276,7 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
       if (mounted) _syncOverlayWeb();
     });
     _scorePoll = Timer.periodic(
-      const Duration(seconds: 8),
+      const Duration(seconds: 3),
       (_) => _loadScore(),
     );
   }
@@ -453,7 +453,6 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
       }
       if (!mounted || packages.isEmpty) return;
       final savedSlug = prefs.getString(_packageCacheKey);
-      final savedGraphic = prefs.getString(_graphicCacheKey);
       RemoteOverlayPackage? chosen;
       for (final package in packages) {
         if (package.slug == savedSlug) chosen = package;
@@ -462,7 +461,8 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
       setState(() {
         _packages = packages;
         _packageSlug = chosen?.slug;
-        _graphicKey = savedGraphic;
+        // Always start on the scoreboard so it is instant.
+        _graphicKey = null;
       });
       _syncOverlayWeb();
     } catch (_) {}
@@ -559,8 +559,11 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
         graphicKey = _graphicKey ?? 'scoreboard';
       }
     }
-    if (slug == null || graphicKey == null) {
-      if (_overlayWeb != null) {
+    // The main scoreboard is drawn natively so it is on screen instantly.
+    // Only the extra templates (player intro, FOUR, SIX, etc.) load the
+    // package's HTML page in the WebView.
+    if (slug == null || graphicKey == null || graphicKey == 'scoreboard') {
+      if (_overlayWeb != null || _overlayLoading) {
         setState(() {
           _overlayWeb = null;
           _overlayWebUrl = null;
@@ -982,38 +985,44 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
                 objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
               )
             else
-              Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.videocam_outlined,
-                      size: 48,
-                      color: Colors.white38,
-                    ),
-                    const SizedBox(height: 10),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 40),
-                      child: Text(
-                        _cameraError ?? 'Opening camera…',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
+              Stack(
+                fit: StackFit.expand,
+                children: [
+                  const CustomPaint(painter: _FieldPainter()),
+                  Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.videocam_outlined,
+                          size: 40,
                           color: Colors.white70,
-                          fontSize: 13,
-                          height: 1.4,
                         ),
-                      ),
+                        const SizedBox(height: 8),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 40),
+                          child: Text(
+                            _cameraError ?? 'Opening camera…',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 13,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                        if (_cameraError != null) ...[
+                          const SizedBox(height: 10),
+                          FilledButton.icon(
+                            onPressed: () => _openCamera(front: _front),
+                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            label: const Text('Retry camera'),
+                          ),
+                        ],
+                      ],
                     ),
-                    if (_cameraError != null) ...[
-                      const SizedBox(height: 10),
-                      FilledButton.icon(
-                        onPressed: () => _openCamera(front: _front),
-                        icon: const Icon(Icons.refresh_rounded, size: 18),
-                        label: const Text('Retry camera'),
-                      ),
-                    ],
-                  ],
-                ),
+                  ),
+                ],
               ),
             // Top bar
             if (_chrome)
@@ -1371,6 +1380,106 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
       ),
     );
   }
+}
+
+class _FieldPainter extends CustomPainter {
+  const _FieldPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final sky = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xFF0A2240), Color(0xFF123A5C), Color(0xFF1C5C33)],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), sky);
+
+    final centre = Offset(size.width / 2, size.height * 0.62);
+    final grass = Paint()
+      ..shader =
+          const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF2F8A3C), Color(0xFF14522A)],
+          ).createShader(
+            Rect.fromCenter(
+              center: centre,
+              width: size.width,
+              height: size.height * 0.8,
+            ),
+          );
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: centre,
+        width: size.width * 1.15,
+        height: size.height * 0.72,
+      ),
+      grass,
+    );
+
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..color = const Color(0x55EAFFEA);
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: centre,
+        width: size.width * 0.96,
+        height: size.height * 0.58,
+      ),
+      line,
+    );
+
+    final pitch = Rect.fromCenter(
+      center: centre,
+      width: size.width * 0.18,
+      height: size.height * 0.3,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(pitch, const Radius.circular(6)),
+      Paint()..color = const Color(0xFFC9A86A),
+    );
+    canvas.drawLine(
+      Offset(pitch.left + 10, pitch.center.dy),
+      Offset(pitch.right - 10, pitch.center.dy),
+      Paint()
+        ..color = const Color(0x99FFFFFF)
+        ..strokeWidth = 2,
+    );
+
+    final playerBody = Paint()..color = const Color(0xFFE9EEF5);
+    final playerShadow = Paint()..color = const Color(0x33000000);
+    final players = <Offset>[
+      Offset(size.width * 0.42, size.height * 0.6),
+      Offset(size.width * 0.46, size.height * 0.58),
+      Offset(size.width * 0.56, size.height * 0.58),
+      Offset(size.width * 0.6, size.height * 0.6),
+      Offset(size.width * 0.5, size.height * 0.74),
+      Offset(size.width * 0.53, size.height * 0.76),
+      Offset(size.width * 0.32, size.height * 0.7),
+      Offset(size.width * 0.68, size.height * 0.7),
+      Offset(size.width * 0.24, size.height * 0.76),
+      Offset(size.width * 0.76, size.height * 0.76),
+    ];
+    for (final p in players) {
+      canvas.drawOval(
+        Rect.fromCenter(center: p + const Offset(0, 12), width: 22, height: 7),
+        playerShadow,
+      );
+      canvas.drawCircle(p - const Offset(0, 12), 6, playerBody);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: p, width: 13, height: 22),
+          const Radius.circular(5),
+        ),
+        playerBody,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _CircleButton extends StatelessWidget {

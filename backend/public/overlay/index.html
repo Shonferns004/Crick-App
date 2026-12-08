@@ -4,55 +4,91 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>CrikApp Overlay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
   <link rel="stylesheet" href="./overlay.css" />
 </head>
 <body class="theme-dark">
   <div id="stage">
     <!-- Broadcast scorebar -->
     <div id="scorebar" class="scorebar hidden">
-      <div class="sb-batters" id="battersPanel">
-        <div class="sb-batter">
-          <span class="tri" id="tri1"></span>
-          <span class="bn" id="b1name">—</span>
-          <span class="br" id="b1runs">0 (0)</span>
+      <div class="sb-main">
+        <div class="sb-team batting">
+          <div class="crest" id="batCrest">RXI</div>
+          <div class="team-copy">
+            <div class="team-kicker">Batting</div>
+            <div class="team-name" id="batName">Riverside XI</div>
+            <div class="team-meta">
+              <span>Overs <b id="overs">0.0</b></span>
+              <span class="sep">·</span>
+              <span>RR <b id="crr">0.00</b></span>
+            </div>
+          </div>
+          <div class="team-score" id="batScore">
+            <span id="runs">0</span><span class="slash">/</span><span id="wickets">0</span>
+          </div>
         </div>
-        <div class="sb-batter dim">
-          <span class="tri ghost"></span>
-          <span class="bn" id="b2name">—</span>
-          <span class="br" id="b2runs">0 (0)</span>
+
+        <div class="sb-centre">
+          <div class="chase-kicker"><span class="live-dot"></span><span id="chaseKicker">Run chase</span></div>
+          <div class="chase-main" id="chaseMain">NEED <b>0</b> FROM <b>0</b> BALLS</div>
+          <div class="chase-sub" id="chaseSub">TARGET 0 · RRR 0.00</div>
+        </div>
+
+        <div class="sb-team bowling">
+          <div class="target-block">
+            <span class="target-label" id="targetLabel">Target</span>
+            <span class="target-value" id="target">—</span>
+          </div>
+          <div class="team-copy right">
+            <div class="team-kicker">Bowling</div>
+            <div class="team-name" id="bowlName">Green Park CC</div>
+            <div class="team-meta">
+              <span>Bowler <b id="bowlerName">—</b></span>
+              <span class="sep">·</span>
+              <span><b id="bowlerFig">0-0 0.0</b></span>
+            </div>
+          </div>
+          <div class="crest" id="bowlCrest">GPC</div>
         </div>
       </div>
 
-      <div class="sb-center">
-        <div class="sb-teams">
-          <span class="tb" id="batShort">BLA</span>
-          <span class="v">v</span>
-          <span class="tb dim" id="bowlShort">EG</span>
+      <div class="sb-strip">
+        <div class="strip-item" id="strikerItem">
+          <span class="strip-label">Striker</span>
+          <span class="strip-name" id="b1name">—</span>
+          <span class="strip-value" id="b1runs">0 (0)</span>
         </div>
-        <div class="sb-score">
-          <span id="runs">0</span><span class="slash">/</span><span id="wickets">0</span>
+        <span class="strip-sep"></span>
+        <div class="strip-item">
+          <span class="strip-label">Non-striker</span>
+          <span class="strip-name" id="b2name">—</span>
+          <span class="strip-value" id="b2runs">0 (0)</span>
         </div>
-        <div class="sb-overs">OVERS <b id="overs">0.0</b></div>
-      </div>
-
-      <div class="sb-right">
-        <div class="sb-bowler">
-          <span class="bw-name" id="bowlerName">—</span>
-          <span class="bw-fig" id="bowlerFig">0-0 0.0</span>
+        <span class="strip-sep"></span>
+        <div class="strip-item">
+          <span class="strip-label">Partnership</span>
+          <span class="strip-value" id="partnership">0 (0)</span>
         </div>
-        <div class="sb-over" id="thisOver"></div>
-      </div>
-
-      <div class="sb-meta">
-        <div class="meta-row"><span>CRR</span><b id="crr">0.00</b></div>
-        <div class="meta-row"><span>PARTNERSHIP</span><b id="partnership">0</b></div>
-        <div class="meta-row"><span>SIXES</span><b id="sixes">0</b></div>
-      </div>
-
-      <div class="sb-sponsor">
-        <span class="sp-logo">🏏</span>
-        <span class="sp-name" id="sponsorName">CRIKAPP</span>
-        <span class="sb-live"><i class="dot"></i>LIVE</span>
+        <span class="strip-sep"></span>
+        <div class="strip-item">
+          <span class="strip-label">Sixes</span>
+          <span class="strip-value" id="sixes">0</span>
+        </div>
+        <span class="strip-sep"></span>
+        <div class="strip-item over-item">
+          <span class="strip-label">This over</span>
+          <div class="sb-over" id="thisOver"></div>
+        </div>
+        <div class="strip-brand">
+          <span class="sp-mark" aria-hidden="true"></span>
+          <span class="sp-name" id="sponsorName">CRIKAPP</span>
+          <span class="strip-live"><span class="live-dot"></span>Live</span>
+        </div>
       </div>
     </div>
 
@@ -62,7 +98,6 @@
       <div class="ticker-mask">
         <div class="ticker-track" id="track"></div>
       </div>
-      <div class="ticker-glow"></div>
     </div>
 
     <!-- Team intro (triggered by the OBS operator app) -->
@@ -70,7 +105,7 @@
       <div class="ti-card" id="tiCard">
         <div class="ti-badge" id="tiBadge">RXI</div>
         <div class="ti-copy">
-          <div class="ti-kicker">TEAM INTRO</div>
+          <div class="ti-kicker">Team intro</div>
           <div class="ti-name" id="tiName">Riverside XI</div>
           <div class="ti-rule"></div>
         </div>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
+import { Icon } from './icons.jsx';
 
 const METRICS = [
   ['runs', 'Runs'],
@@ -54,17 +55,13 @@ function BadgeMedal({ badge, size = 64 }) {
   const colour = badge.color || '#E8A317';
   return (
     <div
+      className="medal"
       style={{
         width: size,
         height: size,
-        borderRadius: '50%',
         background: `radial-gradient(circle at 32% 26%, rgba(255,255,255,0.55), rgba(255,255,255,0.05) 42%), radial-gradient(circle at 50% 60%, ${colour}, #14171a 155%)`,
-        boxShadow: `0 6px 16px rgba(0,0,0,0.45), inset 0 0 0 2px rgba(255,255,255,0.18), inset 0 -6px 14px rgba(0,0,0,0.35)`,
-        display: 'grid',
-        placeItems: 'center',
+        boxShadow: `0 4px 12px rgba(20,24,33,0.22), inset 0 0 0 2px rgba(255,255,255,0.18), inset 0 -6px 14px rgba(0,0,0,0.35)`,
         fontSize: size * 0.4,
-        position: 'relative',
-        flex: '0 0 auto',
       }}
       title={badge.name}
     >
@@ -220,232 +217,258 @@ export default function Badges({ base, notify }) {
     });
   }
 
-  if (loading && badges.length === 0) return <p className="muted">Loading badges…</p>;
+  if (loading && badges.length === 0) {
+    return (
+      <div className="panel">
+        <div className="skeleton" aria-label="Loading badges">
+          <div className="skeleton-line w-40" />
+          <div className="skeleton-line h-28" />
+          <div className="skeleton-line h-28" />
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <>
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ flex: 1 }}>
-            <h3 style={{ margin: 0 }}>Achievement badges</h3>
-            <p className="muted small" style={{ margin: '4px 0 0' }}>
-              Create 3D medals with a rule. They are awarded automatically when a match finishes, and
-              shown on the player's profile and the match summary.
+    <div className="stack">
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <h2 className="panel-title">Achievement badges</h2>
+            <p className="panel-sub">
+              Create 3D medals with a rule. They are awarded automatically when a match finishes and
+              shown on the player profile and the match summary.
             </p>
           </div>
-          <button className="primary" onClick={() => editBadge(null)}>
-            New badge
-          </button>
-          <button onClick={recalculate} disabled={busy}>
-            {busy ? 'Working…' : 'Recalculate all'}
-          </button>
+          <div className="panel-actions">
+            <button className="btn btn-sm btn-primary" onClick={() => editBadge(null)}>
+              <Icon name="plus" />
+              New badge
+            </button>
+            <button className="btn btn-sm" onClick={recalculate} disabled={busy}>
+              <Icon name="refresh" />
+              {busy ? 'Working…' : 'Recalculate all'}
+            </button>
+          </div>
         </div>
-      </div>
+      </section>
 
       {editing && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <h3>{editing.id ? 'Edit badge' : 'New badge'}</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 16 }}>
+        <section className="panel">
+          <div className="panel-head">
             <div>
-              <label>
-                Name
-                <input
-                  value={editing.name}
-                  onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                  placeholder="Fifty Up"
-                />
-              </label>
-              <label>
-                Description
-                <input
-                  value={editing.description}
-                  onChange={(e) => setEditing({ ...editing, description: e.target.value })}
-                  placeholder="Score 50 or more in an innings"
-                />
-              </label>
-              <label>
-                Icon (emoji)
-                <input
-                  value={editing.icon}
-                  onChange={(e) => setEditing({ ...editing, icon: e.target.value })}
-                  maxLength={4}
-                />
-              </label>
-              <label>
-                Image URL (optional, replaces the icon)
-                <input
-                  value={editing.imageUrl}
-                  onChange={(e) => setEditing({ ...editing, imageUrl: e.target.value })}
-                  placeholder="https://…"
-                />
-              </label>
-              <label>
-                Medal colour
-                <input
-                  type="color"
-                  value={editing.color}
-                  onChange={(e) => setEditing({ ...editing, color: e.target.value })}
-                />
-              </label>
+              <h2 className="panel-title">{editing.id ? 'Edit badge' : 'New badge'}</h2>
+              <p className="panel-sub">The rule decides who earns the medal; the medal is shown on profiles and match summaries.</p>
             </div>
-            <div>
-              <label>
-                When a player's…
-                <select
-                  value={editing.rule.metric}
-                  onChange={(e) =>
-                    setEditing({
-                      ...editing,
-                      rule: { ...editing.rule, metric: e.target.value },
-                    })
-                  }
-                >
-                  {METRICS.map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                is…
-                <select
-                  value={editing.rule.op}
-                  onChange={(e) =>
-                    setEditing({ ...editing, rule: { ...editing.rule, op: e.target.value } })
-                  }
-                >
-                  {OPS.map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                this value
-                <input
-                  type="number"
-                  value={editing.rule.value}
-                  onChange={(e) =>
-                    setEditing({
-                      ...editing,
-                      rule: { ...editing.rule, value: Number(e.target.value) },
-                    })
-                  }
-                />
-              </label>
-              <label>
-                Over…
-                <select
-                  value={editing.rule.scope}
-                  onChange={(e) =>
-                    setEditing({ ...editing, rule: { ...editing.rule, scope: e.target.value } })
-                  }
-                >
-                  <option value="match">one match</option>
-                  <option value="career">a career</option>
-                </select>
-              </label>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginTop: 12 }}>
-                <BadgeMedal badge={editing} size={80} />
-                <div>
-                  <strong>{editing.name || 'Badge preview'}</strong>
-                  <div className="muted small">
-                    {editing.rule.metric} {editing.rule.op} {editing.rule.value} per{' '}
-                    {editing.rule.scope}
-                  </div>
-                  {preview && (
-                    <div className="muted small">
-                      {preview.count} player{preview.count === 1 ? '' : 's'} would earn this now
-                    </div>
-                  )}
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: 8, marginTop: 16, flexWrap: 'wrap' }}>
-                <button className="primary" disabled={busy || !editing.name} onClick={() => saveBadge(editing)}>
-                  {editing.id ? 'Save changes' : 'Create badge'}
-                </button>
-                {editing.rule.scope === 'career' && (
-                  <button onClick={() => runPreview(editing)}>Preview</button>
-                )}
-                <button onClick={() => { setEditing(null); setPreview(null); }}>Cancel</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <div className="card" style={{ marginBottom: 16 }}>
-        <h3>Badges</h3>
-        {badges.length === 0 && <p className="muted">No badges yet.</p>}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {badges.map((badge) => (
-            <div
-              key={badge.id}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 14,
-                padding: '10px 12px',
-                borderRadius: 14,
-                background: '#171a1f',
-              }}
-            >
-              <BadgeMedal badge={badge} size={54} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <strong>{badge.name}</strong>
-                <div className="muted small">{badge.description}</div>
-                <div className="muted small mono">
-                  {badge.rule.metric} {badge.rule.op} {badge.rule.value} · {badge.rule.scope}
-                </div>
-              </div>
-              <span className={`badge ${badge.active ? 'completed' : 'hiddenp'}`}>
-                {badge.active ? 'active' : 'off'}
-              </span>
-              <span className="muted small">{badge.earned} earned</span>
-              <button onClick={() => editBadge(badge)}>Edit</button>
-              <button onClick={() => toggle(badge)}>{badge.active ? 'Turn off' : 'Turn on'}</button>
-              <button className="danger" onClick={() => remove(badge)}>
-                Delete
+            <div className="panel-actions">
+              <button className="btn btn-sm btn-ghost" onClick={() => { setEditing(null); setPreview(null); }}>
+                Close
               </button>
             </div>
-          ))}
-        </div>
-      </div>
+          </div>
+          <div className="panel-body">
+            <div className="editor-grid">
+              <div className="stack" style={{ gap: 12 }}>
+                <label className="field">
+                  <span className="field-label">Name</span>
+                  <input
+                    value={editing.name}
+                    onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                    placeholder="Fifty Up"
+                  />
+                </label>
+                <label className="field">
+                  <span className="field-label">Description</span>
+                  <input
+                    value={editing.description}
+                    onChange={(e) => setEditing({ ...editing, description: e.target.value })}
+                    placeholder="Score 50 or more in an innings"
+                  />
+                </label>
+                <div className="form-grid">
+                  <label className="field">
+                    <span className="field-label">Icon (emoji)</span>
+                    <input
+                      value={editing.icon}
+                      onChange={(e) => setEditing({ ...editing, icon: e.target.value })}
+                      maxLength={4}
+                    />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">Medal colour</span>
+                    <input
+                      type="color"
+                      value={editing.color}
+                      onChange={(e) => setEditing({ ...editing, color: e.target.value })}
+                    />
+                  </label>
+                </div>
+                <label className="field">
+                  <span className="field-label">Image URL (optional, replaces the icon)</span>
+                  <input
+                    value={editing.imageUrl}
+                    onChange={(e) => setEditing({ ...editing, imageUrl: e.target.value })}
+                    placeholder="https://…"
+                  />
+                </label>
+              </div>
 
-      <div className="card">
-        <h3>MVP weights</h3>
-        <p className="muted small">
-          These numbers drive Player of the Match, best batter, best bowler, fighter and the MVP
-          leaderboard. Save, then run "Recalculate all" to apply to past matches.
-        </p>
-        <form onSubmit={saveWeights}>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
-              gap: 12,
-              marginBottom: 16,
-            }}
-          >
-            {Object.keys(WEIGHT_LABELS).map((key) => (
-              <label key={key} style={{ fontSize: 12 }}>
-                {WEIGHT_LABELS[key]}
-                <input
-                  type="number"
-                  step="0.01"
-                  value={weights[key] ?? ''}
-                  onChange={(e) => setWeights({ ...weights, [key]: e.target.value })}
-                />
-              </label>
+              <div>
+                <div className="form-grid">
+                  <label className="field">
+                    <span className="field-label">When a player's…</span>
+                    <select
+                      value={editing.rule.metric}
+                      onChange={(e) => setEditing({ ...editing, rule: { ...editing.rule, metric: e.target.value } })}
+                    >
+                      {METRICS.map(([value, label]) => (
+                        <option key={value} value={value}>{label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span className="field-label">is…</span>
+                    <select
+                      value={editing.rule.op}
+                      onChange={(e) => setEditing({ ...editing, rule: { ...editing.rule, op: e.target.value } })}
+                    >
+                      {OPS.map(([value, label]) => (
+                        <option key={value} value={value}>{label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span className="field-label">this value</span>
+                    <input
+                      type="number"
+                      value={editing.rule.value}
+                      onChange={(e) => setEditing({ ...editing, rule: { ...editing.rule, value: Number(e.target.value) } })}
+                    />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">Over…</span>
+                    <select
+                      value={editing.rule.scope}
+                      onChange={(e) => setEditing({ ...editing, rule: { ...editing.rule, scope: e.target.value } })}
+                    >
+                      <option value="match">one match</option>
+                      <option value="career">a career</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="editor-preview">
+                  <BadgeMedal badge={editing} size={72} />
+                  <div style={{ minWidth: 0 }}>
+                    <strong>{editing.name || 'Badge preview'}</strong>
+                    <span className="mono">{editing.rule.metric} {editing.rule.op} {editing.rule.value} per {editing.rule.scope}</span>
+                    {preview && (
+                      <span className="mono">
+                        {preview.count} player{preview.count === 1 ? '' : 's'} would earn this now
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="form-actions" style={{ marginTop: 14 }}>
+                  <button className="btn btn-primary" disabled={busy || !editing.name} onClick={() => saveBadge(editing)}>
+                    {editing.id ? 'Save changes' : 'Create badge'}
+                  </button>
+                  {editing.rule.scope === 'career' && (
+                    <button className="btn" onClick={() => runPreview(editing)}>Preview</button>
+                  )}
+                  <button className="btn btn-ghost" onClick={() => { setEditing(null); setPreview(null); }}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <h2 className="panel-title">Badge catalogue</h2>
+            <p className="panel-sub">Turn a badge off to stop awarding it without deleting the rule.</p>
+          </div>
+          <div className="panel-actions">
+            <span className="count-chip">{badges.length} badges</span>
+          </div>
+        </div>
+        {badges.length === 0 ? (
+          <div className="empty">
+            <span className="empty-icon"><Icon name="badges" size={16} /></span>
+            <strong>No badges yet</strong>
+            <p>Create a rule above. Badges award automatically when the matching performance lands.</p>
+          </div>
+        ) : (
+          <div className="badge-list">
+            {badges.map((badge) => (
+              <div className="badge-row" key={badge.id}>
+                <BadgeMedal badge={badge} size={50} />
+                <div className="badge-row-main">
+                  <strong>{badge.name}</strong>
+                  <p>{badge.description}</p>
+                  <span className="mono">{badge.rule.metric} {badge.rule.op} {badge.rule.value} · {badge.rule.scope}</span>
+                </div>
+                <div className="badge-row-meta">
+                  <span className={`badge ${badge.active ? 'completed' : 'hiddenp'}`}>
+                    {badge.active ? 'active' : 'off'}
+                  </span>
+                  <span className="earned">{badge.earned} earned</span>
+                  <button className="btn btn-sm" onClick={() => editBadge(badge)}>
+                    <Icon name="edit" />
+                    Edit
+                  </button>
+                  <button className="btn btn-sm" onClick={() => toggle(badge)}>
+                    {badge.active ? 'Turn off' : 'Turn on'}
+                  </button>
+                  <button className="btn btn-sm btn-danger" onClick={() => remove(badge)}>
+                    <Icon name="trash" />
+                    Delete
+                  </button>
+                </div>
+              </div>
             ))}
           </div>
-          <button className="primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Save weights'}
-          </button>
+        )}
+      </section>
+
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <h2 className="panel-title">MVP weights</h2>
+            <p className="panel-sub">
+              These numbers drive Player of the Match, best batter, best bowler, fighter and the MVP leaderboard.
+            </p>
+          </div>
+        </div>
+        <form onSubmit={saveWeights}>
+          <div className="panel-body">
+            <div className="weights-grid">
+              {Object.keys(WEIGHT_LABELS).map((key) => (
+                <label className="field" key={key}>
+                  <span className="field-label">{WEIGHT_LABELS[key]}</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={weights[key] ?? ''}
+                    onChange={(e) => setWeights({ ...weights, [key]: e.target.value })}
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className="panel-foot">
+            <button className="btn btn-primary btn-sm" disabled={busy}>
+              {busy ? 'Saving…' : 'Save weights'}
+            </button>
+            <span>Save, then run “Recalculate all” to apply to past matches.</span>
+          </div>
         </form>
-      </div>
-    </>
+      </section>
+    </div>
   );
 }
