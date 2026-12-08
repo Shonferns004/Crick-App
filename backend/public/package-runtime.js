@@ -323,7 +323,13 @@
     ]);
     if (api.cmsSignature === signature) return;
     api.cmsSignature = signature;
-    try { cms.show(api.currentGraphic || api.graphic || 'scoreboard'); } catch (err) {
+    try {
+      // `show` restarts the whole timeline, so every ball would replay the
+      // entrance. `update` rebuilds with the new data but keeps the current
+      // timeline position; fall back for packages exported before it existed.
+      if (typeof cms.update === 'function') cms.update(view);
+      else cms.show(api.currentGraphic || api.graphic || 'scoreboard');
+    } catch (err) {
       console.error('[BroadcastGraphics] CMS render failed', err);
     }
   }
