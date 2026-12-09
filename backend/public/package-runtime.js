@@ -247,9 +247,14 @@
     const nonStriker = batters[1] || {};
     const bowler = data.bowler || {};
     const battersLeft = Math.max(0, 10 - Number(score.wickets || 0));
-    const equation = required != null && ballsRemaining > 0
-      ? `${battingView.short} NEED ${required} FROM ${ballsRemaining} BALLS`
-      : data.status || 'LIVE';
+    const completed = String(data.status || '').toLowerCase() === 'completed' || Boolean(data.resultText);
+    const won = required != null && required <= 0;
+    const resultText = data.resultText
+      || (completed ? (won ? `${battingView.short} WON` : `${bowlingView.short} WON`) : '');
+    const equation = resultText
+      || (required != null && ballsRemaining > 0
+        ? `${battingView.short} NEED ${required} FROM ${ballsRemaining} BALLS`
+        : data.status || 'LIVE');
 
     Object.assign(view, {
       home,
@@ -266,6 +271,9 @@
         required,
         ballsRemaining,
         equation,
+        result: resultText,
+        won,
+        completed,
         rr: Number(score.runRate || 0).toFixed(2),
         rrr: rrr == null ? '' : rrr.toFixed(2),
         projected: Number(data.projected ?? view.match?.projected ?? 0),
@@ -333,6 +341,7 @@
       batters[0]?.onStrike, batters[1]?.runs, bowler?.overs, bowler?.runs, bowler?.wickets,
       Array.isArray(data.thisOver) ? data.thisOver.join('|') : '',
       Array.isArray(data.rowBatters) ? data.rowBatters.map((b) => `${b.id}:${b.onStrike ? 1 : 0}`).join('|') : '',
+      data.resultText || '', data.status || '',
     ]);
     if (api.cmsSignature === signature) return;
     api.cmsSignature = signature;

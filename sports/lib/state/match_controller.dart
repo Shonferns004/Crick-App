@@ -189,6 +189,52 @@ class MatchController extends ChangeNotifier {
     _scheduleSync();
   }
 
+  /// The scorer picked [chosenId] instead of the next batter in the stored
+  /// order ([autoId]). Swap their batting positions, then replay the innings so
+  /// the chosen player walks in — and every overlay follows.
+  Future<void> chooseIncomingBatter(String chosenId, String autoId) async {
+    if (chosenId.isEmpty || autoId.isEmpty || chosenId == autoId) return;
+    final innings = currentInnings;
+    if (innings == null) return;
+    final all = await _repo.getMatchPlayers(matchId);
+    var autoOrder = -1;
+    var chosenOrder = -1;
+    for (final player in all) {
+      if (player.matchId != matchId || player.teamId != innings.battingTeamId) {
+        continue;
+      }
+      if (player.playerId == autoId) autoOrder = player.battingOrder;
+      if (player.playerId == chosenId) chosenOrder = player.battingOrder;
+    }
+    if (autoOrder < 0 || chosenOrder < 0) return;
+    final updated = <MatchPlayer>[
+      for (final player in all)
+        if (player.matchId == matchId &&
+            player.teamId == innings.battingTeamId &&
+            player.playerId == autoId)
+          MatchPlayer(
+            matchId: player.matchId,
+            teamId: player.teamId,
+            playerId: player.playerId,
+            battingOrder: chosenOrder,
+          )
+        else if (player.matchId == matchId &&
+            player.teamId == innings.battingTeamId &&
+            player.playerId == chosenId)
+          MatchPlayer(
+            matchId: player.matchId,
+            teamId: player.teamId,
+            playerId: player.playerId,
+            battingOrder: autoOrder,
+          )
+        else
+          player,
+    ];
+    await _repo.setMatchPlayers(matchId, updated);
+    await _loadInnings();
+    _scheduleSync();
+  }
+
   /// After the first innings ends, the other side chases.
   Future<void> startSecondInnings() async {
     final m = match!;

@@ -198,6 +198,7 @@ export async function initDb() {
     '004_tournaments.sql',
     '005_mvp_badges.sql',
     '006_match_ticker.sql',
+    '007_whatsapp.sql',
   ]) {
     await pool.query(readFileSync(join(migrationsDir, file), 'utf8'));
   }

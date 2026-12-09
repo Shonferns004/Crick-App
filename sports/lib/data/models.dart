@@ -5,6 +5,24 @@ import 'package:flutter/material.dart';
 /// SQLite layer stays dumb. No code generation, no magic.
 /// ---------------------------------------------------------------------------
 
+enum MatchOfficialRole {
+  scorer('scorer', 'Scorer'),
+  umpire('umpire', 'Umpire'),
+  referee('referee', 'Referee'),
+  commentator('commentator', 'Commentator'),
+  streamOperator('stream_operator', 'Stream operator');
+
+  const MatchOfficialRole(this.code, this.label);
+  final String code;
+  final String label;
+
+  static MatchOfficialRole fromCode(String? code) =>
+      MatchOfficialRole.values.firstWhere(
+        (role) => role.code == code,
+        orElse: () => MatchOfficialRole.umpire,
+      );
+}
+
 enum PlayerRole {
   batter('Batter'),
   bowler('Bowler'),

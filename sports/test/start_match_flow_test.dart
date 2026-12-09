@@ -79,9 +79,28 @@ void main() {
     await tester.pumpWidget(_app(MatchDetailsScreen(draft: draft)));
     await tester.pumpAndSettle();
 
+    expect(find.text('Match officials'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Match type'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Match type'), findsOneWidget);
     expect(find.text('Limited Overs'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('No. of overs*'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('No. of overs*'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('City / town*'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('City / town*'), findsOneWidget);
 
     await tester.scrollUntilVisible(

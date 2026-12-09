@@ -33,6 +33,10 @@ class _ScoringScreenState extends State<ScoringScreen> {
   bool _askedOpeners = false;
 
   static const int _eventOverlayDuration = 5000;
+  static const Duration _batterCardDelay = Duration(milliseconds: 5200);
+
+  Timer? _batterCardTimer;
+  DateTime? _wicketAt;
 
   List<RemoteOverlayPackage> _overlayPackages = const [];
   Future<List<RemoteOverlayPackage>>? _overlayPackagesFuture;
@@ -54,6 +58,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
 
   @override
   void dispose() {
+    _batterCardTimer?.cancel();
     _controller?.removeListener(_onController);
     _controller?.dispose();
     super.dispose();
@@ -115,12 +120,159 @@ class _ScoringScreenState extends State<ScoringScreen> {
   /// Persistent graphics (scoreboard, ticker, summaries) stay on screen; event
   /// cards and intros play once and return to the base graphic.
   Future<void> _showOverlayTemplate(RemoteOverlayGraphic graphic) async {
+    _batterCardTimer?.cancel();
     await ApiClient().showOverlayGraphic(
       matchId: widget.matchId,
       graphic: graphic.key,
       transient: isTransientOverlayGraphic(graphic),
       duration: _eventOverlayDuration,
     );
+  }
+
+  /// The batter who is still in after the wicket, i.e. the one who did not get
+  /// out. The incoming batter takes the other end.
+  String? _survivingBatterId(InningsState? before, String dismissedId) {
+    final candidates = <String>[
+      if (before?.strikerId != null) before!.strikerId!,
+      if (before?.nonStrikerId != null) before!.nonStrikerId!,
+    ];
+    for (final id in candidates) {
+      if (id != dismissedId) return id;
+    }
+    return null;
+  }
+
+  Duration _batterCardRemaining() {
+    final started = _wicketAt;
+    if (started == null) return _batterCardDelay;
+    final remaining = _batterCardDelay - DateTime.now().difference(started);
+    return remaining < const Duration(milliseconds: 800)
+        ? const Duration(milliseconds: 800)
+        : remaining;
+  }
+
+  /// Let the wicket graphic finish before the new batter's card comes up.
+  void _scheduleBatterCard({Duration delay = _batterCardDelay}) {
+    _batterCardTimer?.cancel();
+    _batterCardTimer = Timer(delay, () {
+      _batterCardTimer = null;
+      unawaited(_fireBatterCard());
+    });
+  }
+
+  /// Shows the incoming batter's card — but only when the selected theme
+  /// actually has a batter/player template.
+  Future<void> _fireBatterCard() async {
+    final slug = _controller?.match?.overlaySlug.trim() ?? '';
+    if (slug.isEmpty || slug == 'builtin') return;
+    if (_overlayPackages.isEmpty) await _warmOverlayPackages();
+    final package = _activeOverlayPackage;
+    if (package == null) return;
+    final key =
+        overlayKeyForEvent(package, 'batterStats') ??
+        overlayKeyForEvent(package, 'playerIntro');
+    if (key == null) return;
+    await ApiClient().showOverlayGraphic(
+      matchId: widget.matchId,
+      graphic: key,
+      transient: true,
+      duration: 6000,
+    );
+  }
+
+  Future<void> _undo() async {
+    _batterCardTimer?.cancel();
+    _wicketAt = null;
+    await _controller?.undo();
+    _syncFromState();
+  }
+
+  /// After a wicket the scorer gets a "next batter" sheet. Choosing a batter
+  /// swaps their batting position, then the card follows that player.
+  Future<void> _handleNewBatter({
+    required InningsState state,
+    required InningsState? before,
+    required String dismissedId,
+  }) async {
+    final c = _controller!;
+    final survivingId = _survivingBatterId(before, dismissedId);
+    final available = <String>[
+      for (final id in c.battingOrder)
+        if (id != survivingId && !(state.batters[id]?.isOut ?? true)) id,
+    ];
+    if (available.isEmpty) return;
+    final autoId = <String>[
+      if (state.strikerId != null) state.strikerId!,
+      if (state.nonStrikerId != null) state.nonStrikerId!,
+    ].firstWhere((id) => id != survivingId, orElse: () => available.first);
+    final choice = await _pickNextBatter(available, autoId);
+    if (choice != autoId) {
+      await c.chooseIncomingBatter(choice, autoId);
+      if (!mounted) return;
+      _syncFromState();
+      setState(() {});
+    }
+    final current = c.state;
+    if (current != null && current.strikerId == choice) {
+      _scheduleBatterCard(delay: _batterCardRemaining());
+    }
+  }
+
+  Future<String> _pickNextBatter(List<String> available, String autoId) async {
+    final c = _controller!;
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(sheetContext).size.height * 0.7,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Row(
+                  children: [
+                    Icon(Icons.person_add_alt_1, size: 18),
+                    SizedBox(width: 8),
+                    Text(
+                      'Next batter',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final id in available)
+                      ListTile(
+                        title: Text(c.nameOf(id)),
+                        subtitle: id == autoId
+                            ? const Text('Next in batting order')
+                            : null,
+                        trailing: id == autoId
+                            ? const Icon(Icons.check_rounded)
+                            : null,
+                        onTap: () => Navigator.pop(sheetContext, id),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
+    return chosen ?? autoId;
   }
 
   /// Fires the first event template the theme actually has, then stops.
@@ -293,6 +445,8 @@ class _ScoringScreenState extends State<ScoringScreen> {
   }) async {
     final c = _controller!;
     if (_busy) return;
+    _batterCardTimer?.cancel();
+    _wicketAt = null;
     if (_strikerId == null ||
         _nonStrikerId == null ||
         c.needsOpeningSelection) {
@@ -327,8 +481,10 @@ class _ScoringScreenState extends State<ScoringScreen> {
     if (!mounted) return;
     _syncFromState();
     setState(() => _busy = false);
+    if (wicketType != null) _wicketAt = DateTime.now();
 
     final after = c.state;
+    final afterBatterRuns = after?.batters[striker]?.runs ?? 0;
     unawaited(
       _fireOverlayEvents(
         _overlayEventsForBall(
@@ -337,7 +493,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
           extraType: extraType,
           isWicket: wicketType != null,
           beforeBatterRuns: beforeBatterRuns,
-          afterBatterRuns: after?.batters[striker]?.runs ?? 0,
+          afterBatterRuns: afterBatterRuns,
           beforeBowlerWickets: beforeBowlerWickets,
           afterBowlerWickets: _bowlerWicketCount(c.events, bowler),
           beforeTeamRuns: beforeTeamRuns,
@@ -347,12 +503,32 @@ class _ScoringScreenState extends State<ScoringScreen> {
       ),
     );
 
+    final crossedMilestone = const [
+      200,
+      150,
+      100,
+      50,
+      30,
+    ].any((runs) => beforeBatterRuns < runs && afterBatterRuns >= runs);
+    if (crossedMilestone && wicketType == null && after?.strikerId == striker) {
+      _scheduleBatterCard();
+    }
+
     final s = c.state;
     if (s != null && s.isComplete) {
       await _handleInningsComplete(s);
-    } else if (c.needsNewBowler) {
-      setState(() => _bowlerId = null);
-      await _pickBowler();
+    } else {
+      if (wicketType != null && s != null) {
+        await _handleNewBatter(
+          state: s,
+          before: before,
+          dismissedId: dismissedPlayerId ?? striker,
+        );
+      }
+      if (c.needsNewBowler) {
+        setState(() => _bowlerId = null);
+        await _pickBowler();
+      }
     }
   }
 
@@ -584,6 +760,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
   }
 
   Future<void> _endInningsManually() async {
+    _batterCardTimer?.cancel();
     final c = _controller!;
     final s = c.state;
     if (s == null) return;
@@ -640,12 +817,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
         actions: [
           IconButton(
             tooltip: 'Undo last ball',
-            onPressed: c.events.isEmpty || _busy
-                ? null
-                : () async {
-                    await c.undo();
-                    _syncFromState();
-                  },
+            onPressed: c.events.isEmpty || _busy ? null : _undo,
             icon: const Icon(Icons.undo),
           ),
           IconButton(
@@ -720,10 +892,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
               onRun: (r) => _record(runsBat: r),
               onWicket: _wicket,
               onExtra: _extra,
-              onUndo: () async {
-                await c.undo();
-                _syncFromState();
-              },
+              onUndo: _undo,
               disabled: _busy,
             ),
             if (c.needsNewBowler)

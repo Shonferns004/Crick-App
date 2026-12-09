@@ -27,6 +27,23 @@ const Map<String, List<String>> kOverlayEventAliases = {
   'team50': ['team 50', 'team fifty', 'team milestone'],
   'six': ['six', 'sixer', 'maximum', 'boundary'],
   'four': ['four', 'boundary'],
+  // Cued when a new batter walks in after a wicket.
+  'batterStats': [
+    'batter stats',
+    'batsman stats',
+    'batter summary',
+    'batsman summary',
+    'batting summary',
+    'batter',
+    'batsman',
+  ],
+  'playerIntro': [
+    'player intro',
+    'player introduction',
+    'player card',
+    'batter card',
+    'player profile',
+  ],
 };
 
 /// Lowercase, replace punctuation with spaces and collapse whitespace so

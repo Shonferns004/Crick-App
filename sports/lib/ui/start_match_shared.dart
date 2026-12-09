@@ -57,6 +57,7 @@ class StartMatchDraft {
   final Map<String, String?> keepers = {};
   final Map<String, String?> twelfthMen = {};
   final Map<String, String> teamCities = {};
+  final Map<String, String> officials = {};
 
   String city = 'Mumbai';
   String ground = '';

@@ -122,6 +122,30 @@ class LoginResult {
   final String role;
 }
 
+class RemoteOfficial {
+  const RemoteOfficial({
+    required this.id,
+    required this.name,
+    required this.phone,
+    required this.role,
+    this.active = true,
+  });
+
+  final String id;
+  final String name;
+  final String phone;
+  final String role;
+  final bool active;
+
+  static RemoteOfficial fromMap(Map<String, dynamic> map) => RemoteOfficial(
+    id: map['id']?.toString() ?? '',
+    name: map['name']?.toString() ?? 'Official',
+    phone: map['phone']?.toString() ?? '',
+    role: map['role']?.toString() ?? 'umpire',
+    active: (map['active'] as num?)?.toInt() != 0,
+  );
+}
+
 class ApiException implements Exception {
   const ApiException(this.message);
 
@@ -416,6 +440,95 @@ class ApiClient {
       throw const ApiException(
         'Cannot reach the CrikApp server. Check your connection.',
       );
+    }
+  }
+
+  Future<List<RemoteOfficial>> officials() async {
+    final base = await baseUrl();
+    if (base == null) return const [];
+    try {
+      final res = await http
+          .get(
+            Uri.parse('$base/api/officials'),
+            headers: {'x-sync-key': kSyncKey},
+          )
+          .timeout(_requestTimeout);
+      if (res.statusCode != 200) return const [];
+      final list = jsonDecode(res.body) as List<dynamic>;
+      return list
+          .whereType<Map>()
+          .map((raw) => RemoteOfficial.fromMap(Map<String, dynamic>.from(raw)))
+          .where((official) => official.id.isNotEmpty)
+          .toList();
+    } catch (_) {
+      _markFailed();
+      return const [];
+    }
+  }
+
+  Future<RemoteOfficial?> createOfficial({
+    required String name,
+    required String phone,
+    required String role,
+  }) async {
+    final base = await baseUrl();
+    if (base == null) return null;
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$base/api/officials'),
+            headers: {
+              'Content-Type': 'application/json',
+              'x-sync-key': kSyncKey,
+            },
+            body: jsonEncode({'name': name, 'phone': phone, 'role': role}),
+          )
+          .timeout(_requestTimeout);
+      if (res.statusCode < 200 || res.statusCode >= 300) return null;
+      final map = _jsonMap(res.body);
+      if (map.isEmpty) return null;
+      return RemoteOfficial.fromMap(map);
+    } catch (_) {
+      _markFailed();
+      return null;
+    }
+  }
+
+  Future<bool> assignMatchOfficials({
+    required String matchId,
+    required List<Map<String, Object?>> officials,
+    String templateKey = 'officials_assignment',
+    String assigner = 'CrikApp',
+  }) async {
+    if (officials.isEmpty) return true;
+    final base = await baseUrl();
+    if (base == null) return false;
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$base/api/matches/$matchId/officials'),
+            headers: {
+              'Content-Type': 'application/json',
+              'x-sync-key': kSyncKey,
+            },
+            body: jsonEncode({
+              'officials': officials,
+              'templateKey': templateKey,
+              'assigner': assigner,
+            }),
+          )
+          .timeout(_requestTimeout);
+      if (res.statusCode < 200 || res.statusCode >= 300) return false;
+      final body = _jsonMap(res.body);
+      final results = body['officials'];
+      if (results is! List) return true;
+      return results.every((item) {
+        final map = item is Map ? item : const {};
+        return map['ok'] == true;
+      });
+    } catch (_) {
+      _markFailed();
+      return false;
     }
   }
 

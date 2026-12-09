@@ -250,7 +250,7 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
         : scheme.primary;
     final selectedPackage = _chosenPackage;
     final packages = widget.packages;
-    final filterSlug = _packageFilter ?? selectedPackage?.slug;
+    final filterSlug = selectedPackage?.slug;
     RemoteOverlayPackage? shown;
     for (final package in packages) {
       if (package.slug == filterSlug) {
@@ -259,7 +259,11 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
       }
     }
     shown ??= packages.isEmpty ? null : packages.first;
-    final activeShown = shown != null && shown.graphics.isNotEmpty;
+    final controllerPackage = _chosenPackage;
+    final activeShown =
+        controllerPackage != null &&
+        shown != null &&
+        shown.graphics.isNotEmpty;
     final packageGroups = shown == null
         ? const <RemoteOverlayPackage>[]
         : <RemoteOverlayPackage>[shown];

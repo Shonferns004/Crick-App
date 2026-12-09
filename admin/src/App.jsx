@@ -2,6 +2,8 @@
 import { adminLogin, api, clearSession, defaultBase, fmtDate, persist, savedKey } from './api.js';
 import Overlays from './Overlays.jsx';
 import Scoring from './Scoring.jsx';
+import WhatsApp from './WhatsApp.jsx';
+import Officials from './Officials.jsx';
 import DiscoveryAnalytics from './DiscoveryAnalytics.jsx';
 import Badges from './Badges.jsx';
 import { Icon, BrandMark } from './icons.jsx';
@@ -653,6 +655,8 @@ const TABS = [
   { id: 'tickers', label: 'Tickers', icon: 'tickers', title: 'Ticker queue.', sub: 'Active lines scroll in the app top strip, ordered by sort order.' },
   { id: 'overlays', label: 'Overlays', icon: 'overlays', title: 'OBS overlay desk.', sub: 'Import a package, choose a graphic and copy its browser-source URL.' },
   { id: 'scoring', label: 'Scoring', icon: 'scoring', title: 'Live scoring.', sub: 'Backend authoritative: every ball updates the app, the SSE stream and every overlay.' },
+  { id: 'whatsapp', label: 'WhatsApp', icon: 'whatsapp', title: 'WhatsApp officials desk.', sub: 'Link one number, edit the message options and track official notifications.' },
+  { id: 'officials', label: 'Officials', icon: 'officials', title: 'Officials directory.', sub: 'Scorers, umpires, referees and commentators available while creating a match.' },
   { id: 'discovery', label: 'Discovery', icon: 'discovery', title: 'Discovery analytics.', sub: 'Recommendation impressions and follow conversion for the selected period.' },
   { id: 'badges', label: 'Badges', icon: 'badges', title: 'Achievements and MVP.', sub: 'Badge rules, awards and the weights behind Player of the Match.' },
   { id: 'matches', label: 'Matches', icon: 'matches', title: 'Match catalogue.', sub: 'Move fixtures between setup, live, completed and abandoned.' },
@@ -682,7 +686,14 @@ export default function App() {
   const load = useCallback(async () => {
     if (!authed) return;
     setError('');
-    if (tab === 'overlays' || tab === 'scoring' || tab === 'discovery' || tab === 'badges') {
+    if (
+      tab === 'overlays' ||
+      tab === 'scoring' ||
+      tab === 'discovery' ||
+      tab === 'badges' ||
+      tab === 'whatsapp' ||
+      tab === 'officials'
+    ) {
       setData([]);
       setLoading(false);
       return;
@@ -857,6 +868,8 @@ export default function App() {
               <Overlays base={base} notify={notify} mode={overlayMode} onModeChange={setOverlayMode} />
             )}
             {data && tab === 'scoring' && <Scoring base={base} notify={notify} />}
+            {data && tab === 'whatsapp' && <WhatsApp base={base} notify={notify} />}
+            {data && tab === 'officials' && <Officials base={base} notify={notify} />}
             {data && tab === 'discovery' && <DiscoveryAnalytics base={base} notify={notify} />}
             {data && tab === 'badges' && <Badges base={base} notify={notify} />}
             {data && tab === 'matches' && <Matches rows={data} onChanged={load} notify={notify} base={base} />}

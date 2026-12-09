@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../data/api_client.dart';
@@ -38,6 +40,11 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
   bool _isPro = false;
   bool _overlayLoading = false;
   List<RemoteOverlayPackage> _overlayPackages = const [];
+  List<RemoteOfficial> _officials = const [];
+  bool _officialsLoaded = false;
+  bool _officialsLoading = false;
+  Future<bool>? _officialsFuture;
+  final Map<String, RemoteOfficial> _pickedOfficials = {};
 
   @override
   void didChangeDependencies() {
@@ -78,6 +85,9 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
       _overlayLoading = isPro;
       _loading = false;
     });
+    if (_draft.officials.isNotEmpty) {
+      unawaited(_ensureOfficialsLoaded());
+    }
     if (!isPro) return;
 
     final packages = (await ApiClient().overlayPackages())
@@ -107,6 +117,302 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
       ),
     );
     if (city != null && mounted) setState(() => _draft.city = city);
+  }
+
+  Future<bool> _ensureOfficialsLoaded() {
+    if (_officialsLoaded) return Future.value(true);
+    return _officialsFuture ??= _loadOfficials();
+  }
+
+  Future<bool> _loadOfficials() async {
+    setState(() => _officialsLoading = true);
+    final officials = await ApiClient().officials();
+    if (!mounted) return false;
+    setState(() {
+      final merged = <String, RemoteOfficial>{
+        for (final official in _officials) official.id: official,
+        for (final official in officials) official.id: official,
+      };
+      _officials = merged.values.toList();
+      _officialsLoaded = true;
+      _officialsLoading = false;
+      _officialsFuture = null;
+    });
+    return true;
+  }
+
+  RemoteOfficial? _officialFor(MatchOfficialRole role) {
+    final officialId = _draft.officials[role.code];
+    if (officialId == null || officialId.isEmpty) return null;
+    final picked = _pickedOfficials[role.code];
+    if (picked?.id == officialId) return picked;
+    for (final official in _officials) {
+      if (official.id == officialId) return official;
+    }
+    return RemoteOfficial(
+      id: officialId,
+      name: 'Official selected',
+      phone: '',
+      role: role.code,
+    );
+  }
+
+  Future<void> _pickOfficial(MatchOfficialRole role) async {
+    await _ensureOfficialsLoaded();
+    if (!mounted) return;
+    final current = _officialFor(role);
+    final result = await showModalBottomSheet<Object?>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: flowSurface,
+      builder: (sheetContext) => FlowTheme(
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: MediaQuery.sizeOf(sheetContext).height * 0.68,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Select ${role.label}',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      const Text(
+                        'The selected official will get the match details on WhatsApp.',
+                        style: TextStyle(fontSize: 11.5, color: flowMuted),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: _officials.isEmpty
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(26),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.badge_outlined,
+                                  size: 36,
+                                  color: flowMuted,
+                                ),
+                                const SizedBox(height: 10),
+                                const Text(
+                                  'No officials yet',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  'Add the first official and they will be saved for future matches.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    height: 1.35,
+                                    color: flowMuted,
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                FilledButton.icon(
+                                  onPressed: () =>
+                                      Navigator.of(sheetContext)
+                                          .pop(const _AddOfficialRequest()),
+                                  icon: const Icon(Icons.add_rounded, size: 18),
+                                  label: const Text('Add official'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                          itemCount: _officials.length,
+                          separatorBuilder: (_, _) => const Divider(height: 1),
+                          itemBuilder: (context, index) {
+                            final official = _officials[index];
+                            final selected = current?.id == official.id;
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: CircleAvatar(
+                                radius: 19,
+                                backgroundColor: flowSurfaceHigh,
+                                child: Text(
+                                  official.name.isEmpty
+                                      ? '?'
+                                      : official.name
+                                            .substring(0, 1)
+                                            .toUpperCase(),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                              title: Text(
+                                official.name,
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              subtitle: Text(
+                                '${MatchOfficialRole.fromCode(official.role).label} · ${official.phone}',
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  color: flowMuted,
+                                ),
+                              ),
+                              trailing: selected
+                                  ? const Icon(
+                                      Icons.check_circle_rounded,
+                                      color: flowTeal,
+                                      size: 21,
+                                    )
+                                  : null,
+                              onTap: () =>
+                                  Navigator.of(sheetContext).pop(official),
+                            );
+                          },
+                        ),
+                ),
+                const Divider(height: 1),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: TextButton.icon(
+                    onPressed: () =>
+                        Navigator.of(sheetContext)
+                            .pop(const _AddOfficialRequest()),
+                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
+                    label: const Text('Add new official'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (result is _AddOfficialRequest) {
+      await _addOfficial(role);
+    } else if (result is RemoteOfficial) {
+      setState(() {
+        _draft.officials[role.code] = result.id;
+        _pickedOfficials[role.code] = result;
+      });
+    }
+  }
+
+  Future<void> _addOfficial([MatchOfficialRole? initialRole]) async {
+    final result =
+        await showModalBottomSheet<
+          ({String name, String phone, MatchOfficialRole role})
+        >(
+          context: context,
+          isScrollControlled: true,
+          showDragHandle: true,
+          backgroundColor: flowSurface,
+          builder: (_) => FlowTheme(
+            child: _OfficialFormSheet(
+              defaultRole: initialRole ?? MatchOfficialRole.umpire,
+            ),
+          ),
+        );
+    if (result == null || !mounted) return;
+    final created = await ApiClient().createOfficial(
+      name: result.name,
+      phone: result.phone,
+      role: result.role.code,
+    );
+    if (!mounted) return;
+    if (created == null) {
+      _snack('Could not save the official. Check your connection.');
+      return;
+    }
+    setState(() {
+      _officials = [
+        created,
+        ..._officials.where((official) => official.id != created.id),
+      ];
+      _officialsLoaded = true;
+      _draft.officials[result.role.code] = created.id;
+      _pickedOfficials[result.role.code] = created;
+    });
+    _snack('${created.name} added as ${result.role.label}');
+  }
+
+  Widget _officialsCard() {
+    return Container(
+      decoration: BoxDecoration(
+        color: flowSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: flowLine),
+      ),
+      child: Column(
+        children: [
+          if (_officialsLoading)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(14, 10, 14, 10),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 13,
+                    height: 13,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 1.8,
+                      color: flowTeal,
+                    ),
+                  ),
+                  SizedBox(width: 8),
+                  Text(
+                    'Loading officials…',
+                    style: TextStyle(fontSize: 11, color: flowMuted),
+                  ),
+                ],
+              ),
+            ),
+          for (var i = 0; i < MatchOfficialRole.values.length; i++) ...[
+            _OfficialRoleRow(
+              role: MatchOfficialRole.values[i],
+              official: _officialFor(MatchOfficialRole.values[i]),
+              onTap: () => _pickOfficial(MatchOfficialRole.values[i]),
+              onClear: () => setState(() {
+                _draft.officials.remove(MatchOfficialRole.values[i].code);
+                _pickedOfficials.remove(MatchOfficialRole.values[i].code);
+              }),
+            ),
+            if (i != MatchOfficialRole.values.length - 1)
+              const Divider(height: 1),
+          ],
+          const Divider(height: 1),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 2, 12, 2),
+              child: TextButton.icon(
+                onPressed: () => _addOfficial(),
+                icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
+                label: const Text('Add new official'),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _pickDateTime() async {
@@ -388,6 +694,28 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
         return;
       }
 
+      final officialSelections = <Map<String, Object?>>[];
+      for (final role in MatchOfficialRole.values) {
+        final officialId = _draft.officials[role.code];
+        if (officialId != null && officialId.isNotEmpty) {
+          officialSelections.add({'officialId': officialId, 'role': role.code});
+        }
+      }
+      if (officialSelections.isNotEmpty) {
+        final assigner = AppScope.of(context).userName;
+        final officialsOk = await ApiClient().assignMatchOfficials(
+          matchId: match.id,
+          officials: officialSelections,
+          assigner: assigner,
+        );
+        if (!mounted) return;
+        if (!officialsOk) {
+          _snack(
+            'Match saved, but the WhatsApp messages for officials could not be queued.',
+          );
+        }
+      }
+
       if (startNow) {
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(builder: (_) => ScoringScreen(matchId: match.id)),
@@ -458,6 +786,15 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 22),
                 children: [
                   _teamHeader(),
+                  const SizedBox(height: 22),
+                  const FlowSectionTitle('Match officials'),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Selected officials get a WhatsApp message with the match details.',
+                    style: TextStyle(fontSize: 11, color: flowMuted),
+                  ),
+                  const SizedBox(height: 10),
+                  _officialsCard(),
                   const SizedBox(height: 26),
                   const FlowSectionTitle('Match type'),
                   const SizedBox(height: 10),
@@ -804,6 +1141,196 @@ class _TeamHeaderTeam extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _AddOfficialRequest {
+  const _AddOfficialRequest();
+}
+
+class _OfficialRoleRow extends StatelessWidget {
+  const _OfficialRoleRow({
+    required this.role,
+    required this.official,
+    required this.onTap,
+    required this.onClear,
+  });
+
+  final MatchOfficialRole role;
+  final RemoteOfficial? official;
+  final VoidCallback onTap;
+  final VoidCallback onClear;
+
+  IconData get _icon => switch (role) {
+    MatchOfficialRole.scorer => Icons.scoreboard_outlined,
+    MatchOfficialRole.umpire => Icons.sports_rounded,
+    MatchOfficialRole.referee => Icons.gavel_rounded,
+    MatchOfficialRole.commentator => Icons.mic_none_rounded,
+    MatchOfficialRole.streamOperator => Icons.videocam_outlined,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 9, 6, 9),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: flowSurfaceHigh,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(_icon, size: 18, color: flowMuted),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      role.label,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      official?.name ?? 'Select official',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: official == null
+                            ? FontWeight.w400
+                            : FontWeight.w600,
+                        color: official == null ? flowMuted : flowTeal,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (official != null)
+                IconButton(
+                  tooltip: 'Clear ${role.label}',
+                  onPressed: onClear,
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    size: 17,
+                    color: flowMuted,
+                  ),
+                )
+              else
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 19,
+                  color: flowMuted,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OfficialFormSheet extends StatefulWidget {
+  const _OfficialFormSheet({required this.defaultRole});
+
+  final MatchOfficialRole defaultRole;
+
+  @override
+  State<_OfficialFormSheet> createState() => _OfficialFormSheetState();
+}
+
+class _OfficialFormSheetState extends State<_OfficialFormSheet> {
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  late MatchOfficialRole _role = widget.defaultRole;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final name = _name.text.trim();
+    final phone = _phone.text.trim();
+    if (name.isEmpty || phone.isEmpty) return;
+    Navigator.of(context).pop((name: name, phone: phone, role: _role));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 2,
+        bottom: MediaQuery.viewInsetsOf(context).bottom + 20,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Add official',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Saved once and available for every upcoming match.',
+            style: TextStyle(fontSize: 12, color: flowMuted),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _name,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(labelText: 'Official name'),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _phone,
+            keyboardType: TextInputType.phone,
+            decoration: const InputDecoration(
+              labelText: 'WhatsApp number',
+              hintText: '919876543210',
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<MatchOfficialRole>(
+            initialValue: _role,
+            decoration: const InputDecoration(labelText: 'Role'),
+            items: MatchOfficialRole.values
+                .map(
+                  (role) =>
+                      DropdownMenuItem(value: role, child: Text(role.label)),
+                )
+                .toList(),
+            onChanged: (value) => setState(() => _role = value ?? _role),
+          ),
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            onPressed: _name.text.trim().isEmpty || _phone.text.trim().isEmpty
+                ? null
+                : _save,
+            icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+            label: const Text('Add official'),
+          ),
+        ],
+      ),
     );
   }
 }

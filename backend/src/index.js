@@ -8,6 +8,7 @@ import { api, startRealtime } from './routes.js';
 import { packageBySlug, packageFile, packageAsset, contentTypeFor } from './packages.js';
 import { startStreaming } from './streaming.js';
 import { initDb, pool } from './db.js';
+import { startWhatsApp } from './whatsapp.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -143,8 +144,8 @@ app.get('/:slug/:matchId', async (req, res, next) => {
     }
     const pkg = await packageBySlug(slug);
     if (!pkg || pkg.status !== 'published') return next();
-    res.set('Cache-Control', 'no-store');
-    return res.sendFile(join(__dirname, '..', 'public', 'overlay', 'controller.html'));
+    const query = new URLSearchParams({ slug, match: matchId }).toString();
+    return res.redirect(302, `/overlay/controller.html?${query}`);
   } catch (err) {
     next(err);
   }
@@ -180,4 +181,7 @@ app.listen(port, () => {
   console.log(`Overlay  http://localhost:${port}/overlay/`);
   startRealtime();
   startStreaming(console.log);
+  startWhatsApp().catch((error) => {
+    console.error('WhatsApp start failed:', error.message);
+  });
 });

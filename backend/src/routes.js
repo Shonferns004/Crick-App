@@ -12,6 +12,17 @@ import { badgeApi, awardMatch } from './badges.js';
 import { loadMvpConfig } from './mvp_config.js';
 import { buildMatchNotes, enrichWithAi } from './match_notes.js';
 import { aggregateMvp, computeMatchMvp } from './mvp.js';
+import {
+  getWhatsAppStatus,
+  logoutWhatsApp,
+  normalizePhone,
+  processQueue,
+  queueMessage,
+  renderTemplate,
+  restartWhatsApp,
+  sendTestMessage,
+  startWhatsApp,
+} from './whatsapp.js';
 
 export const api = Router();
 
@@ -32,6 +43,107 @@ const h = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(
 
 const syncKeyOk = (req) =>
   (req.headers['x-sync-key'] || req.query.key) === (process.env.SYNC_KEY || 'cricket');
+
+const canWriteOfficials = (req) =>
+  syncKeyOk(req) ||
+  (req.headers['x-admin-key'] || req.query.key) === ADMIN_KEY;
+
+const OFFICIAL_ROLES = {
+  scorer: 'Scorer',
+  umpire: 'Umpire',
+  referee: 'Referee',
+  commentator: 'Commentator',
+  stream_operator: 'Stream operator',
+};
+
+const normalizeOfficialRole = (value) => {
+  const role = String(value || '').trim().toLowerCase().replace(/\s+/g, '_');
+  return OFFICIAL_ROLES[role] ? role : 'umpire';
+};
+
+const officialRoleLabel = (value) =>
+  OFFICIAL_ROLES[String(value || '')] || 'Official';
+
+const DEFAULT_OFFICIALS_TEMPLATE = `Hi {{officialName}}, you are assigned as {{role}} for {{teamA}} vs {{teamB}} ({{tournament}}).
+
+Match ID: {{matchId}}
+Date: {{date}}
+Venue: {{venue}}
+
+— CrikApp`;
+
+const formatOfficialDate = (value) => {
+  const date = new Date(Number(value) || Date.now());
+  return date.toLocaleString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: process.env.WHATSAPP_TIMEZONE || 'Asia/Kolkata',
+  });
+};
+
+async function saveOfficialRecord({
+  id = null,
+  name,
+  phone,
+  role,
+  notes = '',
+  active = 1,
+}) {
+  const cleanName = String(name || '').trim();
+  const cleanPhone = normalizePhone(phone);
+  const cleanRole = normalizeOfficialRole(role);
+  if (!cleanName) throw new Error('Official name is required');
+  if (!cleanPhone) throw new Error('Valid phone number is required');
+
+  const existingById = id
+    ? await one('SELECT * FROM officials WHERE id = $1', [id])
+    : null;
+  const existingByPhone = await one(
+    'SELECT * FROM officials WHERE phone = $1 AND role = $2',
+    [cleanPhone, cleanRole],
+  );
+  const existing = existingById || existingByPhone;
+  const timestamp = now();
+
+  if (existing) {
+    const row = await one(
+      `UPDATE officials
+       SET name = $2, phone = $3, role = $4, notes = $5, active = $6,
+           updated_at = $7
+       WHERE id = $1
+       RETURNING *`,
+      [
+        existing.id,
+        cleanName,
+        cleanPhone,
+        cleanRole,
+        String(notes || ''),
+        active ? 1 : 0,
+        timestamp,
+      ],
+    );
+    return row;
+  }
+
+  return one(
+    `INSERT INTO officials
+       (id, name, phone, role, active, notes, created_at, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$7)
+     RETURNING *`,
+    [
+      newId('of_'),
+      cleanName,
+      cleanPhone,
+      cleanRole,
+      active ? 1 : 0,
+      String(notes || ''),
+      timestamp,
+    ],
+  );
+}
 
 /** Scorer (Flutter) or admin may score a match. */
 const requireScorerOrAdmin = (req, res, next) => {
@@ -77,7 +189,15 @@ function snapshotView({ match, teams = [], players = [], innings = [], events = 
       bowler_id: e.bowlerId,
     }));
   const score = computeInnings(rows, Number(match.overs ?? 20), current.target ?? null);
-  const bar = buildOverlayStats(rows, (id) => names.get(id) ?? 'Player');
+  const battingOrder = matchPlayers
+    .filter((p) => p.teamId === current.battingTeamId)
+    .sort((a, b) => Number(a.battingOrder ?? 0) - Number(b.battingOrder ?? 0))
+    .map((p) => p.playerId);
+  const bar = buildOverlayStats(
+    rows,
+    (id) => names.get(id) ?? 'Player',
+    battingOrder,
+  );
   const a = teams.find((t) => t.id === match.teamAId) ?? {};
   const b = teams.find((t) => t.id === match.teamBId) ?? {};
   const teamRows = [
@@ -369,7 +489,6 @@ async function liveView(match) {
   const events = await eventsOf(current.id);
   const score = computeInnings(events, match.overs, current.target);
   const names = await playerNames();
-  const bar = buildOverlayStats(events, (id) => names.get(id) ?? 'Player');
   const [teamA, teamB, matchPlayers, allPlayers] = await Promise.all([
     teamById(match.team_a_id),
     teamById(match.team_b_id),
@@ -378,6 +497,15 @@ async function liveView(match) {
       [match.team_a_id, match.team_b_id],
     ]),
   ]);
+  const battingOrder = matchPlayers
+    .filter((p) => p.team_id === current.batting_team_id)
+    .sort((a, b) => Number(a.batting_order ?? 0) - Number(b.batting_order ?? 0))
+    .map((p) => p.player_id);
+  const bar = buildOverlayStats(
+    events,
+    (id) => names.get(id) ?? 'Player',
+    battingOrder,
+  );
   const extra = extraMatchData(match, events, current, [teamA, teamB], names, matchPlayers, allPlayers);
 
   if (innings.length > 1) {
@@ -438,6 +566,355 @@ api.get('/ping', (_req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({ ok: true, service: 'crikapp-backend', time: now() });
 });
+
+/* --------------------------------------------------------------- officials */
+
+api.get('/officials', h(async (req, res) => {
+  if (!syncKeyOk(req)) return res.status(401).json({ error: 'invalid sync key' });
+  const rows = await many(
+    `SELECT id, name, phone, role, active, notes, created_at
+     FROM officials
+     WHERE active = 1
+     ORDER BY role, name`,
+  );
+  res.json(rows);
+}));
+
+api.post('/officials', h(async (req, res) => {
+  if (!canWriteOfficials(req)) {
+    return res.status(401).json({ error: 'invalid key' });
+  }
+  try {
+    const row = await saveOfficialRecord({
+      name: req.body?.name,
+      phone: req.body?.phone,
+      role: req.body?.role,
+      notes: req.body?.notes,
+      active: req.body?.active ?? 1,
+    });
+    res.status(201).json(row);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+}));
+
+api.get('/admin/officials', requireAdmin, h(async (_req, res) => {
+  const rows = await many(
+    `SELECT id, name, phone, role, active, notes, created_at, updated_at
+     FROM officials
+     ORDER BY active DESC, role, name`,
+  );
+  res.json(rows);
+}));
+
+api.post('/admin/officials', requireAdmin, h(async (req, res) => {
+  try {
+    const row = await saveOfficialRecord({
+      name: req.body?.name,
+      phone: req.body?.phone,
+      role: req.body?.role,
+      notes: req.body?.notes,
+      active: req.body?.active ?? 1,
+    });
+    res.status(201).json(row);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+}));
+
+api.patch('/admin/officials/:id', requireAdmin, h(async (req, res) => {
+  const existing = await one('SELECT * FROM officials WHERE id = $1', [
+    req.params.id,
+  ]);
+  if (!existing) return res.status(404).json({ error: 'official not found' });
+  try {
+    const row = await saveOfficialRecord({
+      id: existing.id,
+      name: req.body?.name ?? existing.name,
+      phone: req.body?.phone ?? existing.phone,
+      role: req.body?.role ?? existing.role,
+      notes: req.body?.notes ?? existing.notes,
+      active:
+        req.body?.active === undefined
+          ? existing.active
+          : req.body.active
+            ? 1
+            : 0,
+    });
+    res.json(row);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+}));
+
+api.delete('/admin/officials/:id', requireAdmin, h(async (req, res) => {
+  const deleted = await one(
+    'DELETE FROM officials WHERE id = $1 RETURNING id',
+    [req.params.id],
+  );
+  if (!deleted) return res.status(404).json({ error: 'official not found' });
+  res.json({ deleted: true });
+}));
+
+/** Officials currently assigned to one match. */
+api.get('/matches/:id/officials', h(async (req, res) => {
+  if (!canWriteOfficials(req)) {
+    return res.status(401).json({ error: 'invalid key' });
+  }
+  const rows = await many(
+    `SELECT id, match_id, official_id, role, name, phone, template_key,
+            message_status, wa_message_id, error, assigned_at, sent_at
+     FROM match_officials
+     WHERE match_id = $1
+     ORDER BY assigned_at`,
+    [req.params.id],
+  );
+  res.json(rows);
+}));
+
+/**
+ * Assign officials to a match and queue the WhatsApp notification.
+ * Used by match creation in the app and by the admin console.
+ */
+api.post('/matches/:id/officials', h(async (req, res) => {
+  if (!canWriteOfficials(req)) {
+    return res.status(401).json({ error: 'invalid key' });
+  }
+  const match = await matchRow(req.params.id);
+  if (!match) return res.status(404).json({ error: 'match not found' });
+  const [teamA, teamB] = await Promise.all([
+    teamById(match.team_a_id),
+    teamById(match.team_b_id),
+  ]);
+  const templateKey = String(
+    req.body?.templateKey || 'officials_assignment',
+  ).trim();
+  const template = await one(
+    'SELECT * FROM whatsapp_templates WHERE template_key = $1 AND enabled = 1',
+    [templateKey],
+  );
+  const templateBody = template?.body || DEFAULT_OFFICIALS_TEMPLATE;
+  const customMessage = String(req.body?.customMessage || '').trim();
+  const assigner = String(req.body?.assigner || 'CrikApp').trim();
+  const selections = Array.isArray(req.body?.officials)
+    ? req.body.officials
+    : [];
+  if (!selections.length) {
+    return res.status(400).json({ error: 'officials are required' });
+  }
+
+  const results = [];
+  const seen = new Set();
+  for (const item of selections) {
+    try {
+      let official = null;
+      if (item.officialId) {
+        official = await one('SELECT * FROM officials WHERE id = $1', [
+          item.officialId,
+        ]);
+      }
+      if (!official && item.name && item.phone) {
+        official = await saveOfficialRecord({
+          name: item.name,
+          phone: item.phone,
+          role: item.role,
+          notes: item.notes,
+          active: 1,
+        });
+      }
+      if (!official) {
+        results.push({ error: 'official not found' });
+        continue;
+      }
+
+      const role = normalizeOfficialRole(item.role || official.role);
+      const phone = normalizePhone(official.phone);
+      if (!phone) {
+        results.push({ error: 'invalid official phone', officialId: official.id });
+        continue;
+      }
+      const dedupeKey = `${phone}:${role}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+
+      const values = {
+        officialName: official.name,
+        role: officialRoleLabel(role),
+        matchId: match.id,
+        teamA: teamA?.name || 'Team A',
+        teamB: teamB?.name || 'Team B',
+        tournament: match.tournament || 'CrikApp League',
+        venue: match.venue || '',
+        date: formatOfficialDate(match.created_at),
+        assigner,
+        customMessage,
+        resultText: match.result_text || '',
+      };
+      const text = renderTemplate(templateBody, values).trim();
+      const timestamp = now();
+      const assignment = await one(
+        `INSERT INTO match_officials
+           (id, match_id, official_id, role, name, phone, template_key,
+            message_status, assigned_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'queued',$8)
+         ON CONFLICT (match_id, phone, role)
+         DO UPDATE SET
+           official_id = EXCLUDED.official_id,
+           name = EXCLUDED.name,
+           template_key = EXCLUDED.template_key,
+           message_status = 'queued',
+           wa_message_id = NULL,
+           error = NULL,
+           assigned_at = EXCLUDED.assigned_at,
+           sent_at = NULL
+         RETURNING *`,
+        [
+          newId('mo_'),
+          match.id,
+          official.id,
+          role,
+          official.name,
+          phone,
+          templateKey,
+          timestamp,
+        ],
+      );
+      const queued = await queueMessage({
+        matchId: match.id,
+        officialId: official.id,
+        phone,
+        templateKey,
+        body: text,
+      });
+      results.push({
+        ok: true,
+        assignmentId: assignment.id,
+        officialId: official.id,
+        name: official.name,
+        role,
+        roleLabel: officialRoleLabel(role),
+        phone,
+        messageId: queued.id,
+        messageStatus: 'queued',
+      });
+    } catch (error) {
+      results.push({ error: error.message });
+    }
+  }
+
+  res.json({ ok: true, matchId: match.id, officials: results });
+}));
+
+/* ---------------------------------------------------------------- whatsapp */
+
+api.get('/admin/whatsapp/status', requireAdmin, (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(getWhatsAppStatus());
+});
+
+api.post('/admin/whatsapp/connect', requireAdmin, h(async (req, res) => {
+  const current = getWhatsAppStatus();
+  const reset = Boolean(req.body?.reset) || current.state === 'logged_out';
+  await startWhatsApp({ reset });
+  res.json(getWhatsAppStatus());
+}));
+
+api.post('/admin/whatsapp/logout', requireAdmin, h(async (_req, res) => {
+  await logoutWhatsApp();
+  res.json(getWhatsAppStatus());
+}));
+
+api.post('/admin/whatsapp/restart', requireAdmin, h(async (_req, res) => {
+  await restartWhatsApp();
+  res.json(getWhatsAppStatus());
+}));
+
+api.post('/admin/whatsapp/send-test', requireAdmin, h(async (req, res) => {
+  try {
+    const result = await sendTestMessage({
+      phone: req.body?.phone,
+      text: req.body?.text,
+    });
+    res.json(result);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+}));
+
+api.get('/admin/whatsapp/templates', requireAdmin, h(async (_req, res) => {
+  const rows = await many(
+    `SELECT template_key, name, body, enabled, updated_at
+     FROM whatsapp_templates
+     ORDER BY template_key`,
+  );
+  res.json(rows);
+}));
+
+api.put('/admin/whatsapp/templates/:key', requireAdmin, h(async (req, res) => {
+  const key = String(req.params.key || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '_');
+  if (!key) return res.status(400).json({ error: 'template key required' });
+  const name = String(req.body?.name || key).trim();
+  const body = String(req.body?.body || '').trim();
+  if (!body) return res.status(400).json({ error: 'template body required' });
+  const enabled = req.body?.enabled === false ? 0 : 1;
+  const row = await one(
+    `INSERT INTO whatsapp_templates
+       (template_key, name, body, enabled, updated_at)
+     VALUES ($1,$2,$3,$4,$5)
+     ON CONFLICT (template_key)
+     DO UPDATE SET name = EXCLUDED.name, body = EXCLUDED.body,
+       enabled = EXCLUDED.enabled, updated_at = EXCLUDED.updated_at
+     RETURNING *`,
+    [key, name, body, enabled, now()],
+  );
+  res.json(row);
+}));
+
+api.delete('/admin/whatsapp/templates/:key', requireAdmin, h(async (req, res) => {
+  const deleted = await one(
+    'DELETE FROM whatsapp_templates WHERE template_key = $1 RETURNING template_key',
+    [String(req.params.key || '')],
+  );
+  if (!deleted) return res.status(404).json({ error: 'template not found' });
+  res.json({ deleted: true });
+}));
+
+api.get('/admin/whatsapp/messages', requireAdmin, h(async (req, res) => {
+  const limit = Math.max(1, Math.min(200, Number(req.query.limit) || 60));
+  const rows = await many(
+    `SELECT id, match_id, official_id, phone, template_key, body, status,
+            wa_message_id, error, created_at, sent_at
+     FROM whatsapp_messages
+     ORDER BY created_at DESC
+     LIMIT $1`,
+    [limit],
+  );
+  res.json(rows);
+}));
+
+api.post('/admin/whatsapp/messages/:id/retry', requireAdmin, h(async (req, res) => {
+  const row = await one('SELECT * FROM whatsapp_messages WHERE id = $1', [
+    req.params.id,
+  ]);
+  if (!row) return res.status(404).json({ error: 'message not found' });
+  await q(
+    `UPDATE whatsapp_messages
+     SET status = 'queued', error = NULL, sent_at = NULL
+     WHERE id = $1`,
+    [row.id],
+  );
+  await q(
+    `UPDATE match_officials
+     SET message_status = 'queued', error = NULL, sent_at = NULL
+     WHERE match_id = $1 AND phone = $2`,
+    [row.match_id, row.phone],
+  );
+  processQueue().catch(() => {});
+  res.json({ ok: true, id: row.id, status: 'queued' });
+}));
 
 /* ---------------------------------------------------------------------- auth */
 

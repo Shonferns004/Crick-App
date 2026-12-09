@@ -113,9 +113,6 @@ void main() {
     expect(find.byTooltip('Copy OBS link'), findsOneWidget);
     // The old full-width button is gone; the link row stays compact.
     expect(find.text('Copy OBS link'), findsNothing);
-    expect(
-      find.textContaining('/overlay/?match=abc-123-match'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('/live/abc-123-match'), findsOneWidget);
   });
 }

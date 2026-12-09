@@ -2,10 +2,12 @@
  * Broadcast scorebar data: who is batting, who is bowling, this over, partnership.
  * Replayed from ball_events so it always matches the scorecard.
  */
-export function buildOverlayStats(events, playerName) {
+export function buildOverlayStats(events, playerName, battingOrder = []) {
   const batters = new Map();
   const bowlers = new Map();
   const thisOver = [];
+  const order = Array.isArray(battingOrder) ? battingOrder.filter(Boolean) : [];
+  const dismissed = new Set();
 
   let runs = 0;
   let wickets = 0;
@@ -85,6 +87,7 @@ export function buildOverlayStats(events, playerName) {
       wickets += 1;
       partnershipRuns = 0;
       partnershipBalls = 0;
+      dismissed.add(e.dismissed_player_id || e.batter_id);
     }
 
     strikerId = e.batter_id;
@@ -111,8 +114,37 @@ export function buildOverlayStats(events, playerName) {
 
   // Stable rows for the scorebar: rows only swap when an over ends.
   const overEnd = prevOverCompleted;
-  let nextStrikerId = strikerId;
-  if (!lastWasWicket && (overEnd || lastTotal % 2 === 1)) nextStrikerId = nonStrikerId;
+  const lastEvent = events.length ? events[events.length - 1] : null;
+
+  // Mirror the app engine: a wicket brings in the next batter at the dismissed
+  // batter's end, then odd runs / over-end swap the strike.
+  let finalStrikerId = strikerId;
+  let finalNonStrikerId = nonStrikerId;
+  if (lastWasWicket && lastEvent) {
+    const dismissedId = lastEvent.dismissed_player_id || lastEvent.batter_id;
+    const incoming = order.find(
+      (id) => id && !dismissed.has(id) && id !== finalStrikerId && id !== finalNonStrikerId,
+    );
+    if (dismissedId === lastEvent.batter_id) finalStrikerId = incoming || null;
+    else finalNonStrikerId = incoming || null;
+
+    // Keep the scorebar's stable rows pointing at the player who is actually
+    // at the crease, not the batter who just walked off.
+    if (incoming) {
+      const rowIndex = rows.indexOf(dismissedId);
+      if (rowIndex >= 0) rows[rowIndex] = incoming;
+    }
+  }
+  if (!lastEvent || lastEvent.extra_type !== 'penalty') {
+    if (lastTotal % 2 === 1) {
+      [finalStrikerId, finalNonStrikerId] = [finalNonStrikerId, finalStrikerId];
+    }
+  }
+  if (overEnd) {
+    [finalStrikerId, finalNonStrikerId] = [finalNonStrikerId, finalStrikerId];
+  }
+
+  const nextStrikerId = finalStrikerId;
   if (overEnd && rows.length === 2 && rows[1] === nextStrikerId) rows = [rows[1], rows[0]];
   const rowBatters = rows.map((id) => batterRow(id, id === nextStrikerId)).filter(Boolean);
 
@@ -148,7 +180,7 @@ export function buildOverlayStats(events, playerName) {
       overs: `${Math.floor(legal / 6)}.${legal % 6}`,
       runRate: legal === 0 ? 0 : Number((runs / (legal / 6)).toFixed(2)),
     },
-    batters: [batterRow(strikerId, true), batterRow(nonStrikerId, false)].filter(Boolean),
+    batters: [batterRow(finalStrikerId, true), batterRow(finalNonStrikerId, false)].filter(Boolean),
     rowBatters,
     bowler: bowlerRow(),
     bowlers: allBowlers,

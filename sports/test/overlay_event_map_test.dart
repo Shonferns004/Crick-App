@@ -10,11 +10,7 @@ RemoteOverlayPackage _package(List<(String, String)> graphics) {
     version: '0.1.0',
     graphics: [
       for (final (key, name) in graphics)
-        RemoteOverlayGraphic(
-          key: key,
-          name: name,
-          file: 'renderer/index.html',
-        ),
+        RemoteOverlayGraphic(key: key, name: name, file: 'renderer/index.html'),
     ],
   );
 }
@@ -87,14 +83,29 @@ void main() {
     expect(keyed.graphics.every(isOverlayEventGraphic), isTrue);
   });
 
-  test('scoreboard, ticker and summaries are persistent, event cards revert',
-      () {
-    RemoteOverlayGraphic graphic(String name) =>
-        RemoteOverlayGraphic(key: name, name: name, file: '');
-    expect(isPersistentOverlayGraphic(graphic('Main Scoreboard')), isTrue);
-    expect(isPersistentOverlayGraphic(graphic('Neon Ticker')), isTrue);
-    expect(isPersistentOverlayGraphic(graphic('Batting summary')), isTrue);
-    expect(isPersistentOverlayGraphic(graphic('Six')), isFalse);
-    expect(isTransientOverlayGraphic(graphic('Match opening Title')), isTrue);
+  test(
+    'scoreboard, ticker and summaries are persistent, event cards revert',
+    () {
+      RemoteOverlayGraphic graphic(String name) =>
+          RemoteOverlayGraphic(key: name, name: name, file: '');
+      expect(isPersistentOverlayGraphic(graphic('Main Scoreboard')), isTrue);
+      expect(isPersistentOverlayGraphic(graphic('Neon Ticker')), isTrue);
+      expect(isPersistentOverlayGraphic(graphic('Batting summary')), isTrue);
+      expect(isPersistentOverlayGraphic(graphic('Six')), isFalse);
+      expect(isTransientOverlayGraphic(graphic('Match opening Title')), isTrue);
+    },
+  );
+
+  test('new-batter cards are found only when the theme has them', () {
+    final withCards = _package(const [
+      ('k-summary', 'Batting summary'),
+      ('k-intro', 'Player Introduction'),
+    ]);
+    expect(overlayKeyForEvent(withCards, 'batterStats'), 'k-summary');
+    expect(overlayKeyForEvent(withCards, 'playerIntro'), 'k-intro');
+
+    final bare = _package(const [('k-six', 'Six')]);
+    expect(overlayKeyForEvent(bare, 'batterStats'), isNull);
+    expect(overlayKeyForEvent(bare, 'playerIntro'), isNull);
   });
 }
