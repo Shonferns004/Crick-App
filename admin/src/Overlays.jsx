@@ -2,11 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { api, fmtDate } from './api.js';
 import { Icon } from './icons.jsx';
 
-function urlFor(base, pkg, key, matchId, tick) {
+function urlFor(base, pkg, key, matchId, tick, play = true) {
   if (!pkg || !key) return '';
   const query = new URLSearchParams();
   if (matchId) query.set('match', matchId);
   query.set('v', String(tick));
+  if (!play) query.set('play', '0');
   return `${base}/output/package/${encodeURIComponent(pkg.slug)}/${encodeURIComponent(key)}?${query.toString()}`;
 }
 
@@ -116,6 +117,8 @@ export default function Overlays({ base, notify, mode, onModeChange }) {
   const [builtinTick, setBuiltinTick] = useState(0);
   const [importProgress, setImportProgress] = useState(null);
   const previewRef = useRef(null);
+  const previewFrameRef = useRef(null);
+  const largeFrameRef = useRef(null);
   const largeRef = useRef(null);
   const builtinRef = useRef(null);
   const fileRef = useRef(null);
@@ -252,7 +255,28 @@ export default function Overlays({ base, notify, mode, onModeChange }) {
     return url.toString();
   }, [setupUrl, builtinTick]);
 
-  const previewUrl = urlFor(base, selected, graphicKey, matchId, tick);
+  const outputUrl = urlFor(base, selected, graphicKey, matchId, tick, true);
+  const firstGraphicKey = selected?.manifest?.graphics?.[0]?.key || graphicKey;
+  const previewUrl = urlFor(base, selected, firstGraphicKey, matchId, tick, false);
+
+  const postStill = useCallback(() => {
+    const show = { type: 'cms:show', graphic: graphicKey };
+    const still = { type: 'cms:still', graphic: graphicKey };
+    [previewFrameRef.current, largeFrameRef.current].forEach((frame) => {
+      try {
+        // Old packages only understand cms:show; new packages then hold the
+        // finished frame instead of replaying the entrance on every click.
+        frame?.contentWindow?.postMessage(show, '*');
+        frame?.contentWindow?.postMessage(still, '*');
+      } catch {
+        /* iframe not ready yet; onLoad retries */
+      }
+    });
+  }, [graphicKey]);
+
+  useEffect(() => {
+    postStill();
+  }, [postStill, previewUrl]);
 
   const importZip = async (file) => {
     if (!file) return;
@@ -521,8 +545,8 @@ export default function Overlays({ base, notify, mode, onModeChange }) {
                   </div>
 
                   <div className="overlay-url-row">
-                    <input readOnly value={previewUrl} aria-label="OBS browser source URL" />
-                    <button className="btn btn-primary" onClick={() => copy(previewUrl)}>
+                    <input readOnly value={outputUrl} aria-label="OBS browser source URL" />
+                    <button className="btn btn-primary" onClick={() => copy(outputUrl)}>
                       <Icon name="copy" />
                       Copy OBS URL
                     </button>
@@ -533,6 +557,8 @@ export default function Overlays({ base, notify, mode, onModeChange }) {
                     {previewUrl ? (
                       <iframe
                         key={previewUrl}
+                        ref={previewFrameRef}
+                        onLoad={postStill}
                         title="Overlay preview"
                         src={previewUrl}
                         style={{
@@ -699,6 +725,8 @@ export default function Overlays({ base, notify, mode, onModeChange }) {
             <div className="modal-stage" ref={largeRef}>
               <iframe
                 title="Large overlay preview"
+                ref={largeFrameRef}
+                onLoad={postStill}
                 src={previewUrl}
                 style={{
                   width: 1920,
