@@ -15,8 +15,13 @@
   let revertTimer = null;
   let swapTimer = null;
   let tickerManuallyHidden = false;
+  const behaviorByKey = new Map();
+  const durationByKey = new Map();
 
   function isTransient(key) {
+    const behavior = behaviorByKey.get(String(key));
+    if (behavior === 'persistent') return false;
+    if (behavior === 'one-shot') return true;
     const value = String(key || '').toLowerCase();
     return (
       value === 'team-intro' ||
@@ -28,7 +33,14 @@
       value.includes('result') ||
       value.includes('break') ||
       value.includes('timeout') ||
-      value.includes('milestone')
+      value.includes('milestone') ||
+      value.includes('four') ||
+      value.includes('six') ||
+      value.includes('boundary') ||
+      value.includes('wicket') ||
+      value.includes('wide') ||
+      value.includes('no ball') ||
+      value.includes('noball')
     );
   }
 
@@ -117,13 +129,19 @@
       currentKey = graphic;
     }
 
-    const transient = options && options.transient !== undefined
-      ? Boolean(options.transient)
-      : isTransient(value);
+    const behavior = behaviorByKey.get(value);
+    const transient = behavior === 'one-shot'
+      ? true
+      : behavior === 'persistent'
+        ? false
+        : options && options.transient !== undefined
+          ? Boolean(options.transient)
+          : isTransient(value);
     const hold = Boolean(options && options.hold);
+    const manifestDuration = durationByKey.get(value) || 0;
     const duration = Math.max(
       1500,
-      Math.min(20000, Number(options && options.duration) || 6500),
+      Math.min(20000, Number(options && options.duration) || (manifestDuration ? manifestDuration * 1000 : 0) || 6500),
     );
 
     if (transient) {
@@ -184,20 +202,34 @@
         const graphics = Array.isArray(pkg && pkg.manifest && pkg.manifest.graphics)
           ? pkg.manifest.graphics
           : [];
+        graphics.forEach(function (graphic) {
+          behaviorByKey.set(String(graphic.key), graphic.behavior);
+          durationByKey.set(String(graphic.key), Number(graphic.duration) || 0);
+        });
         const ticker =
           graphics.find(function (graphic) {
             return graphic.key === 'ticker' || /ticker/i.test(graphic.file || '');
           }) || null;
         const renderer =
           graphics.find(function (graphic) {
-            return /renderer\/index\.html/i.test(graphic.file || '');
+            return graphic.key === 'scoreboard';
           }) ||
           graphics.find(function (graphic) {
-            return graphic.key === 'scoreboard';
+            return /scoreboard/i.test(`${graphic.key || ''} ${graphic.name || ''}`);
+          }) ||
+          graphics.find(function (graphic) {
+            return graphic.behavior === 'persistent';
+          }) ||
+          graphics.find(function (graphic) {
+            return /renderer\/index\.html/i.test(graphic.file || '');
           }) ||
           graphics[0];
 
         if (renderer && renderer.key) rendererKey = renderer.key;
+        const persistent = graphics.find(function (graphic) {
+          return graphic.behavior === 'persistent' && graphic.key !== 'ticker' && !/ticker/i.test(graphic.file || '');
+        });
+        if (persistent && persistent.key) rendererKey = persistent.key;
         if (ticker && ticker.key) {
           tickerKey = ticker.key;
           hasTicker = true;

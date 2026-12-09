@@ -93,6 +93,7 @@ export default function Scoring({ base, notify }) {
   const target = Number(live?.target || 0);
   const oversLimit = Number(live?.overs || 20);
   const legalBalls = Number(live?.score?.legalBalls || 0);
+  const overComplete = legalBalls > 0 && legalBalls % 6 === 0;
   const ballsRemaining = Math.max(0, oversLimit * 6 - legalBalls);
   const required = target ? Math.max(0, target - Number(live?.score?.runs || 0)) : 0;
   const requiredRate = target && ballsRemaining ? required / (ballsRemaining / 6) : 0;
@@ -253,7 +254,7 @@ export default function Scoring({ base, notify }) {
               </div>
               <div className="score-cell">
                 <span className="score-cell-label">This over</span>
-                <span className="score-cell-value">{(live?.thisOver || []).join(' ') || '—'}</span>
+                <span className="score-cell-value">{(overComplete ? [] : (live?.thisOver || [])).join(' ') || '-'}</span>
                 <span className="score-cell-meta">ball by ball</span>
               </div>
             </div>

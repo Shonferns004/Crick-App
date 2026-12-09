@@ -195,11 +195,13 @@ export default function Overlays({ base, notify, mode, onModeChange }) {
   const selected = overlays.find((item) => item.id === selectedId) || null;
   const graphics = useMemo(() => {
     const list = Array.isArray(selected?.manifest?.graphics) ? selected.manifest.graphics : [];
-    return [...list].sort((a, b) => {
-      if (a.key === 'ticker') return -1;
-      if (b.key === 'ticker') return 1;
-      return 0;
-    });
+    const rank = (g) => {
+      if (/scoreboard/i.test(`${g.key || ''} ${g.name || ''}`)) return 0;
+      if (g.behavior === 'persistent') return 1;
+      if (g.key === 'ticker') return 3;
+      return 2;
+    };
+    return [...list].sort((a, b) => rank(a) - rank(b));
   }, [selected]);
 
   useEffect(() => {
@@ -215,16 +217,17 @@ export default function Overlays({ base, notify, mode, onModeChange }) {
 
   const patchSetup = (key, value) => setSetup((prev) => ({ ...prev, [key]: value }));
 
-  const setupUrl = useCallback((fit) => {
+  const setupUrl = useCallback((fit, graphicOverride) => {
     const merged = setup.packageSlug
       ? overlays.find((pkg) => pkg.slug === setup.packageSlug) || null
       : null;
     if (merged) {
       const query = new URLSearchParams();
       if (setup.match) query.set('match', setup.match);
-      if (setup.graphicKey) {
+      const key = graphicOverride ?? setup.graphicKey;
+      if (key) {
         query.set('v', String(builtinTick));
-        return `${base}/output/package/${merged.slug}/${setup.graphicKey}?${query.toString()}`;
+        return `${base}/output/package/${merged.slug}/${key}?${query.toString()}`;
       }
       if (!setup.ticker) query.set('ticker', '0');
       if (setup.preview) query.set('preview', '1');
@@ -250,10 +253,32 @@ export default function Overlays({ base, notify, mode, onModeChange }) {
   }, [base, setup, builtinScale, overlays, builtinTick]);
 
   const builtinPreview = useMemo(() => {
-    const url = new URL(setupUrl(true));
+    const merged = setup.packageSlug
+      ? overlays.find((pkg) => pkg.slug === setup.packageSlug) || null
+      : null;
+    const firstKey = merged?.manifest?.graphics?.[0]?.key || '';
+    const overrideKey = setup.graphicKey ? firstKey : '';
+    const url = new URL(setupUrl(true, overrideKey));
     url.searchParams.set('v', String(builtinTick));
+    if (merged && setup.graphicKey && firstKey) url.searchParams.set('play', '0');
     return url.toString();
-  }, [setupUrl, builtinTick]);
+  }, [setupUrl, builtinTick, setup.packageSlug, overlays]);
+
+  const builtinFrameRef = useRef(null);
+  const postBuiltin = useCallback(() => {
+    if (!setup.graphicKey) return;
+    const frame = builtinFrameRef.current;
+    try {
+      frame?.contentWindow?.postMessage({ type: 'cms:show', graphic: setup.graphicKey }, '*');
+      frame?.contentWindow?.postMessage({ type: 'cms:still', graphic: setup.graphicKey }, '*');
+    } catch {
+      /* iframe not ready yet; onLoad retries */
+    }
+  }, [setup.graphicKey]);
+
+  useEffect(() => {
+    postBuiltin();
+  }, [postBuiltin, builtinPreview]);
 
   const outputUrl = urlFor(base, selected, graphicKey, matchId, tick, true);
   const firstGraphicKey = selected?.manifest?.graphics?.[0]?.key || graphicKey;
@@ -313,8 +338,12 @@ export default function Overlays({ base, notify, mode, onModeChange }) {
       setSelectedId(pkg.id);
       setTick((t) => t + 1);
       const list = Array.isArray(pkg.manifest?.graphics) ? pkg.manifest.graphics : [];
-      const ticker = list.find((g) => g.key === 'ticker') || list[0];
-      setGraphicKey(ticker?.key || '');
+      const preferred =
+        list.find((g) => /scoreboard/i.test(`${g.key || ''} ${g.name || ''}`)) ||
+        list.find((g) => g.behavior === 'persistent') ||
+        list.find((g) => g.key === 'ticker') ||
+        list[0];
+      setGraphicKey(preferred?.key || '');
       if (fileRef.current) fileRef.current.value = '';
       setImportProgress({ label: 'Done', percent: 100 });
       setTimeout(() => setImportProgress(null), 1400);
@@ -691,6 +720,8 @@ export default function Overlays({ base, notify, mode, onModeChange }) {
                     <FieldBackdrop />
                     <iframe
                       key={builtinPreview}
+                      ref={builtinFrameRef}
+                      onLoad={postBuiltin}
                       title="Built-in scorebar preview"
                       src={builtinPreview}
                       style={{ width: '100%', height: '100%', border: 0 }}

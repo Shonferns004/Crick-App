@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../data/api_client.dart';
 import '../data/models.dart';
 import '../domain/scoring_engine.dart';
 import '../state/app_state.dart';
 import '../state/match_controller.dart';
+import 'overlay_event_map.dart';
 import 'scorecard_screen.dart';
 import 'skeletons.dart';
 import 'theme.dart';
@@ -28,6 +32,11 @@ class _ScoringScreenState extends State<ScoringScreen> {
   String? _bowlerId;
   bool _askedOpeners = false;
 
+  static const int _eventOverlayDuration = 5000;
+
+  List<RemoteOverlayPackage> _overlayPackages = const [];
+  Future<List<RemoteOverlayPackage>>? _overlayPackagesFuture;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -39,6 +48,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
       );
       _controller!.addListener(_onController);
       _controller!.load().then((_) => _afterLoad());
+      unawaited(_warmOverlayPackages());
     }
   }
 
@@ -69,6 +79,148 @@ class _ScoringScreenState extends State<ScoringScreen> {
     _nonStrikerId = s.nonStrikerId ?? _nonStrikerId;
     _bowlerId = s.bowlerId ?? _bowlerId;
   }
+
+  // --------------------------------------------------------------- overlays
+  Future<void> _warmOverlayPackages() async {
+    _overlayPackagesFuture ??= ApiClient().overlayPackages();
+    final packages = await _overlayPackagesFuture!;
+    if (!mounted) return;
+    if (!identical(packages, _overlayPackages)) {
+      setState(() => _overlayPackages = packages);
+    }
+  }
+
+  /// The overlay package chosen for this match, if it is published.
+  RemoteOverlayPackage? get _activeOverlayPackage {
+    final slug = _controller?.match?.overlaySlug.trim() ?? '';
+    if (slug.isEmpty || slug == 'builtin') return null;
+    for (final package in _overlayPackages) {
+      if (package.slug == slug) return package;
+    }
+    return null;
+  }
+
+  /// Every template the selected theme ships, so the scorer can cue any of
+  /// them — scoreboard, ticker, intros, event cards and custom graphics.
+  List<RemoteOverlayGraphic> get _overlayTemplateGraphics {
+    final package = _activeOverlayPackage;
+    if (package == null) return const [];
+    final seen = <String>{};
+    return [
+      for (final graphic in package.graphics)
+        if (seen.add(graphic.key)) graphic,
+    ];
+  }
+
+  /// Persistent graphics (scoreboard, ticker, summaries) stay on screen; event
+  /// cards and intros play once and return to the base graphic.
+  Future<void> _showOverlayTemplate(RemoteOverlayGraphic graphic) async {
+    await ApiClient().showOverlayGraphic(
+      matchId: widget.matchId,
+      graphic: graphic.key,
+      transient: isTransientOverlayGraphic(graphic),
+      duration: _eventOverlayDuration,
+    );
+  }
+
+  /// Fires the first event template the theme actually has, then stops.
+  /// Missing templates are skipped silently.
+  Future<void> _fireOverlayEvents(List<String> eventIds) async {
+    if (eventIds.isEmpty) return;
+    final slug = _controller?.match?.overlaySlug.trim() ?? '';
+    if (slug.isEmpty || slug == 'builtin') return;
+    if (_overlayPackages.isEmpty) {
+      await _warmOverlayPackages();
+    }
+    final package = _activeOverlayPackage;
+    if (package == null) return;
+    for (final eventId in eventIds) {
+      final key = overlayKeyForEvent(package, eventId);
+      if (key == null) continue;
+      await ApiClient().showOverlayGraphic(
+        matchId: widget.matchId,
+        graphic: key,
+        transient: true,
+        duration: _eventOverlayDuration,
+      );
+      return;
+    }
+  }
+
+  /// Ordered by priority: one ball shows one overlay.
+  List<String> _overlayEventsForBall({
+    required String bowlerId,
+    required int runsBat,
+    required ExtraType extraType,
+    required bool isWicket,
+    required int beforeBatterRuns,
+    required int afterBatterRuns,
+    required int beforeBowlerWickets,
+    required int afterBowlerWickets,
+    required int beforeTeamRuns,
+    required int afterTeamRuns,
+    required List<BallEvent> events,
+  }) {
+    final ids = <String>[];
+
+    final bowlerBalls = events
+        .where((event) => event.bowlerId == bowlerId)
+        .toList();
+    if (bowlerBalls.length >= 3) {
+      final lastThree = bowlerBalls.sublist(bowlerBalls.length - 3);
+      if (lastThree.every(
+        (event) => event.isWicket && event.wicketType?.creditedToBowler == true,
+      )) {
+        ids.add('hatTrick');
+      }
+    }
+
+    if (beforeBowlerWickets < 5 && afterBowlerWickets >= 5) {
+      ids.add('fiveWicket');
+    }
+    if (beforeBowlerWickets < 3 && afterBowlerWickets >= 3) {
+      ids.add('threeWicket');
+    }
+    if (isWicket) ids.add('wicket');
+
+    if (extraType == ExtraType.wide) {
+      ids.add('wide');
+    } else if (extraType == ExtraType.noBall) {
+      ids.add('noBall');
+    } else if (extraType == ExtraType.bye) {
+      ids.add('bye');
+    } else if (extraType == ExtraType.legBye) {
+      ids.add('legBye');
+    } else if (extraType == ExtraType.penalty) {
+      ids.add('penalty');
+    }
+
+    for (final runs in const [200, 150, 100, 50, 30]) {
+      if (beforeBatterRuns < runs && afterBatterRuns >= runs) {
+        ids.add('batter$runs');
+      }
+    }
+    for (final runs in const [200, 150, 100, 50]) {
+      if (beforeTeamRuns < runs && afterTeamRuns >= runs) {
+        ids.add('team$runs');
+      }
+    }
+
+    if (extraType == ExtraType.none) {
+      if (runsBat == 6) ids.add('six');
+      if (runsBat == 4) ids.add('four');
+    }
+    return ids;
+  }
+
+  int _bowlerWicketCount(List<BallEvent> events, String bowlerId) => events
+      .where(
+        (event) =>
+            event.bowlerId == bowlerId &&
+            event.isWicket &&
+            event.wicketType?.creditedToBowler == true,
+      )
+      .length;
 
   // --------------------------------------------------------------- openers
   Future<void> _pickOpeners() async {
@@ -155,6 +307,12 @@ class _ScoringScreenState extends State<ScoringScreen> {
     final nonStriker = _nonStrikerId!;
     final bowler = _bowlerId!;
 
+    final before = c.state;
+    final beforeEvents = List<BallEvent>.of(c.events);
+    final beforeBatterRuns = before?.batters[striker]?.runs ?? 0;
+    final beforeBowlerWickets = _bowlerWicketCount(beforeEvents, bowler);
+    final beforeTeamRuns = before?.runs ?? 0;
+
     setState(() => _busy = true);
     await c.recordBall(
       strikerId: striker,
@@ -169,6 +327,25 @@ class _ScoringScreenState extends State<ScoringScreen> {
     if (!mounted) return;
     _syncFromState();
     setState(() => _busy = false);
+
+    final after = c.state;
+    unawaited(
+      _fireOverlayEvents(
+        _overlayEventsForBall(
+          bowlerId: bowler,
+          runsBat: runsBat,
+          extraType: extraType,
+          isWicket: wicketType != null,
+          beforeBatterRuns: beforeBatterRuns,
+          afterBatterRuns: after?.batters[striker]?.runs ?? 0,
+          beforeBowlerWickets: beforeBowlerWickets,
+          afterBowlerWickets: _bowlerWicketCount(c.events, bowler),
+          beforeTeamRuns: beforeTeamRuns,
+          afterTeamRuns: after?.runs ?? 0,
+          events: c.events,
+        ),
+      ),
+    );
 
     final s = c.state;
     if (s != null && s.isComplete) {
@@ -562,6 +739,15 @@ class _ScoringScreenState extends State<ScoringScreen> {
                   ),
                 ),
               ),
+            if (_overlayTemplateGraphics.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              const SectionHeader(title: 'Overlay templates'),
+              const SizedBox(height: 8),
+              _OverlayTemplateStrip(
+                graphics: _overlayTemplateGraphics,
+                onTap: (graphic) => unawaited(_showOverlayTemplate(graphic)),
+              ),
+            ],
           ],
         ],
       ),
@@ -1005,6 +1191,78 @@ class _Pad extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+class _OverlayTemplateStrip extends StatelessWidget {
+  const _OverlayTemplateStrip({required this.graphics, required this.onTap});
+
+  final List<RemoteOverlayGraphic> graphics;
+  final ValueChanged<RemoteOverlayGraphic> onTap;
+
+  IconData _iconFor(RemoteOverlayGraphic graphic) {
+    final name = normalizeOverlayName('${graphic.name} ${graphic.key}');
+    bool has(String phrase) => ' $name '.contains(' $phrase ');
+    if (has('scoreboard') || has('compact')) {
+      return Icons.scoreboard_outlined;
+    }
+    if (has('ticker')) return Icons.swap_horiz_rounded;
+    if (has('intro')) return Icons.person_outline_rounded;
+    if (has('hat trick') || has('wicket') || has('out')) {
+      return Icons.sports_cricket;
+    }
+    if (has('six') || has('four') || has('boundary')) {
+      return Icons.flash_on_rounded;
+    }
+    if (has('wide') || has('no ball') || has('bye')) {
+      return Icons.error_outline_rounded;
+    }
+    if (has('milestone') || has('fifty') || has('hundred')) {
+      return Icons.military_tech_rounded;
+    }
+    if (has('team')) return Icons.groups_rounded;
+    return Icons.layers_outlined;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      height: 44,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: graphics.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final graphic = graphics[index];
+          return Material(
+            color: scheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(12),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => onTap(graphic),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(_iconFor(graphic), size: 16, color: scheme.primary),
+                    const SizedBox(width: 6),
+                    Text(
+                      graphic.name,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

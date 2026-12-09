@@ -20,6 +20,17 @@
   let controlTimer = null;
   let baseGraphic = api.currentGraphic && api.currentGraphic !== 'replay' ? api.currentGraphic : 'scoreboard';
 
+  const themeGraphics = () => {
+    const theme = window.CMS_RENDERER && window.CMS_RENDERER.theme;
+    return theme && Array.isArray(theme.graphics) ? theme.graphics : [];
+  };
+  const persistentBaseKey = () => {
+    const found = themeGraphics().find(
+      (g) => g && g.behavior === 'persistent' && g.key !== 'ticker' && !/ticker/i.test(g.key || ''),
+    );
+    return found ? found.key : (baseGraphic || 'scoreboard');
+  };
+
   function ensureReplayWatermark() {
     if (document.getElementById('crikappReplayWatermark')) return;
     const el = document.createElement('div');
@@ -349,13 +360,15 @@
       setReplayWatermark(true);
       replayTimer = setTimeout(() => {
         replayTimer = null;
-        setGraphic(baseGraphic || 'scoreboard');
+        setGraphic(persistentBaseKey());
       }, replayDuration());
     } else {
       setReplayWatermark(false);
       if (value === 'scoreboard' || value === 'compact-scoreboard' || value === 'ticker') {
         baseGraphic = value;
       }
+      const meta = themeGraphics().find((g) => g && g.key === value);
+      if (meta && meta.behavior === 'persistent') baseGraphic = value;
     }
     api.currentGraphic = value;
     api.graphic = api.graphic || value;
@@ -473,16 +486,25 @@
           if (!data.key) return;
           const previous = api.currentGraphic && api.currentGraphic !== 'replay' ? api.currentGraphic : baseGraphic;
           setGraphic(data.key);
+          const meta = themeGraphics().find((g) => g && g.key === data.key);
+          const behavior = meta && meta.behavior;
+          const label = `${data.key} ${meta && meta.name ? meta.name : ''}`;
           const transient =
             data.key !== 'replay' &&
-            (data.transient ||
-              data.key.startsWith('event-') ||
-              /intro|result|break|timeout|milestone/.test(data.key));
+            (behavior === 'one-shot' ||
+              (behavior !== 'persistent' &&
+                (data.transient ||
+                  data.key.startsWith('event-') ||
+                  /intro|result|break|timeout|milestone|four|six|boundary|wicket|wide|no.?ball/i.test(label))));
           if (transient) {
+            const hold = Math.max(
+              1500,
+              Math.min(20000, Number(data.duration) || (Number(meta && meta.duration) || 0) * 1000 || 5000),
+            );
             controlTimer = setTimeout(() => {
               controlTimer = null;
-              setGraphic(previous || baseGraphic || 'scoreboard');
-            }, Math.max(1500, Math.min(20000, Number(data.duration) || 5000)));
+              setGraphic(previous || persistentBaseKey());
+            }, hold);
           }
         } catch {
           /* ignore malformed control messages */

@@ -88,9 +88,14 @@ const packageOutput = async (req, res, next) => {
     if (!pkg) return res.status(404).send('package not found');
     const manifest = pkg.manifest || {};
     const graphics = Array.isArray(manifest.graphics) ? manifest.graphics : [];
+    const defaultGraphic =
+      graphics.find((g) => g.key === 'scoreboard') ||
+      graphics.find((g) => /scoreboard/i.test(`${g.key} ${g.name || ''}`)) ||
+      graphics.find((g) => g.behavior === 'persistent') ||
+      graphics[0];
     const graphic = req.params.graphic
       ? graphics.find((g) => g.key === req.params.graphic)
-      : graphics[0];
+      : defaultGraphic;
     if (!graphic) return res.status(404).send('graphic not found');
     const query = new URLSearchParams();
     if (req.query.match) query.set('match', String(req.query.match));

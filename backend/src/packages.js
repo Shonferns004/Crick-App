@@ -1,4 +1,4 @@
-import { Router } from 'express';
+﻿import { Router } from 'express';
 import AdmZip from 'adm-zip';
 import { many, newId, now, one, pool, q } from './db.js';
 import { requireAdmin } from './auth.js';
@@ -307,6 +307,8 @@ function importedManifest({ name, version, description, theme, cmsManifest, file
       file: 'renderer/index.html',
       width: Number(graphic.width || theme?.dimensions?.width || cmsManifest?.dimensions?.width || 1920),
       height: Number(graphic.height || theme?.dimensions?.height || cmsManifest?.dimensions?.height || 1080),
+      behavior: graphic.behavior === 'persistent' ? 'persistent' : 'one-shot',
+      duration: Number(graphic.duration || 4),
     });
   }
 
@@ -332,6 +334,8 @@ function importedManifest({ name, version, description, theme, cmsManifest, file
       file,
       width: Number(graphic.width || 1920),
       height: Number(graphic.height || 1080),
+      behavior: graphic.behavior === 'persistent' ? 'persistent' : 'one-shot',
+      duration: Number(graphic.duration || 4),
     });
   }
 
@@ -343,13 +347,6 @@ function importedManifest({ name, version, description, theme, cmsManifest, file
       if (seen.has(key)) continue;
       seen.add(key);
       graphics.push({ key, name: key, file: file.path, width: 1920, height: 1080 });
-    }
-  }
-
-  if (theme && graphics.length) {
-    const tickerKey = 'ticker';
-    if (!seen.has(tickerKey)) {
-      graphics.push({ key: tickerKey, name: 'Neon Ticker', file: 'ticker/index.html', width: 1920, height: 1080 });
     }
   }
 
@@ -454,9 +451,6 @@ export async function importOverlayZip({ filename, dataUrl }) {
   const version = String(theme?.version || cmsManifest?.version || '1.0.0');
   const description = String(theme?.description || cmsManifest?.description || 'Imported OBS overlay package.');
 
-  if (theme && hasRenderer && !textMap.has('ticker/index.html')) {
-    files.push(...neonTickerFiles(theme));
-  }
 
   const manifest = importedManifest({
     name,
