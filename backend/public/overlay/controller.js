@@ -1,8 +1,18 @@
 (function () {
   const params = new URLSearchParams(location.search);
-  const slug = String(params.get('slug') || '').trim();
-  const matchId = String(params.get('match') || '').trim();
+  let slug = String(params.get('slug') || '').trim();
+  let matchId = String(params.get('match') || '').trim();
   const requestedBase = String(params.get('base') || 'scoreboard').trim();
+
+  // Short link: /<slug>/<matchId> (no query string needed).
+  if (!slug || !matchId) {
+    const parts = location.pathname.split('/').filter(Boolean);
+    if (parts.length === 2 && parts[0] !== 'overlay' && parts[0] !== 'output') {
+      slug = slug || decodeURIComponent(parts[0]);
+      matchId = matchId || decodeURIComponent(parts[1]);
+    }
+  }
+  const preview = params.get('preview') === '1';
 
   const rendererFrame = document.getElementById('rendererFrame');
   const tickerFrame = document.getElementById('tickerFrame');
@@ -243,7 +253,14 @@
     const initial =
       requestedBase === 'ticker' && hasTicker ? 'ticker' : rendererKey;
     baseKey = initial;
-    showKey(initial, { transient: false });
+    if (preview) {
+      showKey(initial, { transient: false });
+    } else {
+      // OBS starts transparent. The first live match update or graphic cue
+      // brings the constant graphic in.
+      document.body.classList.add('overlay-off');
+      currentKey = '';
+    }
   }
 
   function subscribe() {
@@ -251,6 +268,12 @@
     const source = new EventSource(
       '/api/matches/' + encodeURIComponent(matchId) + '/stream',
     );
+    let liveStarted = false;
+    source.onmessage = function () {
+      if (liveStarted) return;
+      liveStarted = true;
+      if (!currentKey) showKey(rendererKey, { transient: false });
+    };
     source.addEventListener('graphic-control', function (event) {
       try {
         const data = JSON.parse(event.data);

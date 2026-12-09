@@ -1,6 +1,7 @@
 (() => {
   const params = new URLSearchParams(window.location.search);
   const matchId = params.get('match') || '';
+  const preview = params.get('preview') === '1';
   const graphicKey = params.get('graphic') || '';
   const api = (window.BroadcastGraphics = window.BroadcastGraphics || {});
   api.matchId = matchId;
@@ -80,10 +81,11 @@
   // Hide the package's sample/demo content until the first real match payload
   // arrives, so the preview never flashes a different team.
   document.documentElement.classList.add('crikapp-booting');
-  // Only fall back to the package's sample when there is no match pinned.
-  setTimeout(() => {
-    if (!matchId) document.documentElement.classList.remove('crikapp-booting');
-  }, 8000);
+  if (preview) {
+    // Admin preview only: show the sample immediately so the operator can see
+    // the template. OBS output stays blank until real live data arrives.
+    document.documentElement.classList.remove('crikapp-booting');
+  }
 
   let introTimer = null;
   let introHideTimer = null;

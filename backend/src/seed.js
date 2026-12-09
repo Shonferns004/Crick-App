@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { initDb, many, newId, now, one, pool, q } from './db.js';
+import { initDb, many, newId, newMatchId, now, one, pool, q } from './db.js';
 
 await initDb();
 
@@ -45,7 +45,7 @@ for (const t of teams) {
 }
 
 if (!(await one('SELECT id FROM matches LIMIT 1'))) {
-  const matchId = newId('m_');
+  const matchId = newMatchId();
   await q(
     'INSERT INTO matches (id, team_a_id, team_b_id, overs, venue, status, result_text, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
     [matchId, teamIds[0], teamIds[1], 20, 'Oval Maidan', 'live', '', now()],

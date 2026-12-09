@@ -7,7 +7,10 @@ function urlFor(base, pkg, key, matchId, tick, play = true) {
   const query = new URLSearchParams();
   if (matchId) query.set('match', matchId);
   query.set('v', String(tick));
-  if (!play) query.set('play', '0');
+  if (!play) {
+    query.set('play', '0');
+    query.set('preview', '1');
+  }
   return `${base}/output/package/${encodeURIComponent(pkg.slug)}/${encodeURIComponent(key)}?${query.toString()}`;
 }
 
@@ -225,12 +228,24 @@ export default function Overlays({ base, notify, mode, onModeChange }) {
       const query = new URLSearchParams();
       if (setup.match) query.set('match', setup.match);
       const key = graphicOverride ?? setup.graphicKey;
-      if (key) {
+      if (key && fit) {
         query.set('v', String(builtinTick));
+        query.set('preview', '1');
         return `${base}/output/package/${merged.slug}/${key}?${query.toString()}`;
+      }
+      if (key) {
+        const persistent = (merged.manifest?.graphics || []).find(
+          (g) => g.behavior === 'persistent' && g.key !== 'ticker',
+        );
+        const control = new URLSearchParams();
+        if (setup.match) control.set('match', setup.match);
+        control.set('slug', merged.slug);
+        control.set('base', persistent?.key || 'scoreboard');
+        return `${base}/overlay/controller.html?${control.toString()}`;
       }
       if (!setup.ticker) query.set('ticker', '0');
       if (setup.preview) query.set('preview', '1');
+      if (fit) query.set('preview', '1');
       query.set('slug', merged.slug);
       query.set('base', 'scoreboard');
       return `${base}/overlay/controller.html?${query.toString()}`;
@@ -248,6 +263,7 @@ export default function Overlays({ base, notify, mode, onModeChange }) {
       query.set('accent', setup.accent.replace('#', ''));
     }
     if (setup.preview) query.set('preview', '1');
+    if (fit) query.set('preview', '1');
     const qs = query.toString();
     return `${base}/overlay/${qs ? `?${qs}` : ''}`;
   }, [base, setup, builtinScale, overlays, builtinTick]);
@@ -280,7 +296,15 @@ export default function Overlays({ base, notify, mode, onModeChange }) {
     postBuiltin();
   }, [postBuiltin, builtinPreview]);
 
-  const outputUrl = urlFor(base, selected, graphicKey, matchId, tick, true);
+  const persistentKey = graphics.find((g) => g.behavior === 'persistent' && g.key !== 'ticker')?.key || 'scoreboard';
+  const outputUrl = selected
+    ? matchId
+      ? `${base}/${encodeURIComponent(selected.slug)}/${encodeURIComponent(matchId)}`
+      : `${base}/overlay/controller.html?${new URLSearchParams({
+        slug: selected.slug,
+        base: persistentKey,
+      }).toString()}`
+    : '';
   const firstGraphicKey = selected?.manifest?.graphics?.[0]?.key || graphicKey;
   const previewUrl = urlFor(base, selected, firstGraphicKey, matchId, tick, false);
 

@@ -1,16 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:uuid/uuid.dart';
 
 import '../data/api_client.dart';
 import '../data/match_api.dart';
+import '../data/match_ids.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import 'city_picker_screen.dart';
 import 'scoring_screen.dart';
 import 'squad_sheet.dart';
 import 'start_match_shared.dart';
-
-const _uuid = Uuid();
 
 class MatchDetailsScreen extends StatefulWidget {
   const MatchDetailsScreen({super.key, required this.draft});
@@ -343,8 +341,11 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
       _draft.city,
     ].where((part) => part.trim().isNotEmpty).join(', ');
 
+    final existingMatches = await repo.getMatches();
     final match = Match(
-      id: _uuid.v4(),
+      id: newMatchId(
+        taken: {for (final existing in existingMatches) existing.id},
+      ),
       teamAId: _draft.teamA!.id,
       teamBId: _draft.teamB!.id,
       overs: _draft.overs,

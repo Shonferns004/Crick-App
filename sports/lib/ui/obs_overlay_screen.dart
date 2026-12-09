@@ -78,12 +78,11 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
   }
 
   _OverlayLink get _link {
-    final matchId = Uri.encodeQueryComponent(widget.match.matchId);
     final builtIn = _OverlayLink(
       group: 'SCORE + TICKER',
       label: 'CrikApp scorebar & ticker',
       detail: 'Scorebar and scrolling score ticker on one OBS browser source.',
-      url: '$_baseUrl/overlay/?match=$matchId',
+      url: '$_baseUrl/live/${Uri.encodeComponent(widget.match.matchId)}',
     );
 
     final pkg = _chosenPackage;
@@ -96,9 +95,8 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
           'Starts with the main scoreboard and score ticker. Use the controls '
           'below to switch overlays live.',
       url:
-          '$_baseUrl/overlay/controller.html?slug=${Uri.encodeQueryComponent(pkg.slug)}'
-          '&match=${Uri.encodeQueryComponent(widget.match.matchId)}'
-          '&base=scoreboard',
+          '$_baseUrl/${Uri.encodeComponent(pkg.slug)}'
+          '/${Uri.encodeComponent(widget.match.matchId)}',
     );
   }
 

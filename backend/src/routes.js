@@ -1,7 +1,7 @@
 ﻿import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { createClient } from '@supabase/supabase-js';
-import { many, newId, now, one, pool, q } from './db.js';
+import { many, newId, newMatchId, now, one, pool, q } from './db.js';
 import { requireAdmin, requireAuth, signUser, ADMIN_KEY } from './auth.js';
 import { computeInnings } from './score.js';
 import { buildOverlayStats } from './overlaystats.js';
@@ -756,8 +756,13 @@ api.post('/matches', requireAuth, h(async (req, res) => {
     return res.status(400).json({ error: 'two different teams required' });
   }
 
+  let matchId = newMatchId();
+  while (await one('SELECT 1 FROM matches WHERE id = $1', [matchId])) {
+    matchId = newMatchId();
+  }
+
   const match = {
-    id: newId('m_'),
+    id: matchId,
     team_a_id: teamAId,
     team_b_id: teamBId,
     overs: Number(overs ?? 20),

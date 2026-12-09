@@ -132,6 +132,24 @@ app.get('/output/:mode/:matchId', (req, res, next) => {
   res.redirect(302, `/overlay/?${query}`);
 });
 
+// Short OBS link: /<slug>/<match-id>
+// New matches use a 7-digit id, so the whole URL stays tiny in OBS.
+app.get('/:slug/:matchId', async (req, res, next) => {
+  try {
+    const { slug, matchId } = req.params;
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(matchId)) return next();
+    if (slug === 'builtin' || slug === 'live') {
+      return res.redirect(302, `/overlay/?match=${encodeURIComponent(matchId)}`);
+    }
+    const pkg = await packageBySlug(slug);
+    if (!pkg || pkg.status !== 'published') return next();
+    res.set('Cache-Control', 'no-store');
+    return res.sendFile(join(__dirname, '..', 'public', 'overlay', 'controller.html'));
+  } catch (err) {
+    next(err);
+  }
+});
+
 app.get('/', (_req, res) => {
   res.json({
     service: 'crikapp-backend',

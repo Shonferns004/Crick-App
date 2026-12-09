@@ -33,6 +33,14 @@ export function newId(prefix = '') {
   return `${prefix}${Date.now().toString(36)}${random}`;
 }
 
+/**
+ * 7-digit numeric match id, e.g. 4821937. Keeps the short overlay link tiny:
+ * /<slug>/<matchId>
+ */
+export function newMatchId() {
+  return String(1000000 + Math.floor(Math.random() * 9000000));
+}
+
 export async function initDb() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
