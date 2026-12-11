@@ -1,5 +1,5 @@
-import 'package:cricket_app/data/models.dart';
-import 'package:cricket_app/domain/scoring_engine.dart';
+import 'package:actiscore/data/models.dart';
+import 'package:actiscore/domain/scoring_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const engine = ScoringEngine();

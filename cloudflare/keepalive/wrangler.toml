@@ -7,8 +7,10 @@ compatibility_date = "2026-12-01"
 crons = ["*/5 * * * *"]
 
 [vars]
-BACKEND_URL = "https://crikapp-api.onrender.com"
+# Ping the Render origin directly (not ticker.acticossportsandevents.com) so a
+# DNS or Cloudflare-proxy blip can never hide a sleeping backend.
+BACKEND_URL = "https://actiscore.onrender.com"
 
 # No route is configured on purpose: this worker runs on workers.dev and
-# calls the Render origin directly. Do not route api.yourdomain.com to this
-# worker or the fetch would loop back into the worker.
+# calls the Render origin directly. Do not route ticker.acticossportsandevents.com
+# to this worker, or its fetch would loop back into itself.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# One-shot CrikApp installer for a fresh Ubuntu 22.04/24.04 VPS.
+# One-shot ActiScore installer for a fresh Ubuntu 22.04/24.04 VPS.
 #
 #   sudo bash backend/deploy/install.sh api.acticosinfotech.com
 #
@@ -21,7 +21,7 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
-echo "==> CrikApp install"
+echo "==> ActiScore install"
 echo "    domain : $DOMAIN"
 echo "    code   : $APP_DIR"
 echo "    source : $REPO_ROOT"
@@ -173,7 +173,7 @@ fi
 cat <<EOF
 
 ==============================================================
- CrikApp is installed.
+ ActiScore is installed.
 ==============================================================
  API      https://$DOMAIN/api/health
  Admin    https://$DOMAIN/admin

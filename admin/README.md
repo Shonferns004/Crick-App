@@ -1,4 +1,4 @@
-# CrikApp admin (React + Vite)
+# ActiScore admin (React + Vite)
 
 React 18 single-page panel. The Express backend serves the production build at
 **http://localhost:4000/admin**.

@@ -14,7 +14,7 @@ class CricketApp extends StatelessWidget {
     return AnimatedBuilder(
       animation: state,
       builder: (context, _) => MaterialApp(
-        title: 'Cricket Scorer',
+        title: 'ActiScore',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.build(),
         builder: (context, child) {

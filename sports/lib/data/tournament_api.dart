@@ -165,7 +165,7 @@ class TournamentApi {
     if (cached != null) return cached;
     final base = await _client.baseUrl();
     if (base == null) {
-      throw const TournamentApiException('Cannot reach the CrikApp server.');
+      throw const TournamentApiException('Cannot reach the ActiScore server.');
     }
     _baseCache = base;
     return base;
@@ -204,7 +204,7 @@ class TournamentApi {
               .timeout(const Duration(seconds: 25)),
       };
     } catch (_) {
-      throw const TournamentApiException('Cannot reach the CrikApp server.');
+      throw const TournamentApiException('Cannot reach the ActiScore server.');
     }
     if (res.statusCode >= 400) {
       var message = 'Request failed (${res.statusCode}).';

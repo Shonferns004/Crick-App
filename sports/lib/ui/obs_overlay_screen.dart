@@ -80,7 +80,7 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
   _OverlayLink get _link {
     final builtIn = _OverlayLink(
       group: 'SCORE + TICKER',
-      label: 'CrikApp scorebar & ticker',
+      label: 'ActiScore scorebar & ticker',
       detail: 'Scorebar and scrolling score ticker on one OBS browser source.',
       url: '$_baseUrl/live/${Uri.encodeComponent(widget.match.matchId)}',
     );

@@ -245,7 +245,7 @@ export async function startWhatsApp({ reset = false } = {}) {
         auth: state,
         logger,
         printQRInTerminal: false,
-        browser: Browsers.ubuntu('CrikApp Admin'),
+        browser: Browsers.ubuntu('ActiScore Admin'),
         markOnlineOnConnect: false,
         syncFullHistory: false,
         generateHighQualityLinkPreview: false,

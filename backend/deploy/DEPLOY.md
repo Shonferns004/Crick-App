@@ -1,4 +1,4 @@
-# Deploy CrikApp on a VPS (acticosinfotech.com)
+# Deploy ActiScore on a VPS (acticosinfotech.com)
 
 Everything runs on one Ubuntu VPS behind one HTTPS origin:
 

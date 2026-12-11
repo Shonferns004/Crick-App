@@ -1,4 +1,4 @@
-package com.pitchapp.cricket_app
+package com.actiscore.acticos
 
 import io.flutter.embedding.android.FlutterActivity
 

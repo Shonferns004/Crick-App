@@ -587,7 +587,7 @@ class _HomeScreenState extends State<HomeScreen>
                       Padding(
                         padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                         child: Text(
-                          'Quick answers, or reach the CrikApp team.',
+                          'Quick answers, or reach the ActiScore team.',
                           style: TextStyle(
                             fontSize: 12,
                             color: scheme.onSurfaceVariant,

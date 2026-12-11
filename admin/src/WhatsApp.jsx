@@ -31,7 +31,7 @@ export default function WhatsApp({ base, notify }) {
   const [busy, setBusy] = useState('');
   const [testPhone, setTestPhone] = useState('');
   const [testText, setTestText] = useState(
-    'CrikApp test message — officials notifications are working.',
+    'ActiScore test message — officials notifications are working.',
   );
 
   const loadStatus = useCallback(async () => {

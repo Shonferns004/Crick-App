@@ -1,8 +1,8 @@
-﻿import 'package:cricket_app/data/cricket_career.dart';
-import 'package:cricket_app/data/repository.dart';
-import 'package:cricket_app/state/app_state.dart';
-import 'package:cricket_app/ui/player_performance_screen.dart';
-import 'package:cricket_app/ui/theme.dart';
+﻿import 'package:actiscore/data/cricket_career.dart';
+import 'package:actiscore/data/repository.dart';
+import 'package:actiscore/state/app_state.dart';
+import 'package:actiscore/ui/player_performance_screen.dart';
+import 'package:actiscore/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,9 +18,9 @@ CareerInnings _innings({
 }) => CareerInnings(
   matchId: 'm_$id',
   inningsId: 'i_$id',
-  matchLabel: 'CrikApp League',
+  matchLabel: 'ActiScore League',
   date: DateTime(2026, 12, 4),
-  tournament: 'CrikApp League',
+  tournament: 'ActiScore League',
   venue: 'Mumbai',
   teamId: 't1',
   teamName: 'Mumbai',
@@ -86,7 +86,7 @@ final _career = CricketCareer(
     recent: [
       BowlingInnings(
         matchId: 'm_1',
-        matchLabel: 'CrikApp League',
+        matchLabel: 'ActiScore League',
         date: null,
         teamName: 'Mumbai',
         opponentName: 'Delhi',

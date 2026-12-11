@@ -1,4 +1,4 @@
-# CrikApp — Project Brief & Architecture
+# ActiScore — Project Brief & Architecture
 
 > Give this document to an LLM/architect to produce an implementation plan.
 > It describes the current working prototype and the target state.
@@ -7,7 +7,7 @@
 
 ## 1. Product summary
 
-CrikApp is a cricket scoring and streaming product with three clients:
+ActiScore is a cricket scoring and streaming product with three clients:
 
 1. **Flutter Android app** (`sports/`) — teams, players, match setup, ball-by-ball scoring, scorecards, stats, community, store, watch/live streaming.
 2. **Admin panel** (`admin/`, React + Vite) — users, matches, posts, tickers, store orders, ZIP overlay importer and match scoring.
@@ -15,9 +15,9 @@ CrikApp is a cricket scoring and streaming product with three clients:
 
 A Node/Express API (`backend/`) owns auth, data, scoring snapshots, live scores, the overlay, and streaming integration.
 
-**Current backend URL:** `https://crikapp-api.onrender.com`  
-**Current overlay URL:** `https://crikapp-api.onrender.com/overlay/`  
-**Overlay setup page:** `https://crikapp-api.onrender.com/overlay/setup.html`
+**Current backend URL:** `https://ticker.acticossportsandevents.com`  
+**Current overlay URL:** `https://ticker.acticossportsandevents.com/overlay/`  
+**Overlay setup page:** `https://ticker.acticossportsandevents.com/overlay/setup.html`
 
 ---
 
@@ -26,7 +26,7 @@ A Node/Express API (`backend/`) owns auth, data, scoring snapshots, live scores,
 ```
 ┌──────────────────────┐        HTTPS/JSON        ┌─────────────────────────┐
 │ Flutter Android app  │ ───────────────────────▶ │  Node/Express API       │
-│ sports/              │ ◀─────────────────────── │  Render: crikapp-api    │
+│ sports/              │ ◀─────────────────────── │  Render: actiscore      │
 │                      │                          │                         │
 │ scoring engine       │                          │  /api/match   (write)   │
 │ match controller     │                          │  /api/catalog (write)   │
@@ -109,7 +109,7 @@ cricket_app/
 
 | Layer | Technology |
 |---|---|
-| Mobile | Flutter (Dart), Android package `com.pitchapp.cricket_app` |
+| Mobile | Flutter (Dart), Android package `com.actiscore.acticos` |
 | Mobile persistence (current) | `sqflite` local SQLite (`cricket_app.db`) |
 | API | Node 22, Express 4, `pg`, `@supabase/supabase-js`, `bcryptjs`, `jsonwebtoken`, `cors` |
 | Database | Supabase Postgres, project `cikgutmxtqlnofyybkoh`, region `ap-southeast-2` |
@@ -117,7 +117,7 @@ cricket_app/
 | Admin | React + Vite, served from `admin/dist` at `/admin` |
 | Overlay | Vanilla HTML/CSS/JS, OBS Browser Source, SSE |
 | Streaming | MediaMTX (RTMP 1935, HLS 8888, WebRTC 8889) |
-| Hosting | Render web service `crikapp-api` (auto-deploy from GitHub `master`) |
+| Hosting | Render web service `actiscore` (auto-deploy from GitHub `master`), custom domain `ticker.acticossportsandevents.com` |
 
 ---
 
@@ -332,8 +332,8 @@ STREAMING=0   # Render cannot host MediaMTX
 Flutter build:
 
 ```
-No API_BASE override; kApiCandidates = [https://crikapp-api.onrender.com]
-LIVE_HOST=<media server host>  # currently LAN IP; needs hosted plan
+API_BASE overrides the default; kApiCandidates = [https://ticker.acticossportsandevents.com]
+LIVE_HOST is unused: the app has no live video (STREAMING=0 on Render).
 ```
 
 ---

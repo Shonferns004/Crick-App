@@ -1,5 +1,5 @@
 [Unit]
-Description=MediaMTX (RTMP ingest :1935 + HLS :8888 for CrikApp)
+Description=MediaMTX (RTMP ingest :1935 + HLS :8888 for ActiScore)
 After=network-online.target
 Wants=network-online.target
 

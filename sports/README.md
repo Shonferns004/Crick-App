@@ -1,4 +1,4 @@
-# Cricket Scorer
+# ActiScore
 
 An original, offline-first cricket scoring app built with Flutter. No account, no
 backend, no ads. Every match lives in a local SQLite database and the scorecard is

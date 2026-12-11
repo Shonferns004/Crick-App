@@ -204,7 +204,7 @@
     };
   };
 
-  // Maps the CrikApp live payload into the Cricket Motion Studio view contract.
+  // Maps the ActiScore live payload into the Cricket Motion Studio view contract.
   // Imported Neon Strike graphics read these fields through {tokens}.
   function applyCms(data) {
     const cms = window.CMS_RENDERER;

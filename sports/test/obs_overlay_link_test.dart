@@ -1,8 +1,8 @@
-import 'package:cricket_app/data/api_client.dart';
-import 'package:cricket_app/data/repository.dart';
-import 'package:cricket_app/state/app_state.dart';
-import 'package:cricket_app/ui/obs_overlay_screen.dart';
-import 'package:cricket_app/ui/theme.dart';
+import 'package:actiscore/data/api_client.dart';
+import 'package:actiscore/data/repository.dart';
+import 'package:actiscore/state/app_state.dart';
+import 'package:actiscore/ui/obs_overlay_screen.dart';
+import 'package:actiscore/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,9 +12,9 @@ const _match = RemoteMatchOption(
   status: 'live',
   venue: 'Mumbai',
   overs: 20,
-  tournament: 'CrikApp League',
+  tournament: 'ActiScore League',
   overlaySlug: 'builtin',
-  overlayName: 'CrikApp built-in',
+  overlayName: 'ActiScore built-in',
   teamAName: 'Shon11',
   teamAShort: 'SHO',
   teamBName: 'Ucs 12 A',

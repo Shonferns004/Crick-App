@@ -1,6 +1,6 @@
 import '../data/api_client.dart';
 
-/// Template name aliases for every scoring event CrikApp can put on the
+/// Template name aliases for every scoring event ActiScore can put on the
 /// overlay.
 ///
 /// Imported packages use readable names ("Four", "Six", "Wicket") but their

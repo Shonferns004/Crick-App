@@ -1,6 +1,18 @@
-# CrikApp — Deployment Plan (Windows server + your domain)
+# ActiScore — Deployment Plan (Windows server + your domain)
 
-Goal: make the whole stack reachable at **`api.yourdomain.com`** from anywhere,
+> **SUPERSEDED.** Live deployments no longer use this PC, a Cloudflare Tunnel or
+> MediaMTX. The current setup is:
+>
+> - **API + admin + overlay:** Render free service `actiscore`, served at
+>   `https://ticker.acticossportsandevents.com` (Cloudflare CNAME, proxy on,
+>   SSL/TLS **Full (strict)**).
+> - **Always-on:** Cloudflare Cron Trigger `cloudflare/keepalive` pings
+>   `https://actiscore.onrender.com/api/ping` every 5 minutes.
+> - **Live video:** intentionally not offered (`STREAMING=0`).
+>
+> Keep this file only as a reference for the abandoned self-host path.
+
+Goal (archived): make the whole stack reachable at **`api.yourdomain.com`** from anywhere,
 using this Windows PC as the server, with no VPS.
 
 ```
@@ -152,9 +164,9 @@ Get-Service cloudflared
 
 ```powershell
 winget install nssm
-nssm install CrikApp "C:\Program Files\nodejs\npm.cmd" start
-nssm set CrikApp AppDirectory "C:\Users\Shon\Desktop\pro\cricket_app\backend"
-nssm start CrikApp
+nssm install ActiScore "C:\Program Files\nodejs\npm.cmd" start
+nssm set ActiScore AppDirectory "C:\Users\Shon\Desktop\pro\cricket_app\backend"
+nssm start ActiScore
 ```
 
 Reboot the PC once and confirm after login that `/api/health` is up and 1935/8888 are listening.

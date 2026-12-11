@@ -1,4 +1,4 @@
--- CrikApp OBS overlay packages (Supabase/Postgres).
+-- ActiScore OBS overlay packages (Supabase/Postgres).
 -- The old theme/graphics studio tables are removed on purpose.
 
 DROP TABLE IF EXISTS match_theme_assignments CASCADE;

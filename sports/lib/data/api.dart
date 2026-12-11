@@ -1,5 +1,11 @@
 /// Hosted backend. The app talks to this address only — no LAN/local fallbacks.
-const String kApiBaseUrl = 'https://crikapp-api.onrender.com';
+///
+/// Override at build time:
+///   flutter build apk --dart-define=API_BASE=https://api.example.com
+const String kApiBaseUrl = String.fromEnvironment(
+  'API_BASE',
+  defaultValue: 'https://ticker.acticossportsandevents.com',
+);
 
 /// Backend endpoints, baked into the app so there is nothing to configure.
 ///

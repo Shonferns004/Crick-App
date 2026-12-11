@@ -1,5 +1,5 @@
 [Unit]
-Description=CrikApp backend (Express API, admin, overlay)
+Description=ActiScore backend (Express API, admin, overlay)
 After=network-online.target
 Wants=network-online.target
 

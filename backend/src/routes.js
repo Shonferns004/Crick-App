@@ -70,7 +70,7 @@ Match ID: {{matchId}}
 Date: {{date}}
 Venue: {{venue}}
 
-— CrikApp`;
+— ActiScore`;
 
 const formatOfficialDate = (value) => {
   const date = new Date(Number(value) || Date.now());
@@ -448,8 +448,8 @@ function extraMatchData(match, events, current, teams, names, matchPlayers = [],
     matchDate,
     matchNumber: '',
     tournament: {
-      name: String(match.tournament || 'CrikApp League'),
-      short: String(match.tournament || 'CrikApp League').toUpperCase().slice(0, 18),
+      name: String(match.tournament || 'ActiScore League'),
+      short: String(match.tournament || 'ActiScore League').toUpperCase().slice(0, 18),
     },
     inningsLabel: `${current.number === 1 ? '1ST' : '2ND'} INNINGS`,
     lastSix,
@@ -695,7 +695,7 @@ api.post('/matches/:id/officials', h(async (req, res) => {
   );
   const templateBody = template?.body || DEFAULT_OFFICIALS_TEMPLATE;
   const customMessage = String(req.body?.customMessage || '').trim();
-  const assigner = String(req.body?.assigner || 'CrikApp').trim();
+  const assigner = String(req.body?.assigner || 'ActiScore').trim();
   const selections = Array.isArray(req.body?.officials)
     ? req.body.officials
     : [];
@@ -743,7 +743,7 @@ api.post('/matches/:id/officials', h(async (req, res) => {
         matchId: match.id,
         teamA: teamA?.name || 'Team A',
         teamB: teamB?.name || 'Team B',
-        tournament: match.tournament || 'CrikApp League',
+        tournament: match.tournament || 'ActiScore League',
         venue: match.venue || '',
         date: formatOfficialDate(match.created_at),
         assigner,
@@ -1147,7 +1147,7 @@ api.get('/matches', h(async (_req, res) => {
       status: m.status,
       venue: m.venue,
       overs: m.overs,
-      tournament: m.tournament || 'CrikApp League',
+      tournament: m.tournament || 'ActiScore League',
       overlaySlug: m.overlay_slug || '',
       overlayName: m.overlay_name || '',
       teamA: await teamById(m.team_a_id),
@@ -1175,7 +1175,7 @@ api.get('/match-options', h(async (_req, res) => {
       status: row.status,
       venue: row.venue,
       overs: row.overs,
-      tournament: row.tournament || 'CrikApp League',
+      tournament: row.tournament || 'ActiScore League',
       overlaySlug: row.overlay_slug || '',
       overlayName: row.overlay_name || '',
       createdAt: row.created_at,
@@ -1244,7 +1244,7 @@ api.post('/matches', requireAuth, h(async (req, res) => {
     team_b_id: teamBId,
     overs: Number(overs ?? 20),
     venue: String(venue || ''),
-    tournament: String(tournament || 'CrikApp League'),
+    tournament: String(tournament || 'ActiScore League'),
     overlay_slug: String(overlaySlug || ''),
     overlay_name: String(overlayName || ''),
     status: 'live',
@@ -1570,7 +1570,7 @@ api.post('/match', h(async (req, res) => {
       [
         match.id, match.teamAId, match.teamBId, Number(match.overs ?? 20),
         String(match.venue ?? ''),
-        String(match.tournament ?? 'CrikApp League'),
+        String(match.tournament ?? 'ActiScore League'),
         String(match.overlaySlug ?? ''),
         String(match.overlayName ?? ''),
         String(match.status ?? 'live'),
@@ -2186,7 +2186,7 @@ api.get('/admin/matches', requireAdmin, h(async (_req, res) => {
       status: m.status,
       venue: m.venue,
       overs: m.overs,
-      tournament: m.tournament || 'CrikApp League',
+      tournament: m.tournament || 'ActiScore League',
       overlaySlug: m.overlay_slug || '',
       overlayName: m.overlay_name || '',
       teamA: await teamById(m.team_a_id),

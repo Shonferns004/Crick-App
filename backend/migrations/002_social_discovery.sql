@@ -1,4 +1,4 @@
--- CrikApp social discovery (follow-only, no friend requests).
+-- ActiScore social discovery (follow-only, no friend requests).
 -- Safe to run on every start.
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT;

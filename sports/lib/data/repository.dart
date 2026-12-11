@@ -304,7 +304,7 @@ class CricketRepository {
       _removedPlayers.clear();
     } else if (required) {
       throw Exception(
-        'Cannot reach the CrikApp server. Check your connection.',
+        'Cannot reach the ActiScore server. Check your connection.',
       );
     }
   }

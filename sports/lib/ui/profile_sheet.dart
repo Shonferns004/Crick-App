@@ -490,7 +490,7 @@ class _ProfileSheetState extends State<ProfileSheet> {
                 const _InfoScreen(
                   title: 'About Us',
                   icon: Icons.info_outline_rounded,
-                  intro: 'CrikApp is a cricket scoring and broadcast app for clubs, scorers and streamers.',
+                  intro: 'ActiScore is a cricket scoring and broadcast app for clubs, scorers and streamers.',
                   sections: [
                     _InfoSection(
                       title: 'Score every ball',
@@ -517,7 +517,7 @@ class _ProfileSheetState extends State<ProfileSheet> {
                 const _InfoScreen(
                   title: 'Blog',
                   icon: Icons.article_outlined,
-                  intro: 'Guides and stories from the CrikApp community.',
+                  intro: 'Guides and stories from the ActiScore community.',
                   sections: [
                     _InfoSection(
                       title: 'How to score your first match',
@@ -544,7 +544,7 @@ class _ProfileSheetState extends State<ProfileSheet> {
                 const _InfoScreen(
                   title: 'Privacy Policy',
                   icon: Icons.privacy_tip_outlined,
-                  intro: 'CrikApp stores the match, team and profile data needed to run scoring and live overlays.',
+                  intro: 'ActiScore stores the match, team and profile data needed to run scoring and live overlays.',
                   sections: [
                     _InfoSection(
                       title: 'What we store',
@@ -571,7 +571,7 @@ class _ProfileSheetState extends State<ProfileSheet> {
                 const _InfoScreen(
                   title: 'Terms of Service',
                   icon: Icons.description_outlined,
-                  intro: 'By using CrikApp you agree to score fairly and keep your account secure.',
+                  intro: 'By using ActiScore you agree to score fairly and keep your account secure.',
                   sections: [
                     _InfoSection(
                       title: 'Using the app',
@@ -909,7 +909,7 @@ class _ProfileSheetState extends State<ProfileSheet> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text(
-              'Your CrikApp code',
+              'Your ActiScore code',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 6),
@@ -1031,7 +1031,7 @@ class _ProfileSheetState extends State<ProfileSheet> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Fresh in CrikApp',
+                'Fresh in ActiScore',
                 style: TextStyle(
                   fontSize: 12,
                   color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
@@ -1127,7 +1127,7 @@ class _ProfileSheetState extends State<ProfileSheet> {
             ),
             const SizedBox(height: 6),
             const Text(
-              'CrikApp uses a dark broadcast theme for scoring and overlays.',
+              'ActiScore uses a dark broadcast theme for scoring and overlays.',
             ),
             const SizedBox(height: 12),
             ListTile(
@@ -1152,7 +1152,7 @@ class _ProfileSheetState extends State<ProfileSheet> {
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Share CrikApp'),
+        title: const Text('Share ActiScore'),
         content: SelectableText(link),
         actions: [
           TextButton(
@@ -1177,7 +1177,7 @@ class _ProfileSheetState extends State<ProfileSheet> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Rate CrikApp'),
+          title: const Text('Rate ActiScore'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1423,7 +1423,7 @@ class _FaqScreen extends StatelessWidget {
       ),
       (
         'Can I score without internet?',
-        'CrikApp is built around live sync. If the connection drops, keep the scoring screen open and the app will reconnect.',
+        'ActiScore is built around live sync. If the connection drops, keep the scoring screen open and the app will reconnect.',
       ),
       (
         'How do I add a player?',

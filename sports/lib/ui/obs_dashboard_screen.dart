@@ -49,7 +49,7 @@ class _ObsDashboardScreenState extends State<ObsDashboardScreen> {
     if (base == null) {
       setState(() {
         _loading = false;
-        _error = 'Cannot reach the CrikApp server. Check your connection.';
+        _error = 'Cannot reach the ActiScore server. Check your connection.';
       });
       return;
     }
@@ -73,7 +73,7 @@ class _ObsDashboardScreenState extends State<ObsDashboardScreen> {
     final groups = <String, List<RemoteMatchOption>>{};
     for (final match in _matches) {
       final name = match.tournament.trim().isEmpty
-          ? 'CrikApp League'
+          ? 'ActiScore League'
           : match.tournament.trim();
       groups.putIfAbsent(name, () => []).add(match);
     }
@@ -318,7 +318,7 @@ class _ObsDashboardScreenState extends State<ObsDashboardScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            _error ?? 'Cannot reach the CrikApp server.',
+            _error ?? 'Cannot reach the ActiScore server.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 12,

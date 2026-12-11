@@ -1,14 +1,14 @@
-import 'package:cricket_app/data/models.dart';
-import 'package:cricket_app/data/repository.dart';
-import 'package:cricket_app/state/app_state.dart';
-import 'package:cricket_app/ui/add_players_screen.dart';
-import 'package:cricket_app/ui/city_picker_screen.dart';
-import 'package:cricket_app/ui/match_details_screen.dart';
-import 'package:cricket_app/ui/match_setup_screen.dart';
-import 'package:cricket_app/ui/match_teams_screen.dart';
-import 'package:cricket_app/ui/start_match_shared.dart';
-import 'package:cricket_app/ui/team_picker_screen.dart';
-import 'package:cricket_app/ui/theme.dart';
+import 'package:actiscore/data/models.dart';
+import 'package:actiscore/data/repository.dart';
+import 'package:actiscore/state/app_state.dart';
+import 'package:actiscore/ui/add_players_screen.dart';
+import 'package:actiscore/ui/city_picker_screen.dart';
+import 'package:actiscore/ui/match_details_screen.dart';
+import 'package:actiscore/ui/match_setup_screen.dart';
+import 'package:actiscore/ui/match_teams_screen.dart';
+import 'package:actiscore/ui/start_match_shared.dart';
+import 'package:actiscore/ui/team_picker_screen.dart';
+import 'package:actiscore/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -1,5 +1,5 @@
-import 'package:cricket_app/data/api_client.dart';
-import 'package:cricket_app/ui/overlay_event_map.dart';
+import 'package:actiscore/data/api_client.dart';
+import 'package:actiscore/ui/overlay_event_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 RemoteOverlayPackage _package(List<(String, String)> graphics) {

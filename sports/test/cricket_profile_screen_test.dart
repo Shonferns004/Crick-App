@@ -1,7 +1,7 @@
-import 'package:cricket_app/data/repository.dart';
-import 'package:cricket_app/state/app_state.dart';
-import 'package:cricket_app/ui/cricket_profile_screen.dart';
-import 'package:cricket_app/ui/theme.dart';
+import 'package:actiscore/data/repository.dart';
+import 'package:actiscore/state/app_state.dart';
+import 'package:actiscore/ui/cricket_profile_screen.dart';
+import 'package:actiscore/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';

@@ -116,22 +116,18 @@ class _BootstrapState extends State<Bootstrap> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(
-                      color: AppTheme.primary.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: const Icon(
-                      Icons.sports_cricket_rounded,
-                      color: AppTheme.primary,
-                      size: 34,
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: Image.asset(
+                      'assets/branding/logo.png',
+                      width: 64,
+                      height: 64,
+                      fit: BoxFit.cover,
                     ),
                   ),
                   const SizedBox(height: 18),
                   const Text(
-                    'CrikApp',
+                    'ActiScore',
                     style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900),
                   ),
                   const SizedBox(height: 10),
@@ -152,7 +148,7 @@ class _BootstrapState extends State<Bootstrap> {
                     ),
                   ] else ...[
                     Text(
-                      'Cannot reach CrikApp. Check your internet connection.',
+                      'Cannot reach ActiScore. Check your internet connection.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,

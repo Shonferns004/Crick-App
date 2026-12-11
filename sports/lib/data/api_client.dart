@@ -331,7 +331,7 @@ class ApiClient {
           overs: (map['overs'] as num?)?.toInt() ?? 0,
           tournament: map['tournament']?.toString().trim().isNotEmpty == true
               ? map['tournament'].toString()
-              : 'CrikApp League',
+              : 'ActiScore League',
           overlaySlug: map['overlaySlug']?.toString() ?? '',
           overlayName: map['overlayName']?.toString() ?? '',
           teamAName: teamA['name']?.toString() ?? 'Team A',
@@ -406,7 +406,7 @@ class ApiClient {
     final base = await baseUrl();
     if (base == null) {
       throw const ApiException(
-        'Cannot reach the CrikApp server. Check your connection.',
+        'Cannot reach the ActiScore server. Check your connection.',
       );
     }
     try {
@@ -438,7 +438,7 @@ class ApiClient {
     } catch (_) {
       _markFailed();
       throw const ApiException(
-        'Cannot reach the CrikApp server. Check your connection.',
+        'Cannot reach the ActiScore server. Check your connection.',
       );
     }
   }
@@ -498,7 +498,7 @@ class ApiClient {
     required String matchId,
     required List<Map<String, Object?>> officials,
     String templateKey = 'officials_assignment',
-    String assigner = 'CrikApp',
+    String assigner = 'ActiScore',
   }) async {
     if (officials.isEmpty) return true;
     final base = await baseUrl();

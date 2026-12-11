@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:cricket_app/data/models.dart';
-import 'package:cricket_app/domain/live_score.dart';
-import 'package:cricket_app/ui/recent_results_row.dart';
-import 'package:cricket_app/ui/theme.dart';
+import 'package:actiscore/data/models.dart';
+import 'package:actiscore/domain/live_score.dart';
+import 'package:actiscore/ui/recent_results_row.dart';
+import 'package:actiscore/ui/theme.dart';
 
 Match _match({
   required String id,

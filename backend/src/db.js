@@ -74,7 +74,7 @@ export async function initDb() {
       team_b_id TEXT NOT NULL,
       overs INTEGER NOT NULL,
       venue TEXT NOT NULL DEFAULT '',
-      tournament TEXT NOT NULL DEFAULT 'CrikApp League',
+      tournament TEXT NOT NULL DEFAULT 'ActiScore League',
       overlay_slug TEXT NOT NULL DEFAULT '',
       overlay_name TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'setup',
@@ -152,7 +152,7 @@ export async function initDb() {
     ALTER TABLE matches ADD COLUMN IF NOT EXISTS updated_at BIGINT;
 
     -- Added later: groups matches into a tournament for the OBS operator list.
-    ALTER TABLE matches ADD COLUMN IF NOT EXISTS tournament TEXT NOT NULL DEFAULT 'CrikApp League';
+    ALTER TABLE matches ADD COLUMN IF NOT EXISTS tournament TEXT NOT NULL DEFAULT 'ActiScore League';
 
     -- Added later: the Pro scorer's selected OBS overlay theme.
     ALTER TABLE matches ADD COLUMN IF NOT EXISTS overlay_slug TEXT NOT NULL DEFAULT '';

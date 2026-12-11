@@ -4,7 +4,7 @@ import '../data/models.dart';
 import '../data/repository.dart';
 
 /// The start-match flow is styled like the reference scoring app: near-black
-/// surfaces, teal selection states and quiet grey type. The rest of CrikApp
+/// surfaces, teal selection states and quiet grey type. The rest of ActiScore
 /// keeps its lime theme; this wrapper only applies inside the flow.
 const flowTeal = Color(0xFF119C95);
 const flowTealDeep = Color(0xFF0B7D77);

@@ -1,4 +1,4 @@
--- CrikApp officials + WhatsApp (Baileys) notifications.
+-- ActiScore officials + WhatsApp (Baileys) notifications.
 
 CREATE TABLE IF NOT EXISTS officials (
   id TEXT PRIMARY KEY,
@@ -80,7 +80,7 @@ Match ID: {{matchId}}
 Date: {{date}}
 Venue: {{venue}}
 
-— CrikApp',
+— ActiScore',
     1,
     (EXTRACT(EPOCH FROM NOW()) * 1000)::bigint
   ),
@@ -93,7 +93,7 @@ Match ID: {{matchId}}
 Date: {{date}}
 Venue: {{venue}}
 
-— CrikApp',
+— ActiScore',
     1,
     (EXTRACT(EPOCH FROM NOW()) * 1000)::bigint
   ),
@@ -107,7 +107,7 @@ Venue: {{venue}}
 Match ID: {{matchId}}
 Venue: {{venue}}
 
-— CrikApp',
+— ActiScore',
     1,
     (EXTRACT(EPOCH FROM NOW()) * 1000)::bigint
   ),
@@ -119,7 +119,7 @@ Venue: {{venue}}
 {{customMessage}}
 
 Match ID: {{matchId}}
-— CrikApp',
+— ActiScore',
     1,
     (EXTRACT(EPOCH FROM NOW()) * 1000)::bigint
   )

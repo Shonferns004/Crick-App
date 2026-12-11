@@ -76,7 +76,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
     final isPro = AppScope.of(context).isPro;
     if (isPro && _draft.overlaySlug.isEmpty) {
       _draft.overlaySlug = 'builtin';
-      _draft.overlayName = 'CrikApp built-in';
+      _draft.overlayName = 'ActiScore built-in';
     }
 
     if (!mounted) return;
@@ -100,7 +100,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
       if (_draft.overlaySlug != 'builtin' &&
           packages.every((pkg) => pkg.slug != _draft.overlaySlug)) {
         _draft.overlaySlug = 'builtin';
-        _draft.overlayName = 'CrikApp built-in';
+        _draft.overlayName = 'ActiScore built-in';
       }
     });
   }
@@ -661,7 +661,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
       tournament:
           _draft.tournamentName ??
           (_draft.mode == StartMatchMode.tournament
-              ? 'CrikApp League'
+              ? 'ActiScore League'
               : 'Individual Matches'),
       overlaySlug: _draft.overlaySlug,
       overlayName: _draft.overlayName,
@@ -925,11 +925,11 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
                       runSpacing: 8,
                       children: [
                         FlowChoiceChip(
-                          label: 'CrikApp built-in',
+                          label: 'ActiScore built-in',
                           selected: _draft.overlaySlug == 'builtin',
                           onTap: () => setState(() {
                             _draft.overlaySlug = 'builtin';
-                            _draft.overlayName = 'CrikApp built-in';
+                            _draft.overlayName = 'ActiScore built-in';
                           }),
                         ),
                         for (final pkg in _overlayPackages)

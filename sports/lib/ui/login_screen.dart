@@ -98,26 +98,19 @@ class _LoginScreenState extends State<LoginScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Center(
-                    child: Container(
-                      width: 82,
-                      height: 82,
-                      decoration: BoxDecoration(
-                        color: scheme.primary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(
-                          color: scheme.primary.withValues(alpha: 0.25),
-                        ),
-                      ),
-                      child: Icon(
-                        Icons.sports_cricket_rounded,
-                        color: scheme.primary,
-                        size: 44,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(24),
+                      child: Image.asset(
+                        'assets/branding/logo.png',
+                        width: 82,
+                        height: 82,
+                        fit: BoxFit.cover,
                       ),
                     ),
                   ),
                   const SizedBox(height: 18),
                   const Text(
-                    'CrikApp',
+                    'ActiScore',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 30,

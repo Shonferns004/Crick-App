@@ -12,6 +12,9 @@ sports/build/
 sports/.dart_tool/
 sports/.flutter-plugins-dependencies
 
+# cloudflare
+cloudflare/keepalive/.wrangler/
+
 # misc
 *.log
 hs_err_pid*.log

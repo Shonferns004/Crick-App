@@ -362,7 +362,7 @@ class DiscoveryApi {
     if (cached != null) return cached;
     final base = await _client.baseUrl();
     if (base == null) {
-      throw const DiscoveryApiException('Cannot reach the CrikApp server.');
+      throw const DiscoveryApiException('Cannot reach the ActiScore server.');
     }
     _baseCache = base;
     return base;

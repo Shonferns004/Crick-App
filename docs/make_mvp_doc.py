@@ -41,7 +41,7 @@ def table(headers, rows):
             cells[i].text = str(value)
     doc.add_paragraph()
 
-title = doc.add_heading("CrikApp MVP & Achievement Badges", 0)
+title = doc.add_heading("ActiScore MVP & Achievement Badges", 0)
 title.alignment = WD_ALIGN_PARAGRAPH.CENTER
 p("Why every number in the points system exists", italic=True)
 
@@ -54,7 +54,7 @@ p(
     "possible from the outside."
 )
 p(
-    "So CrikApp owns its model. Every weight below is stored in the database (mvp_config) and "
+    "So ActiScore owns its model. Every weight below is stored in the database (mvp_config) and "
     "can be tuned in the admin panel without releasing a new app. The goal is not to copy "
     "another product; it is to make every point explainable to a player who asks 'why did I "
     "get 18.4?'"

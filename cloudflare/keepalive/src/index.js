@@ -1,6 +1,6 @@
 export default {
   async scheduled(_controller, env, ctx) {
-    const base = String(env.BACKEND_URL || 'https://crikapp-api.onrender.com').replace(/\/+$/, '');
+    const base = String(env.BACKEND_URL || 'https://actiscore.onrender.com').replace(/\/+$/, '');
     const url = `${base}/api/ping?keepalive=${Date.now()}`;
     ctx.waitUntil(
       fetch(url, {
@@ -17,7 +17,7 @@ export default {
   },
 
   async fetch() {
-    return new Response('CrikApp keepalive worker. The cron trigger is the job.', {
+    return new Response('ActiScore keepalive worker. The cron trigger is the job.', {
       status: 200,
       headers: { 'content-type': 'text/plain; charset=utf-8' },
     });

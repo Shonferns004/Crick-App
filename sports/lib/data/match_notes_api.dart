@@ -51,7 +51,7 @@ class MatchNotesApi {
 
   Future<MatchNotes> forMatch(String matchId) async {
     final base = _baseCache ?? await _client.baseUrl();
-    if (base == null) throw Exception('Cannot reach the CrikApp server.');
+    if (base == null) throw Exception('Cannot reach the ActiScore server.');
     _baseCache = base;
     final res = await http
         .get(

@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: crikapp-api
+    name: actiscore
     runtime: node
     rootDir: backend
     plan: free
@@ -10,12 +10,20 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      # Neon Postgres connection string (backend/src/db.js).
       - key: DATABASE_URL
         sync: false
+      # Supabase storage (backend/src/routes.js).
+      - key: SUPABASE_URL
+        value: "https://cikgutmxtqlnofyybkoh.supabase.co"
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      # Never commit the real key: set it in the Render dashboard.
+      - key: ADMIN_KEY
+        sync: false
       # Render only exposes HTTP; RTMP/HLS cannot be reached from outside.
+      # The app has no live video, so MediaMTX stays off.
       - key: STREAMING
         value: "0"
-      - key: SUPABASE_URL\n        value: "https://cikgutmxtqlnofyybkoh.supabase.co"\n      - key: SUPABASE_SERVICE_ROLE_KEY\n        sync: false\n      - key: JWT_SECRET
-        generateValue: true
-      - key: ADMIN_KEY
-        value: admin123

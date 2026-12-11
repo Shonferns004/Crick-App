@@ -38,7 +38,7 @@ function Login({ onDone }) {
         <div className="login-brand">
           <BrandMark size={30} />
           <div className="login-brand-text">
-            <strong>CrikApp</strong>
+            <strong>ActiScore</strong>
             <span>Admin console</span>
           </div>
         </div>
@@ -765,7 +765,7 @@ export default function App() {
   return (
     <div className="app">
       <aside className="rail">
-        <div className="rail-brand" title="CrikApp Admin">
+        <div className="rail-brand" title="ActiScore Admin">
           <BrandMark size={24} />
         </div>
         <nav className="rail-nav" aria-label="Admin sections">
@@ -796,7 +796,7 @@ export default function App() {
       <div className="shell">
         <header className="topbar">
           <div className="crumbs">
-            <span className="crumb-brand">CrikApp</span>
+            <span className="crumb-brand">ActiScore</span>
             <span className="crumb-sep">/</span>
             <span className="crumb-current">{meta.label}</span>
           </div>

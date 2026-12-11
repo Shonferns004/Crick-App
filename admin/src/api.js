@@ -2,7 +2,9 @@ const BASE_KEY = 'crikapp_admin_base';
 const KEY_KEY = 'crikapp_admin_key';
 
 export function defaultBase() {
-  return localStorage.getItem(BASE_KEY) || 'https://crikapp-api.onrender.com';
+  return (
+    localStorage.getItem(BASE_KEY) || 'https://ticker.acticossportsandevents.com'
+  );
 }
 
 export function savedKey() {

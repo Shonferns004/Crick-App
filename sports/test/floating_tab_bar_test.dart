@@ -1,5 +1,5 @@
-import 'package:cricket_app/ui/floating_tab_bar.dart';
-import 'package:cricket_app/ui/theme.dart';
+import 'package:actiscore/ui/floating_tab_bar.dart';
+import 'package:actiscore/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

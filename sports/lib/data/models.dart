@@ -181,7 +181,7 @@ class Match {
     required this.tossWinnerId,
     required this.tossDecision,
     this.venue = '',
-    this.tournament = 'CrikApp League',
+    this.tournament = 'ActiScore League',
     this.overlaySlug = '',
     this.overlayName = '',
     this.status = MatchStatus.setup,
@@ -255,7 +255,7 @@ class Match {
       orElse: () => TossDecision.bat,
     ),
     venue: (m['venue'] as String?) ?? '',
-    tournament: (m['tournament'] as String?) ?? 'CrikApp League',
+    tournament: (m['tournament'] as String?) ?? 'ActiScore League',
     overlaySlug: (m['overlay_slug'] as String?) ?? '',
     overlayName: (m['overlay_name'] as String?) ?? '',
     status: MatchStatus.values.firstWhere(
