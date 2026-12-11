@@ -237,8 +237,8 @@ class _HomeScreenState extends State<HomeScreen>
           color: AppColors.red,
           title: '$nameA vs $nameB',
           body: current == null
-              ? 'Match in progress — tap to continue scoring'
-              : '${current.text} (${current.overs} ov) · tap to continue',
+              ? 'Match in progress â€” tap to continue scoring'
+              : '${current.text} (${current.overs} ov) Â· tap to continue',
           live: true,
           onTap: () {
             Navigator.of(context).pop();
@@ -256,7 +256,7 @@ class _HomeScreenState extends State<HomeScreen>
           color: AppColors.green,
           title: '$nameA vs $nameB',
           body: m.resultText.isEmpty
-              ? 'Match completed — scorecard ready'
+              ? 'Match completed â€” scorecard ready'
               : m.resultText,
           onTap: () {
             Navigator.of(context).pop();
@@ -551,7 +551,7 @@ class _HomeScreenState extends State<HomeScreen>
 
         Future<void> copySupportEmail() async {
           await Clipboard.setData(
-            const ClipboardData(text: 'support@crikapp.app'),
+            const ClipboardData(text: 'support@acticossportsandevents.com'),
           );
           if (!mounted) return;
           ScaffoldMessenger.of(
@@ -661,7 +661,7 @@ class _HomeScreenState extends State<HomeScreen>
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      'support@crikapp.app',
+                                      'support@acticossportsandevents.com',
                                       style: TextStyle(
                                         fontSize: 12,
                                         color: scheme.onSurfaceVariant,
@@ -999,7 +999,7 @@ class _HomeScreenState extends State<HomeScreen>
         '${resultDateLabel(match.createdAt)}  |  ${match.overs} Ov.'
         '${match.venue.isEmpty ? '' : '  |  ${match.venue}'}';
     final top =
-        '${match.venue.isEmpty ? 'Local ground' : match.venue}  ·  '
+        '${match.venue.isEmpty ? 'Local ground' : match.venue}  Â·  '
         '${teamA?.shortName ?? 'A'} vs ${teamB?.shortName ?? 'B'}';
 
     return Container(
@@ -1623,7 +1623,7 @@ class _HomeScreenState extends State<HomeScreen>
                     Text(
                       needsTeams
                           ? 'Add two squads to begin'
-                          : 'Ball by ball · works offline',
+                          : 'Ball by ball Â· works offline',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

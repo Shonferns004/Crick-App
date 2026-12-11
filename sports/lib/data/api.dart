@@ -7,6 +7,13 @@ const String kApiBaseUrl = String.fromEnvironment(
   defaultValue: 'https://ticker.acticossportsandevents.com',
 );
 
+/// Public web base used for share and invite links (no trailing slash).
+/// Override at build time: --dart-define=PUBLIC_BASE=https://example.com
+const String kPublicBaseUrl = String.fromEnvironment(
+  'PUBLIC_BASE',
+  defaultValue: 'https://ticker.acticossportsandevents.com',
+);
+
 /// Backend endpoints, baked into the app so there is nothing to configure.
 ///
 /// The server can be reached on more than one address depending on which

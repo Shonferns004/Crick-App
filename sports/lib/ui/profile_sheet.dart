@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/api.dart';
 import '../data/discovery_api.dart';
 import '../state/app_state.dart';
 import 'blocked_accounts_screen.dart';
@@ -525,7 +526,7 @@ class _ProfileSheetState extends State<ProfileSheet> {
                     ),
                     _InfoSection(
                       title: 'Running a live stream with OBS',
-                      body: 'Open the overlay URL as a browser source at 1920×1080 and keep the ticker fed from the admin panel.',
+                      body: 'Open the overlay URL as a browser source at 1920Ã—1080 and keep the ticker fed from the admin panel.',
                     ),
                     _InfoSection(
                       title: 'Building a club page',
@@ -556,7 +557,7 @@ class _ProfileSheetState extends State<ProfileSheet> {
                     ),
                     _InfoSection(
                       title: 'Data requests',
-                      body: 'Contact support@crikapp.app to request a copy or deletion of your data.',
+                      body: 'Contact support@acticossportsandevents.com to request a copy or deletion of your data.',
                     ),
                   ],
                 ),
@@ -606,7 +607,7 @@ class _ProfileSheetState extends State<ProfileSheet> {
                     ),
                     _InfoSection(
                       title: 'Refunds',
-                      body: 'Contact support@crikapp.app for billing questions or a refund request.',
+                      body: 'Contact support@acticossportsandevents.com for billing questions or a refund request.',
                     ),
                     _InfoSection(
                       title: 'Fair use',
@@ -983,12 +984,12 @@ class _ProfileSheetState extends State<ProfileSheet> {
             Text('Email'),
             SizedBox(height: 4),
             SelectableText(
-              'support@crikapp.app',
+              'support@acticossportsandevents.com',
               style: TextStyle(fontWeight: FontWeight.w700),
             ),
             SizedBox(height: 12),
             Text(
-              'We usually reply within 1–2 business days.',
+              'We usually reply within 1â€“2 business days.',
               style: TextStyle(fontSize: 12),
             ),
           ],
@@ -997,7 +998,7 @@ class _ProfileSheetState extends State<ProfileSheet> {
           TextButton(
             onPressed: () async {
               await Clipboard.setData(
-                const ClipboardData(text: 'support@crikapp.app'),
+                const ClipboardData(text: 'support@acticossportsandevents.com'),
               );
               if (dialogContext.mounted) Navigator.pop(dialogContext);
             },
@@ -1148,7 +1149,7 @@ class _ProfileSheetState extends State<ProfileSheet> {
 
   Future<void> _shareApp(BuildContext context, AppState state) async {
     final link =
-        'https://crikapp.app/invite/${Uri.encodeComponent(state.userName)}';
+        '$kPublicBaseUrl/invite/${Uri.encodeComponent(state.userName)}';
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(

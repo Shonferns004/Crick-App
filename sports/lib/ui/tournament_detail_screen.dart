@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/api.dart';
 import '../data/models.dart';
 import '../data/mvp_api.dart';
 import '../data/tournament_api.dart';
@@ -100,7 +101,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
   }
 
   Future<void> _share() async {
-    final link = 'https://crikapp.app/t/${_tournament.id}';
+    final link = '$kPublicBaseUrl/t/${_tournament.id}';
     await Clipboard.setData(ClipboardData(text: link));
     if (!mounted) return;
     _snack('Tournament link copied');
@@ -303,7 +304,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${_matches.length} match${_matches.length == 1 ? '' : 'es'} · ${_tournament.category}',
+                  '${_matches.length} match${_matches.length == 1 ? '' : 'es'} Â· ${_tournament.category}',
                   style: TextStyle(
                     fontSize: 10.5,
                     color: scheme.onSurfaceVariant,
@@ -386,7 +387,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
             FilledButton.icon(
               onPressed: () {
                 Clipboard.setData(
-                  const ClipboardData(text: 'support@crikapp.app'),
+                  const ClipboardData(text: 'support@acticossportsandevents.com'),
                 );
                 Navigator.pop(sheetContext);
                 _snack('Support email copied');
@@ -504,7 +505,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                   _dayLabel(match.createdAt),
                   '${match.overs} Ov',
                   if (match.venue.isNotEmpty) match.venue,
-                ].join(' · '),
+                ].join(' Â· '),
                 maxLines: 2,
                 style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
               ),
@@ -824,7 +825,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
             .map(
               (row) => (
                 name: row.name,
-                detail: '${row.wickets} wkts · ${row.economyText} econ',
+                detail: '${row.wickets} wkts Â· ${row.economyText} econ',
               ),
             )
       else if (mode == 2)
@@ -837,7 +838,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
             .map(
               (row) => (
                 name: row.name,
-                detail: '${row.runs} runs · ${row.strikeRateText} SR',
+                detail: '${row.runs} runs Â· ${row.strikeRateText} SR',
               ),
             ),
     ];

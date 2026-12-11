@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
+import '../data/api.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import 'start_match_shared.dart';
@@ -27,7 +28,7 @@ class _AddPlayersScreenState extends State<AddPlayersScreen> {
   String get _inviteLink {
     final id = widget.team.id;
     final suffix = id.length >= 6 ? id.substring(0, 6) : id;
-    return 'https://crikapp.app/invite/'
+    return '$kPublicBaseUrl/invite/'
         '${widget.team.shortName.toLowerCase()}-$suffix';
   }
 

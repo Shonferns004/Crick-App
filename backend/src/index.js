@@ -133,6 +133,12 @@ app.get('/output/:mode/:matchId', (req, res, next) => {
   res.redirect(302, `/overlay/?${query}`);
 });
 
+// Share links copied from the app: /invite/<x>, /p/<handle>, /t/<id>.
+// The app owns the data, so these just explain how to open it.
+app.get(['/invite/:id', '/p/:handle', '/t/:id'], (_req, res) => {
+  res.sendFile(join(__dirname, '..', 'public', 'share.html'));
+});
+
 // Short OBS link: /<slug>/<match-id>
 // New matches use a 7-digit id, so the whole URL stays tiny in OBS.
 app.get('/:slug/:matchId', async (req, res, next) => {
