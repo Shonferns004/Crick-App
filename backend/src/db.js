@@ -200,6 +200,7 @@ export async function initDb() {
     '006_match_ticker.sql',
     '007_whatsapp.sql',
     '008_rebrand.sql',
+    '009_replay.sql',
   ]) {
     await pool.query(readFileSync(join(migrationsDir, file), 'utf8'));
   }

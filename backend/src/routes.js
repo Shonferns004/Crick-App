@@ -12,6 +12,7 @@ import { badgeApi, awardMatch } from './badges.js';
 import { loadMvpConfig } from './mvp_config.js';
 import { buildMatchNotes, enrichWithAi } from './match_notes.js';
 import { aggregateMvp, computeMatchMvp } from './mvp.js';
+import { replayEngine } from './replay/engine.js';
 import {
   getWhatsAppStatus,
   logoutWhatsApp,
@@ -25,6 +26,47 @@ import {
 } from './whatsapp.js';
 
 export const api = Router();
+
+// Replay engine persistence + transport. `broadcast` is hoisted, so the engine
+// can fan replay status/control events through the existing SSE stream.
+replayEngine.configure({
+  broadcast: (matchId, payload, event) => broadcast(matchId, payload, event),
+  persistClip: async (clip) => {
+    try {
+      await q(
+        `INSERT INTO replay_clips
+           (id, match_id, ball_event_id, event_type, camera, speed, path, duration_ms, engine, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [
+          clip.id,
+          clip.matchId,
+          clip.ballEventId || null,
+          clip.eventType || '',
+          clip.camera || '',
+          Number(clip.speed || 1),
+          clip.path || '',
+          Number(clip.durationMs || 0),
+          clip.engine || '',
+          clip.createdAt || now(),
+        ],
+      );
+    } catch (err) {
+      console.error('[replay] clip persist failed:', err.message);
+    }
+  },
+  loadSettings: async () => {
+    const row = await one('SELECT settings FROM replay_settings WHERE id = $1', ['default']);
+    return row?.settings || null;
+  },
+  saveSettings: async (settings) => {
+    await q(
+      `INSERT INTO replay_settings (id, settings, updated_at)
+       VALUES ('default', $1::jsonb, $2)
+       ON CONFLICT (id) DO UPDATE SET settings = EXCLUDED.settings, updated_at = EXCLUDED.updated_at`,
+      [JSON.stringify(settings || {}), now()],
+    );
+  },
+});
 
 // Imported OBS overlay packages (HTML/CSS/JS, or Cricket Motion Studio exports).
 api.use(packageApi);
@@ -151,6 +193,83 @@ const requireScorerOrAdmin = (req, res, next) => {
   if (admin === ADMIN_KEY || syncKeyOk(req)) return next();
   return res.status(401).json({ error: 'invalid key' });
 };
+
+/* ----------------------------------------------------------------- replay */
+
+api.get('/replay/status', requireScorerOrAdmin, h(async (req, res) => {
+  await replayEngine.init();
+  res.json(replayEngine.status(req.query.matchId));
+}));
+
+api.get('/replay/settings', requireScorerOrAdmin, h(async (_req, res) => {
+  await replayEngine.init();
+  res.json({ settings: replayEngine.settings, engine: replayEngine.bridgeStatus() });
+}));
+
+api.patch('/replay/settings', requireScorerOrAdmin, h(async (req, res) => {
+  await replayEngine.init();
+  const settings = await replayEngine.updateSettings(req.body || {});
+  res.json({ ok: true, settings, engine: replayEngine.bridgeStatus() });
+}));
+
+api.post('/replay/start', requireScorerOrAdmin, h(async (req, res) => {
+  const body = req.body || {};
+  const matchId = String(body.matchId || req.query.matchId || '').trim();
+  if (!matchId) return res.status(400).json({ error: 'matchId is required', code: 'REPLAY_MATCH_REQUIRED' });
+  try {
+    const status = await replayEngine.start(matchId, body);
+    res.status(202).json(status);
+  } catch (err) {
+    res.status(err.status || 500).json({
+      error: err.message,
+      code: err.code || 'REPLAY_START_FAILED',
+      requestId: err.requestId || null,
+    });
+  }
+}));
+
+api.post('/replay/cancel', requireScorerOrAdmin, h(async (req, res) => {
+  const body = req.body || {};
+  const status = await replayEngine.cancel(body.matchId || req.query.matchId, body.requestId || req.query.requestId);
+  res.json(status);
+}));
+
+api.post('/replay/return-live', requireScorerOrAdmin, h(async (req, res) => {
+  const body = req.body || {};
+  const status = await replayEngine.returnLive(body.matchId || req.query.matchId, body.requestId || req.query.requestId);
+  res.json(status);
+}));
+
+/**
+ * Exact cut acknowledgement from the graphics renderer. OBS browser sources do
+ * not have an operator session, so each replay session carries a short-lived
+ * renderer token that the controller posts back.
+ */
+api.post('/replay/renderer', h(async (req, res) => {
+  const body = req.body || {};
+  const requestId = String(body.requestId || '').trim();
+  const session = requestId
+    ? replayEngine.sessions.get(requestId)
+    : replayEngine.activeSession(String(body.matchId || ''));
+  const admin = (req.headers['x-admin-key'] || req.query.adminKey) === ADMIN_KEY;
+  const tokenOk = Boolean(session && body.token && body.token === session.rendererToken);
+  if (!admin && !syncKeyOk(req) && !tokenOk) {
+    return res.status(401).json({ error: 'invalid renderer token' });
+  }
+  res.json(replayEngine.rendererEvent(body.matchId || session?.matchId, {
+    event: body.event,
+    requestId,
+    at: body.at,
+  }));
+}));
+
+api.get('/replay/clips', requireScorerOrAdmin, h(async (req, res) => {
+  const matchId = String(req.query.matchId || '').trim();
+  const rows = matchId
+    ? await many('SELECT * FROM replay_clips WHERE match_id = $1 ORDER BY created_at DESC LIMIT 100', [matchId])
+    : await many('SELECT * FROM replay_clips ORDER BY created_at DESC LIMIT 100');
+  res.json(rows);
+}));
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -1504,6 +1623,14 @@ api.post('/match', h(async (req, res) => {
   const quickView = snapshotView({ match, teams, players, innings, events, matchPlayers });
   if (quickView) broadcast(match.id, quickView);
 
+  // Which deliveries are new? Used to auto-prepare/broadcast a highlight once.
+  const priorEvents = new Set(
+    (await many(
+      'SELECT id FROM ball_events WHERE innings_id IN (SELECT id FROM innings WHERE match_id = $1)',
+      [match.id],
+    )).map((row) => row.id),
+  );
+
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -1667,6 +1794,29 @@ api.post('/match', h(async (req, res) => {
 
   const view = await liveView(await matchRow(match.id));
   broadcast(match.id, view);
+
+  // Auto-highlight: only the newest boundary/wicket in the snapshot, and only
+  // once. The replay engine dedupes by ball id.
+  const fresh = events
+    .filter((event) => !priorEvents.has(event.id))
+    .sort((a, b) => Number(a.seq ?? 0) - Number(b.seq ?? 0));
+  const latest = fresh.at(-1);
+  if (latest) {
+    const eventType = latest.isWicket
+      ? 'wicket'
+      : Number(latest.runsBat) === 6
+        ? 'six'
+        : Number(latest.runsBat) === 4
+          ? 'four'
+          : '';
+    if (eventType) {
+      replayEngine.noteDelivery(match.id, {
+        eventType,
+        ballId: latest.id,
+        seq: latest.seq,
+      });
+    }
+  }
   res.json(view);
 }));
 
@@ -1810,6 +1960,7 @@ async function manualScore(matchId, body = {}) {
   );
   const wicketType = isWicket ? String(body.wicketType || 'bowled') : null;
   const seq = Number(last?.seq ?? 0) + 1;
+  const eventId = newId('e_');
 
   await q(
     `INSERT INTO ball_events
@@ -1817,7 +1968,7 @@ async function manualScore(matchId, body = {}) {
         is_wicket, wicket_type, dismissed_player_id, fielder_id, created_at)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NULL,$13)`,
     [
-      newId('e_'), innings.id, seq, strikerId, nonStrikerId ?? null, bowlerId,
+      eventId, innings.id, seq, strikerId, nonStrikerId ?? null, bowlerId,
       runsBat, extraRuns, extraType, isWicket ? 1 : 0, wicketType,
       isWicket ? strikerId : null, now(),
     ],
@@ -1846,6 +1997,10 @@ async function manualScore(matchId, body = {}) {
 
   const view = await liveView(await matchRow(match.id));
   broadcast(match.id, view);
+  const replayType = isWicket ? 'wicket' : runsBat === 6 ? 'six' : runsBat === 4 ? 'four' : '';
+  if (replayType) {
+    replayEngine.noteDelivery(match.id, { eventType: replayType, ballId: eventId, seq });
+  }
   return view;
 }
 

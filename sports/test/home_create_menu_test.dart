@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('home plus button opens the create menu', (tester) async {
+  testWidgets('home plus button opens the iOS create menu', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.binding.setSurfaceSize(const Size(520, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -22,29 +22,23 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byTooltip('Create'));
+    await tester.tap(find.byTooltip('Start new match'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 260));
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 420));
 
-    final menu = find.byWidgetPredicate(
-      (widget) => widget is Material && widget.color == const Color(0xFF181A1E),
-    );
-    Finder menuText(String label) =>
-        find.descendant(of: menu, matching: find.text(label));
+    for (final label in [
+      'Start a Match',
+      'Create Tournament',
+      'Add a Team',
+      'Go Live',
+      'Post Update',
+    ]) {
+      expect(find.text(label), findsOneWidget, reason: '$label missing');
+    }
 
-    expect(menuText('Start a match'), findsOneWidget);
-    expect(menuText('Go live'), findsOneWidget);
-    expect(menuText('Add a tournament / series'), findsOneWidget);
-    expect(menuText('Add team'), findsOneWidget);
-    expect(menuText('Looking for'), findsOneWidget);
-    expect(menuText('Get help'), findsOneWidget);
-
-    await tester.tap(find.text('Get help'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
-
-    expect(find.text('support@crikapp.app'), findsOneWidget);
-    expect(find.text('Scoring a match'), findsOneWidget);
+    // The popover sits 240px wide under the plus button.
+    final menu = find.text('Start a Match');
+    expect(menu, findsOneWidget);
+    expect(tester.getRect(menu).right, lessThanOrEqualTo(520));
   });
 }

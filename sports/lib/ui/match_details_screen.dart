@@ -10,12 +10,24 @@ import '../state/app_state.dart';
 import 'city_picker_screen.dart';
 import 'scoring_screen.dart';
 import 'squad_sheet.dart';
+import 'staggered.dart';
 import 'start_match_shared.dart';
 
 class MatchDetailsScreen extends StatefulWidget {
-  const MatchDetailsScreen({super.key, required this.draft});
+  const MatchDetailsScreen({
+    super.key,
+    required this.draft,
+    this.staggered = false,
+    this.onBack,
+    this.embedded = false,
+    this.showTeamHeader = true,
+  });
 
   final StartMatchDraft draft;
+  final bool staggered;
+  final VoidCallback? onBack;
+  final bool embedded;
+  final bool showTeamHeader;
 
   @override
   State<MatchDetailsScreen> createState() => _MatchDetailsScreenState();
@@ -757,12 +769,44 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
+  Widget _section(int index, Widget child) {
+    if (!widget.staggered) return child;
+    return StaggeredEntrance(index: index, child: child);
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (widget.embedded) {
+      return FlowTheme(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.all(22),
+                child: Center(
+                  child: SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: flowTeal,
+                    ),
+                  ),
+                ),
+              )
+            else
+              _detailsList(),
+            _bottomActions(),
+          ],
+        ),
+      );
+    }
     return FlowTheme(
       child: Scaffold(
         appBar: FlowAppBar(
           title: 'Start a match',
+          onBack: widget.onBack,
           actions: [
             FlowCircleButton(
               icon: Icons.settings_outlined,
@@ -782,234 +826,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
                   ),
                 ),
               )
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 22),
-                children: [
-                  _teamHeader(),
-                  const SizedBox(height: 22),
-                  const FlowSectionTitle('Match officials'),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Selected officials get a WhatsApp message with the match details.',
-                    style: TextStyle(fontSize: 11, color: flowMuted),
-                  ),
-                  const SizedBox(height: 10),
-                  _officialsCard(),
-                  const SizedBox(height: 26),
-                  const FlowSectionTitle('Match type'),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final format in MatchFormat.values)
-                        FlowChoiceChip(
-                          label: format.label,
-                          selected: _draft.format == format,
-                          onTap: () => setState(() => _draft.format = format),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 22),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: FlowUnderlineField(
-                          label: 'No. of overs*',
-                          controller: _oversCtrl,
-                          keyboardType: TextInputType.number,
-                          onChanged: _syncOvers,
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: FlowUnderlineField(
-                          label: 'Overs per bowler',
-                          controller: _oversPerBowlerCtrl,
-                          keyboardType: TextInputType.number,
-                          onChanged: _syncOversPerBowler,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: _editPowerPlay,
-                      iconAlignment: IconAlignment.end,
-                      icon: const Icon(Icons.chevron_right_rounded, size: 18),
-                      label: Text('Power Play (${_draft.powerPlay} ov)'),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  FlowUnderlineTap(
-                    label: 'City / town*',
-                    value: _draft.city,
-                    showChevron: true,
-                    onTap: _pickCity,
-                  ),
-                  const SizedBox(height: 12),
-                  FlowUnderlineField(
-                    label: 'Ground*',
-                    controller: _groundCtrl,
-                    hint: 'Enter ground name',
-                    onChanged: (value) => _draft.ground = value,
-                  ),
-                  const SizedBox(height: 14),
-                  FlowUnderlineTap(
-                    label: 'Date and time',
-                    value: flowDateLabel(_draft.scheduledAt),
-                    onTap: _pickDateTime,
-                  ),
-                  const SizedBox(height: 24),
-                  const FlowSectionTitle('Ball type'),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final ball in BallType.values)
-                        FlowChoiceChip(
-                          label: ball.label,
-                          selected: _draft.ballType == ball,
-                          onTap: () => setState(() => _draft.ballType = ball),
-                          leading: Container(
-                            width: 10,
-                            height: 10,
-                            decoration: BoxDecoration(
-                              color: ball.color,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  if (_isPro) ...[
-                    const SizedBox(height: 24),
-                    Row(
-                      children: [
-                        const Expanded(
-                          child: FlowSectionTitle('Overlay theme'),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: flowTeal.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: const Text(
-                            'PRO',
-                            style: TextStyle(
-                              fontSize: 8.5,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.6,
-                              color: flowTeal,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'The OBS operator will receive only the selected theme link.',
-                      style: TextStyle(fontSize: 11, color: flowMuted),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        FlowChoiceChip(
-                          label: 'ActiScore built-in',
-                          selected: _draft.overlaySlug == 'builtin',
-                          onTap: () => setState(() {
-                            _draft.overlaySlug = 'builtin';
-                            _draft.overlayName = 'ActiScore built-in';
-                          }),
-                        ),
-                        for (final pkg in _overlayPackages)
-                          FlowChoiceChip(
-                            label: pkg.name,
-                            selected: _draft.overlaySlug == pkg.slug,
-                            onTap: () => setState(() {
-                              _draft.overlaySlug = pkg.slug;
-                              _draft.overlayName = pkg.name;
-                            }),
-                          ),
-                      ],
-                    ),
-                    if (_overlayLoading) ...[
-                      const SizedBox(height: 10),
-                      const Row(
-                        children: [
-                          SizedBox(
-                            width: 13,
-                            height: 13,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 1.8,
-                              color: flowTeal,
-                            ),
-                          ),
-                          SizedBox(width: 8),
-                          Text(
-                            'Loading overlay themes…',
-                            style: TextStyle(fontSize: 11, color: flowMuted),
-                          ),
-                        ],
-                      ),
-                    ] else if (_overlayPackages.isEmpty) ...[
-                      const SizedBox(height: 10),
-                      const FlowNotice(
-                        text:
-                            'No custom overlay themes are published yet. '
-                            'The built-in overlay will be used.',
-                      ),
-                    ],
-                  ],
-                  const SizedBox(height: 22),
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Wagon wheel',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            SizedBox(height: 3),
-                            Text(
-                              'Show wagon wheel for 1s, 2s and 3s',
-                              style: TextStyle(fontSize: 11, color: flowMuted),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Switch(
-                        value: _draft.wagonWheel,
-                        onChanged: (value) =>
-                            setState(() => _draft.wagonWheel = value),
-                      ),
-                    ],
-                  ),
-                  if (!_draft.canStart) ...[
-                    const SizedBox(height: 16),
-                    const FlowNotice(
-                      text:
-                          'Each team needs at least two selected players before '
-                          'you can start. Tap a Squad button to fix it.',
-                    ),
-                  ],
-                ],
-              ),
+            : _detailsList(),
         bottomNavigationBar: SafeArea(
           top: false,
           minimum: const EdgeInsets.fromLTRB(14, 8, 14, 12),
@@ -1061,6 +878,311 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _bottomActions() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: SizedBox(
+              height: 50,
+              child: OutlinedButton(
+                onPressed: _creating ? null : _schedule,
+                child: const Text(
+                  'Schedule match',
+                  maxLines: 1,
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: SizedBox(
+              height: 50,
+              child: FilledButton(
+                onPressed: _creating ? null : _nextToss,
+                child: _creating
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text(
+                        'Next (toss)',
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _detailsList() {
+    return ListView(
+      shrinkWrap: widget.embedded,
+      physics: widget.embedded ? const NeverScrollableScrollPhysics() : null,
+      padding: widget.embedded
+          ? EdgeInsets.zero
+          : const EdgeInsets.fromLTRB(16, 4, 16, 22),
+      children: [
+        if (widget.showTeamHeader) _section(0, _teamHeader()),
+        const SizedBox(height: 22),
+        _section(
+          1,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const FlowSectionTitle('Match officials'),
+              const SizedBox(height: 4),
+              const Text(
+                'Selected officials get a WhatsApp message with the match details.',
+                style: TextStyle(fontSize: 11, color: flowMuted),
+              ),
+              const SizedBox(height: 10),
+              _officialsCard(),
+            ],
+          ),
+        ),
+        const SizedBox(height: 26),
+        _section(
+          2,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const FlowSectionTitle('Match type'),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final format in MatchFormat.values)
+                    FlowChoiceChip(
+                      label: format.label,
+                      selected: _draft.format == format,
+                      onTap: () => setState(() => _draft.format = format),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 22),
+        _section(
+          3,
+          Column(
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: FlowUnderlineField(
+                      label: 'No. of overs*',
+                      controller: _oversCtrl,
+                      keyboardType: TextInputType.number,
+                      onChanged: _syncOvers,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: FlowUnderlineField(
+                      label: 'Overs per bowler',
+                      controller: _oversPerBowlerCtrl,
+                      keyboardType: TextInputType.number,
+                      onChanged: _syncOversPerBowler,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: _editPowerPlay,
+                  iconAlignment: IconAlignment.end,
+                  icon: const Icon(Icons.chevron_right_rounded, size: 18),
+                  label: Text('Power Play (${_draft.powerPlay} ov)'),
+                ),
+              ),
+              const SizedBox(height: 4),
+              FlowUnderlineTap(
+                label: 'City / town*',
+                value: _draft.city,
+                showChevron: true,
+                onTap: _pickCity,
+              ),
+              const SizedBox(height: 12),
+              FlowUnderlineField(
+                label: 'Ground*',
+                controller: _groundCtrl,
+                hint: 'Enter ground name',
+                onChanged: (value) => _draft.ground = value,
+              ),
+              const SizedBox(height: 14),
+              FlowUnderlineTap(
+                label: 'Date and time',
+                value: flowDateLabel(_draft.scheduledAt),
+                onTap: _pickDateTime,
+              ),
+              const SizedBox(height: 24),
+              const FlowSectionTitle('Ball type'),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final ball in BallType.values)
+                    FlowChoiceChip(
+                      label: ball.label,
+                      selected: _draft.ballType == ball,
+                      onTap: () => setState(() => _draft.ballType = ball),
+                      leading: Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: ball.color,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              if (_isPro) ...[
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    const Expanded(child: FlowSectionTitle('Overlay theme')),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: flowTeal.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Text(
+                        'PRO',
+                        style: TextStyle(
+                          fontSize: 8.5,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.6,
+                          color: flowTeal,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'The OBS operator will receive only the selected theme link.',
+                  style: TextStyle(fontSize: 11, color: flowMuted),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FlowChoiceChip(
+                      label: 'ActiScore built-in',
+                      selected: _draft.overlaySlug == 'builtin',
+                      onTap: () => setState(() {
+                        _draft.overlaySlug = 'builtin';
+                        _draft.overlayName = 'ActiScore built-in';
+                      }),
+                    ),
+                    for (final pkg in _overlayPackages)
+                      FlowChoiceChip(
+                        label: pkg.name,
+                        selected: _draft.overlaySlug == pkg.slug,
+                        onTap: () => setState(() {
+                          _draft.overlaySlug = pkg.slug;
+                          _draft.overlayName = pkg.name;
+                        }),
+                      ),
+                  ],
+                ),
+                if (_overlayLoading) ...[
+                  const SizedBox(height: 10),
+                  const Row(
+                    children: [
+                      SizedBox(
+                        width: 13,
+                        height: 13,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 1.8,
+                          color: flowTeal,
+                        ),
+                      ),
+                      SizedBox(width: 8),
+                      Text(
+                        'Loading overlay themes…',
+                        style: TextStyle(fontSize: 11, color: flowMuted),
+                      ),
+                    ],
+                  ),
+                ] else if (_overlayPackages.isEmpty) ...[
+                  const SizedBox(height: 10),
+                  const FlowNotice(
+                    text:
+                        'No custom overlay themes are published yet. '
+                        'The built-in overlay will be used.',
+                  ),
+                ],
+              ],
+              const SizedBox(height: 22),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Wagon wheel',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        SizedBox(height: 3),
+                        Text(
+                          'Show wagon wheel for 1s, 2s and 3s',
+                          style: TextStyle(fontSize: 11, color: flowMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Switch(
+                    value: _draft.wagonWheel,
+                    onChanged: (value) =>
+                        setState(() => _draft.wagonWheel = value),
+                  ),
+                ],
+              ),
+              if (!_draft.canStart) ...[
+                const SizedBox(height: 16),
+                const FlowNotice(
+                  text:
+                      'Each team needs at least two selected players before '
+                      'you can start. Tap a Squad button to fix it.',
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 

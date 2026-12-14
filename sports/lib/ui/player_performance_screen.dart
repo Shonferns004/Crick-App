@@ -175,9 +175,21 @@ class _PlayerPerformanceScreenState extends State<PlayerPerformanceScreen> {
                       padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
                       child: TextField(
                         autofocus: false,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           hintText: 'Search players',
-                          prefixIcon: Icon(Icons.search_rounded),
+                          prefixIcon: const Icon(Icons.search_rounded),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide.none,
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide.none,
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide.none,
+                          ),
                         ),
                         onChanged: (value) =>
                             setSheetState(() => query = value.trim()),

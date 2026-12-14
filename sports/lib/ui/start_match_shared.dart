@@ -594,10 +594,6 @@ class FlowChoiceChip extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected ? flowTeal.withValues(alpha: 0.16) : flowSurfaceLow,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected ? flowTeal : flowLine,
-            width: selected ? 1.2 : 1,
-          ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

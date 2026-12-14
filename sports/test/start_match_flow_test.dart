@@ -149,6 +149,6 @@ void main() {
     await tester.pumpWidget(_app(MatchTeamsScreen(draft: draft)));
     expect(find.text('Ju'), findsOneWidget);
     expect(find.text('Old'), findsOneWidget);
-    expect(find.text('Select squad'), findsNWidgets(2));
+    expect(find.text('Tap to change team'), findsNWidgets(2));
   });
 }

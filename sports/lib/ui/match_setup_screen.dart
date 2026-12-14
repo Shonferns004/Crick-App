@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'match_teams_screen.dart';
 import 'start_match_shared.dart';
+import 'theme.dart';
 
 class MatchSetupScreen extends StatefulWidget {
   const MatchSetupScreen({super.key});
@@ -28,65 +29,249 @@ class _MatchSetupScreenState extends State<MatchSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return FlowTheme(
-      child: Scaffold(
-        appBar: const FlowAppBar(),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 2, 16, 26),
-          children: [
-            const Text(
-              'Start a match',
-              style: TextStyle(
-                fontSize: 25,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.4,
-              ),
-            ),
-            const SizedBox(height: 5),
-            const Text(
-              'What are you scoring?',
-              style: TextStyle(fontSize: 13, color: flowMuted),
-            ),
-            const SizedBox(height: 20),
-            Row(
+    return Scaffold(
+      backgroundColor: AppColors.iosBg,
+      body: SafeArea(
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Column(
               children: [
+                _header(context),
                 Expanded(
-                  child: _ModeCard(
-                    icon: Icons.emoji_events_rounded,
-                    label: 'Tournament',
-                    selected: _mode == StartMatchMode.tournament,
-                    onTap: () =>
-                        setState(() => _mode = StartMatchMode.tournament),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                    children: [
+                      _modeSelector(),
+                      const SizedBox(height: 24),
+                      if (_mode == StartMatchMode.tournament)
+                        _tournamentsSection()
+                      else
+                        _individualInfo(),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _ModeCard(
-                    icon: Icons.handshake_rounded,
-                    label: 'Individual',
-                    selected: _mode == StartMatchMode.individual,
-                    onTap: () =>
-                        setState(() => _mode = StartMatchMode.individual),
-                  ),
-                ),
+                SafeArea(top: false, child: _footer(context)),
               ],
             ),
-            if (_mode == StartMatchMode.tournament) ...[
-              const SizedBox(height: 26),
-              const FlowSectionTitle('Your tournaments'),
-              const SizedBox(height: 10),
-              for (var i = 0; i < _tournaments.length; i++) ...[
-                _TournamentTile(
-                  tournament: _tournaments[i],
-                  selected: _selectedTournament == i,
-                  onTap: () => setState(() => _selectedTournament = i),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      decoration: const BoxDecoration(
+        color: AppColors.iosBg,
+        border: Border(bottom: BorderSide(color: Color(0x6638383A))),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: () => Navigator.of(context).maybePop(),
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.chevron_left_rounded,
+                        size: 24,
+                        color: AppColors.limeVolt,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Home',
+                        style: AppText.titleMd.copyWith(
+                          color: AppColors.limeVolt,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                if (i != _tournaments.length - 1) const SizedBox(height: 9),
-              ],
+              ),
+              const Spacer(),
+              const SizedBox(width: 40),
             ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Start a match',
+            style: AppText.displayLgMobile.copyWith(
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'What are you scoring?',
+            style: AppText.bodyMd.copyWith(color: AppColors.textMuted),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _modeSelector() {
+    return Row(
+      children: [
+        Expanded(
+          child: _ModeCard(
+            icon: Icons.emoji_events_rounded,
+            label: 'Tournament',
+            selected: _mode == StartMatchMode.tournament,
+            onTap: () => setState(() => _mode = StartMatchMode.tournament),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _ModeCard(
+            icon: Icons.handshake_rounded,
+            label: 'Individual',
+            selected: _mode == StartMatchMode.individual,
+            onTap: () => setState(() => _mode = StartMatchMode.individual),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _tournamentsSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              'Your tournaments',
+              style: AppText.headlineMd.copyWith(color: AppColors.textPrimary),
+            ),
+            const Spacer(),
+            Text(
+              '${_tournaments.length} active',
+              style: AppText.labelMd.copyWith(color: AppColors.textMuted),
+            ),
           ],
         ),
-        bottomNavigationBar: FlowBottomCta(label: 'Next', onPressed: _next),
+        const SizedBox(height: 12),
+        for (var i = 0; i < _tournaments.length; i++) ...[
+          _TournamentTile(
+            tournament: _tournaments[i],
+            selected: _selectedTournament == i,
+            onTap: () => setState(() => _selectedTournament = i),
+          ),
+          if (i != _tournaments.length - 1) const SizedBox(height: 12),
+        ],
+      ],
+    );
+  }
+
+  Widget _individualInfo() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.iosCard,
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        border: Border.all(color: AppColors.iosHairline),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: AppColors.limeVolt.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(AppRadii.lg),
+              border: Border.all(
+                color: AppColors.limeVolt.withValues(alpha: 0.3),
+              ),
+            ),
+            child: const Icon(
+              Icons.sports_cricket_rounded,
+              size: 20,
+              color: AppColors.limeVolt,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Quick individual match',
+                  style: AppText.titleMd.copyWith(color: AppColors.textPrimary),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Set up a friendly or practice match directly with your teams and custom overs.',
+                  style: AppText.bodySm.copyWith(color: AppColors.textMuted),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _footer(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      decoration: const BoxDecoration(
+        color: AppColors.iosBg,
+        border: Border(top: BorderSide(color: Color(0x6638383A))),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Material(
+            color: AppColors.limeVolt,
+            borderRadius: BorderRadius.circular(AppRadii.full),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppRadii.full),
+              onTap: _next,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 14,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      'Next',
+                      style: AppText.titleMd.copyWith(
+                        color: AppColors.onLimeVolt,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 17,
+                      color: AppColors.onLimeVolt,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            width: 128,
+            height: 6,
+            decoration: BoxDecoration(
+              color: AppColors.textPrimary.withValues(alpha: 0.3),
+              borderRadius: BorderRadius.circular(AppRadii.full),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -107,57 +292,65 @@ class _ModeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-        padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 10),
-        decoration: BoxDecoration(
-          color: selected ? flowTeal.withValues(alpha: 0.10) : flowSurface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: selected ? flowTeal : flowLine,
-            width: selected ? 1.4 : 1,
-          ),
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      curve: Curves.easeOut,
+      decoration: BoxDecoration(
+        color: selected ? AppColors.iosCardElevated : AppColors.iosCard,
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        border: Border.all(
+          color: selected ? AppColors.limeVolt : AppColors.iosHairline,
+          width: selected ? 2 : 1,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              width: 78,
-              height: 78,
-              decoration: BoxDecoration(
-                color: selected
-                    ? flowTeal.withValues(alpha: 0.22)
-                    : flowSurfaceHigh,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Icon(
-                icon,
-                size: 38,
-                color: selected ? flowTeal : flowMuted,
-              ),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadii.xl),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? AppColors.limeVolt.withValues(alpha: 0.15)
+                        : AppColors.iosCardElevated,
+                    borderRadius: BorderRadius.circular(AppRadii.lg),
+                    border: Border.all(
+                      color: selected
+                          ? AppColors.limeVolt.withValues(alpha: 0.3)
+                          : AppColors.iosHairline,
+                    ),
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 24,
+                    color: selected ? AppColors.limeVolt : AppColors.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.titleMd.copyWith(color: AppColors.textPrimary),
+                ),
+              ],
             ),
-            const SizedBox(height: 14),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 14.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                color: selected ? flowText : flowMuted,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
+
+enum _MarkAccent { blue, red, neutral }
 
 class _TournamentTile extends StatelessWidget {
   const _TournamentTile({
@@ -172,87 +365,121 @@ class _TournamentTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.fromLTRB(9, 9, 12, 9),
-        decoration: BoxDecoration(
-          color: flowSurface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected ? flowTeal : flowLine,
-            width: selected ? 1.3 : 1,
-          ),
+    final accent = tournament.accent;
+    final markColor = accent == _MarkAccent.red
+        ? AppColors.onLiveRedContainer
+        : AppColors.textPrimary;
+    final markBackground = switch (accent) {
+      _MarkAccent.blue => AppColors.teamBlue.withValues(alpha: 0.25),
+      _MarkAccent.red => AppColors.liveRedContainer,
+      _MarkAccent.neutral => AppColors.iosCardElevated,
+    };
+    final markBorder = switch (accent) {
+      _MarkAccent.blue => AppColors.teamBlue.withValues(alpha: 0.4),
+      _MarkAccent.red => AppColors.onLiveRedContainer.withValues(alpha: 0.3),
+      _MarkAccent.neutral => AppColors.iosHairline,
+    };
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      curve: Curves.easeOut,
+      decoration: BoxDecoration(
+        color: selected ? AppColors.iosCardElevated : AppColors.iosCard,
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        border: Border.all(
+          color: selected ? AppColors.limeVolt : AppColors.iosHairline,
+          width: selected ? 2 : 1,
         ),
-        child: Row(
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: tournament.color,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
-              ),
-              child: Text(
-                tournament.mark,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.2,
-                ),
-              ),
-            ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tournament.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      height: 1.2,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.1,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadii.xl),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: markBackground,
+                    borderRadius: BorderRadius.circular(AppRadii.lg),
+                    border: Border.all(color: markBorder),
+                  ),
+                  child: Text(
+                    tournament.mark,
+                    style: TextStyle(
+                      fontFamily: AppFonts.mono,
+                      fontSize: tournament.largeMark ? 15 : 12,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.3,
+                      color: markColor,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    tournament.city,
-                    style: const TextStyle(fontSize: 10.5, color: flowMuted),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              width: 21,
-              height: 21,
-              decoration: BoxDecoration(
-                color: selected ? flowTeal : Colors.transparent,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: selected ? flowTeal : flowMuted,
-                  width: 1.3,
                 ),
-              ),
-              child: selected
-                  ? const Icon(
-                      Icons.check_rounded,
-                      size: 13,
-                      color: Colors.white,
-                    )
-                  : null,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tournament.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.titleMd.copyWith(
+                          color: AppColors.textPrimary,
+                          height: 1.25,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.location_on_rounded,
+                            size: 13,
+                            color: AppColors.textMuted,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            tournament.city,
+                            style: AppText.bodySm.copyWith(
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: selected ? AppColors.limeVolt : Colors.transparent,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: selected
+                          ? AppColors.limeVolt
+                          : AppColors.iosHairline,
+                      width: 2,
+                    ),
+                  ),
+                  child: selected
+                      ? const Icon(
+                          Icons.check_rounded,
+                          size: 16,
+                          color: AppColors.onLimeVolt,
+                        )
+                      : null,
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -260,12 +487,19 @@ class _TournamentTile extends StatelessWidget {
 }
 
 class _TournamentPreview {
-  const _TournamentPreview(this.name, this.city, this.mark, this.color);
+  const _TournamentPreview(
+    this.name,
+    this.city,
+    this.mark, {
+    this.accent = _MarkAccent.blue,
+    this.largeMark = false,
+  });
 
   final String name;
   final String city;
   final String mark;
-  final Color color;
+  final _MarkAccent accent;
+  final bool largeMark;
 }
 
 const _tournaments = [
@@ -273,9 +507,19 @@ const _tournaments = [
     'TRIVAB BAPL 3.0 (WARMUP-UP MATCHES)',
     'Mumbai',
     'T20',
-    Color(0xFF173A5A),
+    largeMark: true,
   ),
-  _TournamentPreview('BAPL CORPORATE CUP', 'Mumbai', 'BAPL', Color(0xFF14315B)),
-  _TournamentPreview('TRIVAB BAPL 3.0', 'Mumbai', 'TRIV', Color(0xFF6B1B24)),
-  _TournamentPreview('BAPL CORPORATE CUP', 'Mumbai', 'BAPL', Color(0xFF1C2430)),
+  _TournamentPreview('BAPL CORPORATE CUP', 'Mumbai', 'BAPL'),
+  _TournamentPreview(
+    'TRIVAB BAPL 3.0',
+    'Mumbai',
+    'TRIV',
+    accent: _MarkAccent.red,
+  ),
+  _TournamentPreview(
+    'BAPL CORPORATE CUP',
+    'Mumbai',
+    'BAPL',
+    accent: _MarkAccent.neutral,
+  ),
 ];

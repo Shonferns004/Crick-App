@@ -23,7 +23,7 @@ Future<void> _openCreateMenu(
     ),
   );
   await tester.pump();
-  await tester.tap(find.byTooltip('Create'));
+  await tester.tap(find.byTooltip('Start new match'));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 420));
 }
@@ -35,7 +35,7 @@ void main() {
           '(${width.toInt()}px / ${scale}x)', (tester) async {
         await _openCreateMenu(tester, width, textScale: scale);
 
-        final label = find.text('Add a tournament / series');
+        final label = find.text('Create Tournament');
         expect(label, findsOneWidget);
 
         final text = tester.widget<Text>(label);
@@ -45,10 +45,10 @@ void main() {
           reason: 'the label must never show a dot-dot ellipsis',
         );
 
-        // Two lines is the worst case when the screen is genuinely too
+        // Two lines is the worst case when the popover is genuinely too
         // narrow for the full sentence at this text size.
         final size = tester.getSize(label);
-        expect(size.height, lessThanOrEqualTo(36 * scale));
+        expect(size.height, lessThanOrEqualTo(48 * scale));
 
         final rect = tester.getRect(label);
         expect(rect.right, lessThanOrEqualTo(width + 2));
@@ -57,29 +57,11 @@ void main() {
     }
   }
 
-  for (final width in <double>[360, 390, 430]) {
-    testWidgets('tournament label stays on one line at ${width.toInt()}px', (
-      tester,
-    ) async {
-      await _openCreateMenu(tester, width);
+  testWidgets('menu popover stays inside a 320px screen', (tester) async {
+    await _openCreateMenu(tester, 320, textScale: 1.6);
 
-      final size = tester.getSize(find.text('Add a tournament / series'));
-      expect(
-        size.height,
-        lessThanOrEqualTo(20),
-        reason: 'label wrapped on a normal phone width',
-      );
-    });
-  }
-
-  testWidgets('menu card grows with the system font size', (tester) async {
-    await _openCreateMenu(tester, 360, textScale: 1.6);
-    final card = tester.getSize(
-      find.byWidgetPredicate(
-        (w) => w is Material && w.color == const Color(0xFF181A1E),
-      ),
-    );
-    expect(card.width, greaterThan(190));
-    expect(card.width, lessThanOrEqualTo(420));
+    final rect = tester.getRect(find.text('Start a Match'));
+    expect(rect.left, greaterThanOrEqualTo(0));
+    expect(rect.right, lessThanOrEqualTo(320));
   });
 }

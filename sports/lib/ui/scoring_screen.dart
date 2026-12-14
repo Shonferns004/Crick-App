@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data/api_client.dart';
 import '../data/models.dart';
+import '../data/replay_api.dart';
 import '../domain/scoring_engine.dart';
 import '../state/app_state.dart';
 import '../state/match_controller.dart';
@@ -41,6 +42,11 @@ class _ScoringScreenState extends State<ScoringScreen> {
   List<RemoteOverlayPackage> _overlayPackages = const [];
   Future<List<RemoteOverlayPackage>>? _overlayPackagesFuture;
 
+  ReplayStatus? _replay;
+  Timer? _replayPoll;
+  bool _replayBusy = false;
+  double _replaySpeed = 1;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -53,12 +59,18 @@ class _ScoringScreenState extends State<ScoringScreen> {
       _controller!.addListener(_onController);
       _controller!.load().then((_) => _afterLoad());
       unawaited(_warmOverlayPackages());
+      unawaited(_pollReplay());
+      _replayPoll = Timer.periodic(
+        const Duration(seconds: 2),
+        (_) => unawaited(_pollReplay()),
+      );
     }
   }
 
   @override
   void dispose() {
     _batterCardTimer?.cancel();
+    _replayPoll?.cancel();
     _controller?.removeListener(_onController);
     _controller?.dispose();
     super.dispose();
@@ -92,6 +104,58 @@ class _ScoringScreenState extends State<ScoringScreen> {
     if (!mounted) return;
     if (!identical(packages, _overlayPackages)) {
       setState(() => _overlayPackages = packages);
+    }
+  }
+
+  Future<void> _pollReplay() async {
+    try {
+      final status = await ReplayApi().status(widget.matchId);
+      if (mounted) setState(() => _replay = status);
+    } catch (_) {
+      if (mounted) setState(() => _replay = ReplayStatus.disconnected(widget.matchId));
+    }
+  }
+
+  Future<void> _startReplay({String eventType = ''}) async {
+    if (_replayBusy) return;
+    setState(() => _replayBusy = true);
+    try {
+      final status = await ReplayApi().start(
+        matchId: widget.matchId,
+        eventType: eventType,
+        speed: _replaySpeed,
+        camera: _replay?.camera ?? 'auto',
+        bufferSeconds: _replay?.bufferSeconds ?? 30,
+      );
+      if (mounted) setState(() => _replay = status);
+    } catch (err) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Replay: $err')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _replayBusy = false);
+    }
+  }
+
+  Future<void> _cancelReplay() async {
+    if (_replayBusy) return;
+    setState(() => _replayBusy = true);
+    try {
+      final status = await ReplayApi().cancel(
+        widget.matchId,
+        requestId: _replay?.requestId,
+      );
+      if (mounted) setState(() => _replay = status);
+    } catch (err) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Replay: $err')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _replayBusy = false);
     }
   }
 
@@ -859,6 +923,17 @@ class _ScoringScreenState extends State<ScoringScreen> {
           _BowlerCard(bowler: s.currentBowler, name: c.nameOf(s.bowlerId)),
           const SizedBox(height: 14),
           _ThisOver(events: c.events, state: s),
+          const SizedBox(height: 12),
+          _ReplayCard(
+            status: _replay,
+            speed: _replaySpeed,
+            busy: _replayBusy,
+            onSpeed: (value) => setState(() => _replaySpeed = value),
+            onReplay: () => unawaited(_startReplay()),
+            onBoundary: () => unawaited(_startReplay(eventType: 'four')),
+            onWicket: () => unawaited(_startReplay(eventType: 'wicket')),
+            onCancel: () => unawaited(_cancelReplay()),
+          ),
           const SizedBox(height: 18),
           if (s.isComplete)
             Card(
@@ -1194,7 +1269,7 @@ class _ThisOver extends StatelessWidget {
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: inOver.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 6),
+            separatorBuilder: (_, _) => const SizedBox(width: 6),
             itemBuilder: (context, i) {
               final e = inOver[i];
               final isBoundary =
@@ -1496,8 +1571,8 @@ class _SelectionSheetState extends State<_SelectionSheet> {
                 .map(
                   (id) => DropdownMenuItem(
                     value: id,
-                    child: Text(_name(id)),
                     enabled: id != _nonStriker,
+                    child: Text(_name(id)),
                   ),
                 )
                 .toList(),
@@ -1511,8 +1586,8 @@ class _SelectionSheetState extends State<_SelectionSheet> {
                 .map(
                   (id) => DropdownMenuItem(
                     value: id,
-                    child: Text(_name(id)),
                     enabled: id != _striker,
+                    child: Text(_name(id)),
                   ),
                 )
                 .toList(),
@@ -1541,6 +1616,134 @@ class _SelectionSheetState extends State<_SelectionSheet> {
             child: const Text('Confirm'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ReplayCard extends StatelessWidget {
+  const _ReplayCard({
+    required this.status,
+    required this.speed,
+    required this.busy,
+    required this.onSpeed,
+    required this.onReplay,
+    required this.onBoundary,
+    required this.onWicket,
+    required this.onCancel,
+  });
+
+  final ReplayStatus? status;
+  final double speed;
+  final bool busy;
+  final ValueChanged<double> onSpeed;
+  final VoidCallback onReplay;
+  final VoidCallback onBoundary;
+  final VoidCallback onWicket;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = status;
+    final connected = s?.connected ?? false;
+    final phase = s?.phase ?? 'idle';
+    final scheme = Theme.of(context).colorScheme;
+    final statusColor = !connected
+        ? scheme.outline
+        : (s?.playing == true ? scheme.error : scheme.primary);
+    final clipSeconds = ((s?.clipDurationMs ?? 0) / 1000).toStringAsFixed(1);
+    final active = s?.busy ?? false;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.replay_circle_filled, size: 20, color: statusColor),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Automatic replay',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    connected ? phase : 'disconnected',
+                    style: TextStyle(
+                      color: statusColor,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              connected
+                  ? '${s?.engineLabel ?? s?.engine ?? 'Video engine'} · ${s?.message ?? ''}'
+                  : 'No video engine. Start the local bridge on the OBS/vMix PC.',
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+            ),
+            if (s?.error != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                s!.error!,
+                style: TextStyle(fontSize: 12, color: scheme.error),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                FilledButton.icon(
+                  onPressed: connected && !busy && !active ? onReplay : null,
+                  icon: const Icon(Icons.replay, size: 18),
+                  label: const Text('Replay last ball'),
+                ),
+                OutlinedButton(
+                  onPressed: connected && !busy && !active ? onBoundary : null,
+                  child: const Text('Boundary'),
+                ),
+                OutlinedButton(
+                  onPressed: connected && !busy && !active ? onWicket : null,
+                  child: const Text('Wicket'),
+                ),
+                ChoiceChip(
+                  label: const Text('Normal'),
+                  selected: speed >= 0.99,
+                  onSelected: (_) => onSpeed(1),
+                ),
+                ChoiceChip(
+                  label: const Text('Slow motion'),
+                  selected: speed < 0.99,
+                  onSelected: (_) => onSpeed(0.5),
+                ),
+                OutlinedButton.icon(
+                  onPressed: busy ? null : onCancel,
+                  icon: const Icon(Icons.stop_circle_outlined, size: 18),
+                  label: const Text('Cancel'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Buffer ${s?.bufferSeconds ?? 30}s · clip ${clipSeconds}s · auto ${s?.autoHighlight ?? 'broadcast'}',
+              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+            ),
+          ],
+        ),
       ),
     );
   }

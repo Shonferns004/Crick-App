@@ -27,6 +27,48 @@
   let tickerManuallyHidden = false;
   const behaviorByKey = new Map();
   const durationByKey = new Map();
+  let replayRequest = null;
+  let hasReplayGraphics = false;
+
+  function postReplayControl(data) {
+    if (!rendererFrame.contentWindow) return;
+    try {
+      rendererFrame.contentWindow.postMessage(
+        {
+          type: 'crikapp:replay',
+          phase: data.phase,
+          graphic: data.graphic,
+          requestId: data.requestId,
+          token: data.rendererToken,
+          speed: data.speed,
+          camera: data.camera,
+          clipDurationMs: data.clipDurationMs,
+          error: data.error,
+        },
+        '*',
+      );
+    } catch (_) {
+      /* iframe not ready yet */
+    }
+  }
+
+  function showReplayPhase(data) {
+    document.body.classList.remove('overlay-off');
+    clearTimeout(revertTimer);
+    clearTimeout(swapTimer);
+    rendererFrame.classList.remove('inactive');
+    rendererFrame.classList.remove('switching');
+    if (!hasReplayGraphics) {
+      // Older packages only have the legacy replay watermark. Keep the video
+      // engine working and show the watermark instead of a blank graphic.
+      if (data.phase === 'in') {
+        showKey('replay', { transient: true, duration: 6500 });
+      }
+      return;
+    }
+    currentKey = data.graphic || currentKey;
+    postReplayControl(data);
+  }
 
   function isTransient(key) {
     const behavior = behaviorByKey.get(String(key));
@@ -38,6 +80,8 @@
       value === 'player-intro' ||
       value === 'toss' ||
       value === 'replay' ||
+      value === 'replay-in' ||
+      value === 'replay-out' ||
       value.startsWith('event-') ||
       value.includes('intro') ||
       value.includes('result') ||
@@ -215,6 +259,7 @@
         graphics.forEach(function (graphic) {
           behaviorByKey.set(String(graphic.key), graphic.behavior);
           durationByKey.set(String(graphic.key), Number(graphic.duration) || 0);
+          if (graphic.key === 'replay-in') hasReplayGraphics = true;
         });
         const ticker =
           graphics.find(function (graphic) {
@@ -294,10 +339,52 @@
         /* ignore malformed control messages */
       }
     });
+    source.addEventListener('replay-control', function (event) {
+      try {
+        const data = JSON.parse(event.data);
+        if (!data || !data.phase) return;
+        replayRequest = {
+          requestId: data.requestId,
+          token: data.rendererToken,
+          matchId,
+          phase: data.phase,
+        };
+        if (data.phase === 'live') {
+          showReplayPhase(data);
+          replayRequest = null;
+          return;
+        }
+        showReplayPhase(data);
+      } catch (_) {
+        /* ignore malformed replay messages */
+      }
+    });
     source.onerror = function () {
       /* EventSource reconnects automatically. */
     };
   }
+
+  // The renderer emits the exact cut point; relay it to the backend so the
+  // local OBS/vMix bridge switches video while the transition covers.
+  window.addEventListener('message', function (event) {
+    const data = event.data || {};
+    if (data.type !== 'cms:replay-switch' && data.type !== 'cms:live-switch') return;
+    if (!replayRequest || !replayRequest.requestId) return;
+    fetch('/api/replay/renderer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        matchId,
+        requestId: replayRequest.requestId,
+        event: data.type,
+        token: replayRequest.token,
+        at: data.at,
+      }),
+      keepalive: true,
+    }).catch(function () {
+      /* the backend also has a scheduled cut-point fallback */
+    });
+  });
 
   loadPackage();
   subscribe();

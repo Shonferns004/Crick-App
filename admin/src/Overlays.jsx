@@ -196,6 +196,8 @@ export default function Overlays({ base, notify, mode, onModeChange }) {
   }, [overlays, setup.packageSlug]);
 
   const selected = overlays.find((item) => item.id === selectedId) || null;
+  const hasReplaySequence = Array.isArray(selected?.manifest?.graphics)
+    && selected.manifest.graphics.some((graphic) => graphic && graphic.key === 'replay-in');
   const graphics = useMemo(() => {
     const list = Array.isArray(selected?.manifest?.graphics) ? selected.manifest.graphics : [];
     const rank = (g) => {
@@ -418,7 +420,41 @@ export default function Overlays({ base, notify, mode, onModeChange }) {
         method: 'POST',
         body: JSON.stringify({ graphic: 'replay', transient: true, hold: false, duration: 5000 }),
       });
-      notify('Replay overlay sent', 'The watermark clears after 5 seconds.');
+      notify('Replay sequence sent', 'Replay IN, overlay and return to live run on the graphics package.');
+    } catch (err) {
+      notify(err.message);
+    } finally {
+      setReplayBusy(false);
+    }
+  };
+
+  const sendReplayStage = async (graphic) => {
+    if (!matchId) {
+      notify('Pick a match before cueing replay');
+      return;
+    }
+    setReplayBusy(true);
+    try {
+      const hold = graphic === 'replay-overlay';
+      await api(base, `/matches/${matchId}/graphic`, {
+        method: 'POST',
+        body: JSON.stringify({
+          graphic,
+          transient: !hold,
+          hold,
+          duration: hold ? 6500 : graphic === 'replay-in' ? 3200 : 2600,
+        }),
+      });
+      notify(
+        graphic === 'replay-in'
+          ? 'Replay IN cued'
+          : graphic === 'replay-overlay'
+            ? 'Replay overlay is live'
+            : 'Replay OUT cued',
+        graphic === 'replay-overlay'
+          ? 'The overlay holds until you cue Replay OUT.'
+          : 'The graphics package runs its transition and cut point.',
+      );
     } catch (err) {
       notify(err.message);
     } finally {
@@ -591,6 +627,19 @@ export default function Overlays({ base, notify, mode, onModeChange }) {
                       <Icon name="play" />
                       Replay
                     </button>
+                    {hasReplaySequence && (
+                      <>
+                        <button className="btn" onClick={() => void sendReplayStage('replay-in')} disabled={!matchId || replayBusy} title="Run the Replay IN stinger">
+                          Replay IN
+                        </button>
+                        <button className="btn" onClick={() => void sendReplayStage('replay-overlay')} disabled={!matchId || replayBusy} title="Show the transparent replay overlay">
+                          Overlay
+                        </button>
+                        <button className="btn" onClick={() => void sendReplayStage('replay-out')} disabled={!matchId || replayBusy} title="Return to the live camera">
+                          Replay OUT
+                        </button>
+                      </>
+                    )}
                     <button className="btn btn-primary" onClick={() => setLarge(true)} disabled={!previewUrl}>
                       <Icon name="external" />
                       Open large

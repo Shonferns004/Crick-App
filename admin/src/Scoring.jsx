@@ -9,6 +9,9 @@ export default function Scoring({ base, notify }) {
   const [busy, setBusy] = useState(false);
   const [connected, setConnected] = useState(false);
   const [replayBusy, setReplayBusy] = useState(false);
+  const [replay, setReplay] = useState(null);
+  const [replaySettings, setReplaySettings] = useState(null);
+  const [replaySpeed, setReplaySpeed] = useState(1);
 
   const loadMatches = useCallback(async () => {
     try {
@@ -52,6 +55,29 @@ export default function Scoring({ base, notify }) {
     check();
     const timer = setInterval(check, 15000);
     return () => { cancelled = true; clearInterval(timer); };
+  }, [base]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const status = await api(base, `/replay/status?matchId=${encodeURIComponent(matchId || '')}`);
+        if (!cancelled) setReplay(status);
+      } catch (err) {
+        if (!cancelled) setReplay((prev) => ({ ...(prev || {}), connected: false, error: err.message }));
+      }
+    };
+    load();
+    const timer = setInterval(load, 2000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [base, matchId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    api(base, '/replay/settings')
+      .then((res) => { if (!cancelled) setReplaySettings(res.settings); })
+      .catch(() => {});
+    return () => { cancelled = true; };
   }, [base]);
 
   const score = async (payload) => {
@@ -115,19 +141,62 @@ export default function Scoring({ base, notify }) {
     }
   }
 
-  async function replay() {
+  async function startReplay(eventType = '', speed = replaySpeed) {
     if (!matchId) return;
     setReplayBusy(true);
     try {
-      await api(base, `/matches/${matchId}/graphic`, {
+      const status = await api(base, '/replay/start', {
         method: 'POST',
-        body: JSON.stringify({ graphic: 'replay', transient: true, hold: false, duration: 5000 }),
+        body: JSON.stringify({
+          matchId,
+          eventType,
+          speed,
+          camera: replay?.camera || replaySettings?.camera || 'auto',
+          bufferSeconds: replaySettings?.bufferSeconds || replay?.bufferSeconds || 30,
+          saveHighlight: true,
+        }),
       });
-      notify('Replay overlay sent', 'The replay clears after 5 seconds.');
+      setReplay(status);
+      notify(
+        'Replay started',
+        status?.connected
+          ? `${status.engineLabel || status.engine} · ${status.phase}`
+          : 'Waiting for the local video bridge.',
+      );
+    } catch (err) {
+      notify('Replay failed', err.message);
+    } finally {
+      setReplayBusy(false);
+    }
+  }
+
+  async function cancelReplay() {
+    if (!matchId) return;
+    setReplayBusy(true);
+    try {
+      const status = await api(base, '/replay/cancel', {
+        method: 'POST',
+        body: JSON.stringify({ matchId, requestId: replay?.requestId }),
+      });
+      setReplay(status);
+      notify('Replay cancelled', 'Returning to live.');
     } catch (err) {
       notify(err.message);
     } finally {
       setReplayBusy(false);
+    }
+  }
+
+  async function updateReplaySettings(patch) {
+    try {
+      const res = await api(base, '/replay/settings', {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+      setReplaySettings(res.settings);
+      notify('Replay settings saved');
+    } catch (err) {
+      notify(err.message);
     }
   }
 
@@ -278,10 +347,6 @@ export default function Scoring({ base, notify }) {
           <div className="panel-head">
             <h2 className="panel-title">Scoring console</h2>
             <div className="panel-actions">
-              <button className="btn btn-sm" onClick={() => void replay()} disabled={!matchId || replayBusy}>
-                <Icon name="play" />
-                Replay
-              </button>
               {current && <span className={`badge ${current.status}`}>{current.status}</span>}
             </div>
           </div>
@@ -328,6 +393,147 @@ export default function Scoring({ base, notify }) {
           </div>
         </section>
       </div>
+
+      <section className="panel" style={{ marginTop: 18 }}>
+        <div className="panel-head">
+          <div>
+            <h2 className="panel-title">Automatic video replay</h2>
+            <p className="panel-sub">
+              One click runs Replay IN, the recorded clip with the transparent overlay, then Replay OUT and the live camera.
+            </p>
+          </div>
+          <div className="panel-actions">
+            <span className={`status-pill ${replay?.connected ? 'ok' : 'bad'}`}>
+              {replay?.connected ? (replay.engineLabel || replay.engine || 'Video engine ready') : 'No video engine'}
+            </span>
+            <span className={`badge ${replay?.phase === 'playing' ? 'live' : replay?.phase === 'error' ? 'setup' : ''}`}>
+              {replay?.phase || 'idle'}
+            </span>
+          </div>
+        </div>
+        <div className="panel-body">
+          <div className="scoring-top">
+            <div className="field">
+              <span className="field-label">Replay last ball</span>
+              <div className="page-actions">
+                <button className="btn btn-sm btn-primary" onClick={() => void startReplay('')} disabled={!matchId || replayBusy || !replay?.connected}>
+                  <Icon name="play" /> Replay
+                </button>
+                <button className="btn btn-sm" onClick={() => void startReplay('four')} disabled={!matchId || replayBusy || !replay?.connected}>Boundary</button>
+                <button className="btn btn-sm" onClick={() => void startReplay('wicket')} disabled={!matchId || replayBusy || !replay?.connected}>Wicket</button>
+              </div>
+            </div>
+            <div className="field">
+              <span className="field-label">Playback</span>
+              <div className="page-actions">
+                <button className={`btn btn-sm ${replaySpeed === 1 ? 'btn-primary' : ''}`} onClick={() => setReplaySpeed(1)}>Normal</button>
+                <button className={`btn btn-sm ${replaySpeed === 0.5 ? 'btn-primary' : ''}`} onClick={() => setReplaySpeed(0.5)}>Slow motion</button>
+              </div>
+            </div>
+            <div className="field">
+              <span className="field-label">Safety</span>
+              <div className="page-actions">
+                <button className="btn btn-sm btn-danger" onClick={() => void cancelReplay()} disabled={!matchId || replayBusy}>
+                  Cancel replay
+                </button>
+                <button className="btn btn-sm" onClick={() => void cancelReplay()} disabled={!matchId || replayBusy}>
+                  Return to live
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="chase-strip">
+            <div className="chase-item">
+              <span className="chase-label">Clip</span>
+              <b>{replay?.clipDurationMs ? `${(replay.clipDurationMs / 1000).toFixed(1)}s` : '—'}</b>
+            </div>
+            <div className="chase-item">
+              <span className="chase-label">Buffer</span>
+              <b>{replaySettings?.bufferSeconds ?? replay?.bufferSeconds ?? 30}s</b>
+            </div>
+            <div className="chase-item">
+              <span className="chase-label">Speed</span>
+              <b>{replaySpeed === 0.5 ? '0.5×' : '1×'}</b>
+            </div>
+            <div className="chase-item">
+              <span className="chase-label">Auto highlight</span>
+              <b>{replaySettings?.autoHighlight || 'broadcast'}</b>
+            </div>
+          </div>
+
+          {replay?.error && (
+            <p className="hint" style={{ color: '#a41e32', marginTop: 10 }}>
+              {replay.error.message || replay.error}
+            </p>
+          )}
+          {!replay?.connected && (
+            <p className="hint" style={{ marginTop: 10 }}>
+              Start the local bridge on the OBS/vMix PC, then confirm <code>BACKEND_URL</code> and <code>REPLAY_BRIDGE_TOKEN</code>.
+              Replay is disabled until the video engine reports ready.
+            </p>
+          )}
+
+          <div className="console-section" style={{ marginTop: 14 }}>
+            <h3 className="console-title">Replay settings</h3>
+            <div className="key-grid keys-4">
+              <label className="field">
+                <span className="field-label">Buffer</span>
+                <select
+                  value={replaySettings?.bufferSeconds ?? 30}
+                  onChange={(e) => void updateReplaySettings({ bufferSeconds: Number(e.target.value) })}
+                >
+                  {[15, 30, 60, 120].map((value) => <option key={value} value={value}>{value}s</option>)}
+                </select>
+              </label>
+              <label className="field">
+                <span className="field-label">Auto highlight</span>
+                <select
+                  value={replaySettings?.autoHighlight ?? 'broadcast'}
+                  onChange={(e) => void updateReplaySettings({ autoHighlight: e.target.value })}
+                >
+                  <option value="broadcast">Prepare + auto-broadcast</option>
+                  <option value="prepare">Prepare only</option>
+                  <option value="off">Off</option>
+                </select>
+              </label>
+              <label className="field">
+                <span className="field-label">Auto delay (ms)</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="15000"
+                  step="500"
+                  value={replaySettings?.autoDelayMs ?? 4500}
+                  onChange={(e) => setReplaySettings((prev) => ({ ...(prev || {}), autoDelayMs: Number(e.target.value) }))}
+                  onBlur={(e) => void updateReplaySettings({ autoDelayMs: Number(e.target.value) })}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">Cut-in / cut-out (ms)</span>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    type="number"
+                    min="100"
+                    step="100"
+                    value={replaySettings?.switchInMs ?? 1400}
+                    onChange={(e) => setReplaySettings((prev) => ({ ...(prev || {}), switchInMs: Number(e.target.value) }))}
+                    onBlur={(e) => void updateReplaySettings({ switchInMs: Number(e.target.value) })}
+                  />
+                  <input
+                    type="number"
+                    min="100"
+                    step="100"
+                    value={replaySettings?.switchOutMs ?? 800}
+                    onChange={(e) => setReplaySettings((prev) => ({ ...(prev || {}), switchOutMs: Number(e.target.value) }))}
+                    onBlur={(e) => void updateReplaySettings({ switchOutMs: Number(e.target.value) })}
+                  />
+                </div>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

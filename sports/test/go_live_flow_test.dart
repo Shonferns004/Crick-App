@@ -25,11 +25,11 @@ void main() {
   testWidgets('home plus menu Go live opens the chooser', (tester) async {
     await _pump(tester);
 
-    await tester.tap(find.byTooltip('Create'));
+    await tester.tap(find.byTooltip('Start new match'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    await tester.tap(find.text('Go live').last);
+    await tester.tap(find.text('Go Live').last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
 

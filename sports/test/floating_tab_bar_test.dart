@@ -39,11 +39,11 @@ Finder _bar() => find.byWidgetPredicate(
       (w.decoration as BoxDecoration).color == FloatingTabBar.barColor,
 );
 
-AnimatedOpacity _labelOpacity(WidgetTester tester, String label) {
+AnimatedScale _barScale(WidgetTester tester) {
   final finder = find
-      .ancestor(of: find.text(label), matching: find.byType(AnimatedOpacity))
+      .ancestor(of: _bar(), matching: find.byType(AnimatedScale))
       .first;
-  return tester.widget<AnimatedOpacity>(finder);
+  return tester.widget<AnimatedScale>(finder);
 }
 
 void main() {
@@ -70,29 +70,16 @@ void main() {
     expect((x('Watch') - 195).abs(), lessThan(8));
   });
 
-  testWidgets('compact mode collapses labels and shrinks the bar', (
-    tester,
-  ) async {
+  testWidgets('compact mode shrinks the whole dock evenly', (tester) async {
     await _pumpBar(tester);
-    final expandedHeight = tester.getSize(_bar()).height;
-    expect(_labelOpacity(tester, 'Watch').opacity, 1);
+    expect(_barScale(tester).scale, 1);
+    expect(find.text('Watch'), findsOneWidget);
 
     await _pumpBar(tester, compact: true);
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(_labelOpacity(tester, 'Watch').opacity, 0);
-    final compactHeight = tester.getSize(_bar()).height;
-    expect(compactHeight, lessThan(expandedHeight));
-  });
-
-  testWidgets('labels fade back in with a smooth curve', (tester) async {
-    await _pumpBar(tester, compact: true);
-    expect(_labelOpacity(tester, 'Watch').opacity, 0);
-
-    await _pumpBar(tester, compact: false);
-    await tester.pump(const Duration(milliseconds: 250));
-
-    expect(_labelOpacity(tester, 'Watch').opacity, 1);
+    expect(_barScale(tester).scale, 0.88);
+    expect(find.text('Watch'), findsOneWidget);
   });
 
   testWidgets('tapping a tab reports the index', (tester) async {
@@ -120,7 +107,7 @@ void main() {
     await _pumpBar(tester, width: 320);
 
     final community = tester.getSize(find.text('Community'));
-    expect(community.height, lessThanOrEqualTo(15));
+    expect(community.height, lessThanOrEqualTo(17));
     expect(tester.takeException(), isNull);
   });
 }

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'start_match_shared.dart';
+import 'theme.dart';
 
 class CityPickerScreen extends StatefulWidget {
   const CityPickerScreen({super.key, this.selected});
@@ -98,88 +98,179 @@ class _CityPickerScreenState extends State<CityPickerScreen> {
         .where((city) => query.isEmpty || city.toLowerCase().contains(query))
         .toList();
 
-    return FlowTheme(
-      child: Scaffold(
-        appBar: const FlowAppBar(title: 'Select city'),
-        body: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-              child: TextField(
-                controller: _search,
-                autofocus: false,
-                onChanged: (value) => setState(() => _query = value),
-                style: const TextStyle(fontSize: 14),
-                decoration: InputDecoration(
-                  hintText: 'Search',
-                  prefixIcon: const Icon(
-                    Icons.search_rounded,
-                    size: 20,
-                    color: flowMuted,
-                  ),
-                  suffixIcon: _query.isEmpty
-                      ? null
-                      : IconButton(
-                          onPressed: () {
-                            _search.clear();
-                            setState(() => _query = '');
-                          },
-                          icon: const Icon(
-                            Icons.close_rounded,
-                            size: 18,
-                            color: flowMuted,
+    return Scaffold(
+      backgroundColor: AppColors.iosBg,
+      body: SafeArea(
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Column(
+              children: [
+                _header(context),
+                Expanded(
+                  child: cities.isEmpty
+                      ? Center(
+                          child: Text(
+                            'No city found',
+                            style: AppText.bodySm.copyWith(
+                              color: AppColors.textMuted,
+                            ),
                           ),
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+                          itemCount: cities.length,
+                          separatorBuilder: (_, _) => Divider(
+                            height: 1,
+                            thickness: 1,
+                            color: AppColors.iosHairline.withValues(alpha: 0.5),
+                          ),
+                          itemBuilder: (context, index) {
+                            final city = cities[index];
+                            return _CityRow(
+                              city: city,
+                              selected: city == widget.selected,
+                              onTap: () => Navigator.of(context).pop(city),
+                            );
+                          },
                         ),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      decoration: const BoxDecoration(
+        color: AppColors.iosBg,
+        border: Border(bottom: BorderSide(color: Color(0x6638383A))),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Material(
+                color: AppColors.iosCard,
+                shape: const CircleBorder(),
+                child: Tooltip(
+                  message: 'Back',
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => Navigator.of(context).maybePop(),
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.iosHairline),
+                      ),
+                      child: const Icon(
+                        Icons.chevron_left_rounded,
+                        size: 20,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Center(
+                  child: Text(
+                    'Select city',
+                    style: AppText.headlineMd.copyWith(
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 40),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _search,
+            onChanged: (value) => setState(() => _query = value),
+            textInputAction: TextInputAction.search,
+            style: AppText.bodyMd.copyWith(color: AppColors.textPrimary),
+            cursorColor: AppColors.limeVolt,
+            decoration: InputDecoration(
+              isDense: true,
+              filled: true,
+              fillColor: AppColors.iosCard,
+              hintText: 'Search',
+              hintStyle: AppText.bodyMd.copyWith(color: AppColors.textMuted),
+              prefixIcon: const Icon(
+                Icons.search_rounded,
+                size: 20,
+                color: AppColors.textMuted,
+              ),
+              prefixIconConstraints: const BoxConstraints(
+                minWidth: 44,
+                minHeight: 42,
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 10,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppRadii.full),
+                borderSide: BorderSide.none,
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppRadii.full),
+                borderSide: BorderSide.none,
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppRadii.full),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CityRow extends StatelessWidget {
+  const _CityRow({
+    required this.city,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String city;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                city,
+                style: AppText.titleMd.copyWith(
+                  color: selected ? AppColors.limeVolt : AppColors.textPrimary,
                 ),
               ),
             ),
-            Expanded(
-              child: cities.isEmpty
-                  ? const Center(
-                      child: Text(
-                        'No city found',
-                        style: TextStyle(color: flowMuted, fontSize: 13),
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                      itemCount: cities.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (context, index) {
-                        final city = cities[index];
-                        final selected = city == widget.selected;
-                        return InkWell(
-                          onTap: () => Navigator.of(context).pop(city),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    city,
-                                    style: TextStyle(
-                                      fontSize: 14.5,
-                                      fontWeight: selected
-                                          ? FontWeight.w700
-                                          : FontWeight.w400,
-                                      color: selected ? flowTeal : flowText,
-                                    ),
-                                  ),
-                                ),
-                                if (selected)
-                                  const Icon(
-                                    Icons.check_rounded,
-                                    size: 18,
-                                    color: flowTeal,
-                                  ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-            ),
+            if (selected)
+              const Icon(
+                Icons.check_rounded,
+                size: 17,
+                color: AppColors.limeVolt,
+              ),
           ],
         ),
       ),

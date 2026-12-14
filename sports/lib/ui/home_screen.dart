@@ -1,8 +1,6 @@
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../data/discovery_api.dart';
 import '../data/models.dart';
@@ -12,7 +10,7 @@ import '../state/app_state.dart';
 import 'community_screen.dart';
 import 'discover_screen.dart';
 import 'go_live_chooser.dart';
-import 'profile_sheet.dart';
+import 'profile_screen.dart';
 import 'match_center_screen.dart';
 import 'match_setup_screen.dart';
 import 'matches_screen.dart';
@@ -34,39 +32,40 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-enum _HomeCreateAction {
-  startMatch,
-  goLive,
-  tournament,
-  addTeam,
-  addFriends,
-  looking,
-  help,
-}
+enum _HomeCreateAction { startMatch, tournament, addTeam, goLive, postUpdate }
 
-/// Shared by the measuring pass and the menu rows so the width always fits.
-const _createMenuLabelStyle = TextStyle(
-  fontSize: 13,
-  fontWeight: FontWeight.w500,
-  height: 1.2,
-  letterSpacing: 0,
-);
-
-const _createMenuItems = <(String, _HomeCreateAction)>[
-  ('Start a match', _HomeCreateAction.startMatch),
-  ('Go live', _HomeCreateAction.goLive),
-  ('Add a tournament / series', _HomeCreateAction.tournament),
-  ('Add team', _HomeCreateAction.addTeam),
-  ('Add friends', _HomeCreateAction.addFriends),
-  ('Looking for', _HomeCreateAction.looking),
-  ('Get help', _HomeCreateAction.help),
+const _createMenuItems = <(String, _HomeCreateAction, IconData, Color)>[
+  (
+    'Start a Match',
+    _HomeCreateAction.startMatch,
+    Icons.sports_cricket_rounded,
+    AppColors.limeVolt,
+  ),
+  (
+    'Create Tournament',
+    _HomeCreateAction.tournament,
+    Icons.emoji_events_rounded,
+    AppColors.textPrimary,
+  ),
+  (
+    'Add a Team',
+    _HomeCreateAction.addTeam,
+    Icons.groups_rounded,
+    AppColors.textPrimary,
+  ),
+  (
+    'Go Live',
+    _HomeCreateAction.goLive,
+    Icons.videocam_rounded,
+    AppColors.liveRed,
+  ),
+  (
+    'Post Update',
+    _HomeCreateAction.postUpdate,
+    Icons.edit_square,
+    AppColors.textPrimary,
+  ),
 ];
-
-/// The exact style the rows render with, so measuring and layout agree.
-TextStyle _createMenuStyle(ThemeData theme) =>
-    (theme.textTheme.bodyMedium ?? const TextStyle()).merge(
-      _createMenuLabelStyle,
-    );
 
 class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
@@ -76,7 +75,6 @@ class _HomeScreenState extends State<HomeScreen>
   bool _createMenuOpen = false;
   List<Match> _matches = [];
   List<Team> _teams = [];
-  List<Player> _players = [];
   Set<String> _followingTeamIds = {};
   List<SocialPost> _feed = [];
   Map<String, Map<String, LiveScore>> _scores = {};
@@ -127,11 +125,7 @@ class _HomeScreenState extends State<HomeScreen>
     final app = AppScope.of(context);
     final repo = app.repository;
     final token = app.session?.token;
-    final results = await Future.wait([
-      repo.getMatches(),
-      repo.getTeams(),
-      repo.getPlayers(),
-    ]);
+    final results = await Future.wait([repo.getMatches(), repo.getTeams()]);
     final matches = results[0] as List<Match>;
     final feed = await SocialStore().posts();
     final followingTeamIds = <String>{};
@@ -161,7 +155,6 @@ class _HomeScreenState extends State<HomeScreen>
     setState(() {
       _matches = matches;
       _teams = results[1] as List<Team>;
-      _players = results[2] as List<Player>;
       _followingTeamIds = followingTeamIds;
       _feed = feed.take(2).toList();
       _scores = scores;
@@ -194,7 +187,7 @@ class _HomeScreenState extends State<HomeScreen>
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
         final curved = CurvedAnimation(
           parent: animation,
-          curve: const _MenuSpringCurve(),
+          curve: const Cubic(0.22, 1.15, 0.36, 1),
           reverseCurve: Curves.easeInCubic,
         );
         return SlideTransition(
@@ -209,14 +202,7 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _openProfileSheet() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: false,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.55),
-      builder: (_) => const ProfileSheet(),
-    );
+    await _open(const ProfileScreen());
   }
 
   Future<void> _showNotifications() async {
@@ -401,46 +387,18 @@ class _HomeScreenState extends State<HomeScreen>
     final anchorContext = _createAnchorKey.currentContext;
     if (anchorContext == null) return;
     final anchor = anchorContext.findRenderObject();
-    final overlay = Overlay.of(context).context.findRenderObject();
-    if (anchor is! RenderBox || overlay is! RenderBox) return;
-
-    // Size the menu from its longest label so nothing wraps, and cap it to the
-    // screen so it stays readable on small phones and doesn't stretch on big
-    // ones.
-    final textScaler = MediaQuery.textScalerOf(context);
-    final labelStyle = _createMenuStyle(Theme.of(context));
-    var widest = 0.0;
-    for (final item in _createMenuItems) {
-      final painter = TextPainter(
-        text: TextSpan(text: item.$1, style: labelStyle),
-        textDirection: TextDirection.ltr,
-        textScaler: textScaler,
-        maxLines: 1,
-      )..layout();
-      widest = math.max(widest, painter.width);
-      painter.dispose();
-    }
-    final availableWidth = math.max(150.0, overlay.size.width - 8);
-    final maxWidth = math.min(420.0, availableWidth);
-    final menuWidth = (widest + 26)
-        .clamp(math.min(190.0, maxWidth), maxWidth)
-        .toDouble();
+    final overlayRender = Overlay.of(context).context.findRenderObject();
+    if (anchor is! RenderBox || overlayRender is! RenderBox) return;
 
     final reduceMotion =
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    final topLeft = anchor.localToGlobal(Offset.zero, ancestor: overlay);
-    final maxLeft = (overlay.size.width - menuWidth - 8).clamp(
-      8.0,
-      double.infinity,
-    );
-    // Fit the menu to the top-right corner, under the plus icon.
-    final left = (overlay.size.width - menuWidth - 8)
-        .clamp(8.0, maxLeft)
+    const menuWidth = 240.0;
+    final topLeft = anchor.localToGlobal(Offset.zero, ancestor: overlayRender);
+    final left = (topLeft.dx + anchor.size.width - menuWidth)
+        .clamp(8.0, overlayRender.size.width - menuWidth - 8)
         .toDouble();
-    const gap = 2.0;
+    const gap = 8.0;
     final top = topLeft.dy + anchor.size.height + gap;
-    // Grow downwards from the top edge instead of sideways from the right.
-    final menuOrigin = Offset(menuWidth / 2, 0);
 
     setState(() => _createMenuOpen = true);
     _HomeCreateAction? action;
@@ -452,7 +410,7 @@ class _HomeScreenState extends State<HomeScreen>
         barrierColor: Colors.transparent,
         transitionDuration: reduceMotion
             ? Duration.zero
-            : const Duration(milliseconds: 300),
+            : const Duration(milliseconds: 340),
         pageBuilder: (dialogContext, animation, secondaryAnimation) {
           return _CreateMenuCard(
             animation: animation,
@@ -464,10 +422,15 @@ class _HomeScreenState extends State<HomeScreen>
         },
         transitionBuilder:
             (dialogContext, animation, secondaryAnimation, child) {
-              final spring = CurvedAnimation(
+              final pop = CurvedAnimation(
                 parent: animation,
-                curve: const _MenuSpringCurve(),
+                curve: const Cubic(0.22, 1.15, 0.36, 1),
                 reverseCurve: Curves.easeInCubic,
+              );
+              final fade = CurvedAnimation(
+                parent: animation,
+                curve: const Interval(0, 0.65, curve: Curves.easeOut),
+                reverseCurve: Curves.easeIn,
               );
               return Stack(
                 children: [
@@ -476,35 +439,21 @@ class _HomeScreenState extends State<HomeScreen>
                     top: top,
                     width: menuWidth,
                     child: AnimatedBuilder(
-                      animation: spring,
+                      animation: animation,
                       child: child,
                       builder: (context, menuChild) {
-                        final value = spring.value;
-                        final progress = value.clamp(0.0, 1.0);
-                        final scale = 0.06 + 0.94 * value;
-                        final blur = (1 - progress) * 2.4;
-                        final offsetY = (1 - progress) * -18;
-                        Widget content = Opacity(
-                          opacity: progress,
+                        final scaleValue = pop.value;
+                        return Opacity(
+                          opacity: fade.value.clamp(0.0, 1.0),
                           child: Transform.translate(
-                            offset: Offset(0, offsetY),
+                            offset: Offset(0, (1 - scaleValue) * -10),
                             child: Transform.scale(
-                              scale: scale,
-                              origin: menuOrigin,
+                              scale: 0.82 + 0.18 * scaleValue,
+                              alignment: Alignment.topRight,
                               child: menuChild,
                             ),
                           ),
                         );
-                        if (blur > 0.05) {
-                          content = ImageFiltered(
-                            imageFilter: ui.ImageFilter.blur(
-                              sigmaX: blur,
-                              sigmaY: blur,
-                            ),
-                            child: content,
-                          );
-                        }
-                        return content;
                       },
                     ),
                   ),
@@ -522,190 +471,16 @@ class _HomeScreenState extends State<HomeScreen>
     switch (action) {
       case _HomeCreateAction.startMatch:
         _open(const MatchSetupScreen(), fromBottom: true);
-      case _HomeCreateAction.goLive:
-        showGoLive(context);
       case _HomeCreateAction.tournament:
         _open(const TournamentsScreen(), fromBottom: true);
       case _HomeCreateAction.addTeam:
         _open(const TeamsScreen(), fromBottom: true);
-      case _HomeCreateAction.addFriends:
-        _open(const DiscoverScreen(), fromBottom: true);
-      case _HomeCreateAction.looking:
-        _open(const CommunityScreen(initialTab: 1), fromBottom: true);
-      case _HomeCreateAction.help:
-        _showHelp();
+      case _HomeCreateAction.goLive:
+        showGoLive(context);
+      case _HomeCreateAction.postUpdate:
+        _open(const CommunityScreen(), fromBottom: true);
     }
   }
-
-  Future<void> _showHelp() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheetContext) {
-        final scheme = Theme.of(sheetContext).colorScheme;
-        void go(Widget page) {
-          Navigator.of(sheetContext).pop();
-          _open(page, fromBottom: true);
-        }
-
-        Future<void> copySupportEmail() async {
-          await Clipboard.setData(
-            const ClipboardData(text: 'support@acticossportsandevents.com'),
-          );
-          if (!mounted) return;
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('Support email copied')));
-        }
-
-        return ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.82,
-          ),
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            child: Container(
-              color: scheme.surfaceContainer,
-              child: SafeArea(
-                top: false,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
-                        child: const Text(
-                          'Get help',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                        child: Text(
-                          'Quick answers, or reach the ActiScore team.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                      _CreateListTile(
-                        icon: Icons.sports_cricket_rounded,
-                        color: AppColors.red,
-                        title: 'Scoring a match',
-                        subtitle: 'Set up teams, toss and score ball by ball',
-                        onTap: () => go(const MatchSetupScreen()),
-                      ),
-                      _CreateListTile(
-                        icon: Icons.podcasts_rounded,
-                        color: AppColors.amber,
-                        title: 'Go live / OBS',
-                        subtitle: 'Stream from the camera or a browser source',
-                        onTap: () {
-                          Navigator.of(sheetContext).pop();
-                          showGoLive(context);
-                        },
-                      ),
-                      _CreateListTile(
-                        icon: Icons.groups_rounded,
-                        color: AppColors.teal,
-                        title: 'Teams & squads',
-                        subtitle: 'Add players and manage roles',
-                        onTap: () => go(const TeamsScreen()),
-                      ),
-                      _CreateListTile(
-                        icon: Icons.emoji_events_rounded,
-                        color: const Color(0xFF7B61FF),
-                        title: 'Tournaments & series',
-                        subtitle: 'Leagues, fixtures and points tables',
-                        onTap: () => go(const TournamentsScreen()),
-                      ),
-                      _CreateListTile(
-                        icon: Icons.person_search_rounded,
-                        color: AppColors.amber,
-                        title: 'Community & looking for',
-                        subtitle: 'Find players, umpires or a ground',
-                        onTap: () => go(const CommunityScreen(initialTab: 1)),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 6),
-                        child: Container(
-                          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-                          decoration: BoxDecoration(
-                            color: scheme.surfaceContainerHighest.withValues(
-                              alpha: 0.45,
-                            ),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.support_agent_rounded,
-                                color: scheme.primary,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      'Still stuck?',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      'support@acticossportsandevents.com',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: copySupportEmail,
-                                child: const Text('Copy'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Match? get _featuredMatch {
-    for (final m in _matches) {
-      if (m.status == MatchStatus.live) return m;
-    }
-    for (final m in _matches) {
-      if (m.status == MatchStatus.setup) return m;
-    }
-    return _matches.isEmpty ? null : _matches.first;
-  }
-
-  (String, Color) _matchStatus(Match match) => switch (match.status) {
-    MatchStatus.live => ('Live', AppColors.red),
-    MatchStatus.completed => ('Result', AppColors.green),
-    MatchStatus.setup => ('Scheduled', AppColors.amber),
-    MatchStatus.abandoned => ('Abandoned', AppColors.grey),
-  };
 
   String _tossLine(Match match) {
     if (match.resultText.isNotEmpty) return match.resultText;
@@ -715,574 +490,43 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Widget _searchBar(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final background = scheme.surfaceContainer;
-    final foreground = scheme.onSurfaceVariant;
     return Material(
-      color: background,
-      borderRadius: BorderRadius.circular(24),
+      color: AppColors.iosCardElevated,
+      borderRadius: BorderRadius.circular(AppRadii.lg),
       child: InkWell(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
         onTap: () => _open(const SearchScreen()),
         child: Container(
-          height: 48,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(24)),
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadii.lg),
+          ),
           child: Row(
             children: [
-              Icon(Icons.search_rounded, size: 20, color: foreground),
-              const SizedBox(width: 10),
-              Text(
-                'Search',
-                style: TextStyle(fontSize: 13.5, color: foreground),
+              const Icon(
+                Icons.search_rounded,
+                size: 20,
+                color: AppColors.textMuted,
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _topCardSection(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final featured = _featuredMatch;
-    final followedIds = _followedLiveMatches.map((m) => m.id).toSet();
-    final live = _matches
-        .where((m) => m.status == MatchStatus.live && m.id != featured?.id)
-        .toList();
-    final hasLive = _matches.any((m) => m.status == MatchStatus.live);
-    void openLive(Match match) {
-      if (followedIds.contains(match.id)) {
-        _open(MatchCenterScreen(matchId: match.id));
-      } else {
-        _open(ScoringScreen(matchId: match.id));
-      }
-    }
-
-    final specs = <_TopCardSpec>[
-      _TopCardSpec(
-        child: featured == null
-            ? _followPromptCard(context)
-            : featured.status == MatchStatus.live
-            ? Align(
-                alignment: Alignment.center,
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 176,
-                  child: LiveMatchCard(
-                    match: featured,
-                    teamA: _team(featured.teamAId),
-                    teamB: _team(featured.teamBId),
-                    scores: _scores[featured.id],
-                    onTap: () => openLive(featured),
-                  ),
-                ),
-              )
-            : _contactMatchCard(context, featured),
-        widthFactor: 0.86,
-        minWidth: 260,
-        maxWidth: 340,
-      ),
-      for (final m in live)
-        _TopCardSpec(
-          child: Align(
-            alignment: Alignment.center,
-            child: SizedBox(
-              width: double.infinity,
-              height: 176,
-              child: LiveMatchCard(
-                match: m,
-                teamA: _team(m.teamAId),
-                teamB: _team(m.teamBId),
-                scores: _scores[m.id],
-                onTap: () => openLive(m),
-              ),
-            ),
-          ),
-          widthFactor: 0.78,
-          minWidth: 240,
-          maxWidth: 320,
-        ),
-      _TopCardSpec(
-        child: Align(
-          alignment: Alignment.center,
-          child: SizedBox(
-            width: double.infinity,
-            height: 196,
-            child: _startScoringCard(context),
-          ),
-        ),
-        widthFactor: 0.70,
-        minWidth: 210,
-        maxWidth: 270,
-      ),
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: () => _open(const MatchesScreen()),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Row(
-              children: [
-                Text(
-                  hasLive ? 'Live now' : 'Matches of your contacts',
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                if (hasLive) ...[
-                  const SizedBox(width: 7),
-                  const Pill(text: 'LIVE', color: AppColors.red, dot: true),
-                ],
-                const SizedBox(width: 3),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: 20,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 9),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final viewport = constraints.maxWidth;
-            final children = <Widget>[];
-            for (var i = 0; i < specs.length; i++) {
-              final spec = specs[i];
-              final width = (viewport * spec.widthFactor)
-                  .clamp(spec.minWidth, spec.maxWidth)
-                  .toDouble();
-              children.add(SizedBox(width: width, child: spec.child));
-              if (i < specs.length - 1) {
-                children.add(const SizedBox(width: 10));
-              }
-            }
-
-            final scale = MediaQuery.textScalerOf(context)
-                .scale(1)
-                .clamp(1.0, 1.6);
-            return SizedBox(
-              height: 236 * scale,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.none,
-                children: children,
-              ),
-            );
-          },
-        ),
-      ],
-    );
-  }
-
-  Widget _followPromptCard(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final state = AppScope.of(context);
-    final initial = state.userName.isEmpty
-        ? '?'
-        : state.userName.substring(0, 1).toUpperCase();
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              SizedBox(
-                width: 52,
-                height: 52,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    CircleAvatar(
-                      radius: 24,
-                      backgroundColor: scheme.primaryContainer,
-                      child: Text(
-                        initial,
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                          color: scheme.primary,
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      right: 0,
-                      bottom: 0,
-                      child: Container(
-                        width: 18,
-                        height: 18,
-                        decoration: BoxDecoration(
-                          color: AppColors.teal,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.add_rounded,
-                          size: 12,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 8),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Your cricket circle',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Follow players to see their matches here',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const Spacer(),
-          Text(
-            'Follow your favourite cricketers to see their updates here.',
-            style: TextStyle(
-              fontSize: 13,
-              height: 1.4,
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 14),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 42),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-            ),
-            onPressed: () => _open(const CommunityScreen(initialTab: 1)),
-            icon: const Icon(Icons.people_alt_rounded, size: 18),
-            label: const Text('Find cricketers'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _contactMatchCard(BuildContext context, Match match) {
-    final scheme = Theme.of(context).colorScheme;
-    final background = scheme.surfaceContainer;
-    final foreground = scheme.onSurface;
-    final muted = scheme.onSurfaceVariant;
-    final teamA = _team(match.teamAId);
-    final teamB = _team(match.teamBId);
-    final scores = _scores[match.id];
-    final (status, statusColor) = _matchStatus(match);
-    final meta =
-        '${resultDateLabel(match.createdAt)}  |  ${match.overs} Ov.'
-        '${match.venue.isEmpty ? '' : '  |  ${match.venue}'}';
-    final top =
-        '${match.venue.isEmpty ? 'Local ground' : match.venue}  Â·  '
-        '${teamA?.shortName ?? 'A'} vs ${teamB?.shortName ?? 'B'}';
-
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 7, 12, 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    top,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 10.5, color: muted),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Icon(Icons.people_alt_outlined, size: 15, color: muted),
-              ],
-            ),
-          ),
-          _contactDivider(scheme),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 7),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Individual Match',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                          color: foreground,
-                        ),
-                      ),
-                    ),
-                    _statusPill(status, statusColor),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  meta,
+                child: Text(
+                  'Search matches, players, clubs',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10.5, color: muted),
+                  style: AppText.bodyMd.copyWith(color: AppColors.textMuted),
                 ),
-              ],
-            ),
-          ),
-          _contactDivider(scheme),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 7, 14, 7),
-            child: Column(
-              children: [
-                _contactTeamRow(teamA, scores?[match.teamAId], foreground),
-                const SizedBox(height: 6),
-                _contactTeamRow(teamB, scores?[match.teamBId], foreground),
-              ],
-            ),
-          ),
-          const Spacer(),
-          _contactDivider(scheme),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                _tossLine(match),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 10.5, color: muted),
               ),
-            ),
-          ),
-          _contactDivider(scheme),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 5, 14, 6),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                _contactAction(
-                  'Insights',
-                  scheme,
-                  () => _open(MatchCenterScreen(matchId: match.id)),
-                ),
-                const SizedBox(width: 8),
-                _contactAction('Squads', scheme, () => _showSquads(match)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _contactDivider(ColorScheme scheme) =>
-      Divider(height: 1, color: scheme.outlineVariant);
-
-  Widget _statusPill(String label, Color color) {
-    final onColor = color.computeLuminance() > 0.55
-        ? Colors.black
-        : Colors.white;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 9.5,
-          fontWeight: FontWeight.w800,
-          color: onColor,
-        ),
-      ),
-    );
-  }
-
-  Widget _contactTeamRow(Team? team, LiveScore? score, Color foreground) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            team?.name ?? 'Team',
-            maxLines: 2,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: foreground,
-            ),
-          ),
-        ),
-        if (score != null)
-          Text(
-            '${score.text} (${score.overs} Ov)',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w900,
-              color: foreground,
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _contactAction(String label, ColorScheme scheme, VoidCallback onTap) {
-    return Material(
-      color: scheme.primary.withValues(alpha: 0.08),
-      borderRadius: BorderRadius.circular(8),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: scheme.primary,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showSquads(Match match) async {
-    final teamA = _team(match.teamAId);
-    final teamB = _team(match.teamBId);
-    final aPlayers = teamA == null
-        ? <Player>[]
-        : _players.where((p) => p.teamId == teamA.id).toList();
-    final bPlayers = teamB == null
-        ? <Player>[]
-        : _players.where((p) => p.teamId == teamB.id).toList();
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.75,
-          ),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 22),
-            children: [
-              const Text(
-                'Squads',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              const Icon(
+                Icons.mic_none_rounded,
+                size: 19,
+                color: AppColors.textMuted,
               ),
-              const SizedBox(height: 12),
-              _squadSection(teamA, aPlayers),
-              const SizedBox(height: 18),
-              _squadSection(teamB, bPlayers),
             ],
           ),
         ),
       ),
-    );
-  }
-
-  Widget _squadSection(Team? team, List<Player> players) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            if (team != null) TeamBadge(team: team, size: 28),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                team?.name ?? 'Team',
-                maxLines: 2,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (players.isEmpty)
-          Text(
-            'No players added yet.',
-            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-          )
-        else
-          ...players.map(
-            (p) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 13,
-                    backgroundColor: scheme.primaryContainer,
-                    child: Text(
-                      p.name.isEmpty
-                          ? '?'
-                          : p.name.substring(0, 1).toUpperCase(),
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        color: scheme.primary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      p.name,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    p.role.label,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-      ],
     );
   }
 
@@ -1292,186 +536,190 @@ class _HomeScreenState extends State<HomeScreen>
     final live = _matches.where((m) => m.status == MatchStatus.live).toList();
     final recent = _matches
         .where((m) => m.status == MatchStatus.completed)
-        .take(3)
+        .take(6)
         .toList();
 
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: Column(
-          children: [
-            StaggeredEntrance(
-              index: 0,
-              child: _header(
-                context,
-                state,
-                live.isNotEmpty || _feed.isNotEmpty,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Column(
-                children: [
-                  StaggeredEntrance(index: 1, child: _searchBar(context)),
-                  const SizedBox(height: 10),
-                ],
-              ),
-            ),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: _load,
-                child: ListView(
-                  padding: const EdgeInsets.only(
-                    bottom: AppLayout.navClearance,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Column(
+              children: [
+                StaggeredEntrance(
+                  index: 0,
+                  child: _header(
+                    context,
+                    state,
+                    live.isNotEmpty || _feed.isNotEmpty,
                   ),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: _loading
-                          ? const HomeSkeleton()
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                StaggeredEntrance(
-                                  index: 3,
-                                  child: _topCardSection(context),
-                                ),
-                                const SizedBox(height: 16),
-                                StaggeredEntrance(
-                                  index: 5,
-                                  child: _discoverCard(context),
-                                ),
-                                if (recent.isNotEmpty) ...[
-                                  const SizedBox(height: 16),
-                                  StaggeredEntrance(
-                                    index: 5,
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        SectionHeader(
-                                          title: 'Recent results',
-                                          action: TextButton(
-                                            onPressed: () =>
-                                                _open(const MatchesScreen()),
-                                            child: const Text('See all'),
-                                          ),
-                                        ),
-                                        RecentResultsRow(
-                                          matches: recent,
-                                          teamFor: _team,
-                                          scoresFor: (id) => _scores[id],
-                                          onOpen: (match) => _open(
-                                            MatchCenterScreen(
-                                              matchId: match.id,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                                if (_feed.isNotEmpty) ...[
-                                  const SizedBox(height: 14),
-                                  StaggeredEntrance(
-                                    index: 6,
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        SectionHeader(
-                                          title: 'From the community',
-                                          action: TextButton(
-                                            onPressed: () =>
-                                                _open(const CommunityScreen()),
-                                            child: const Text('Open'),
-                                          ),
-                                        ),
-                                        ..._feed.map(
-                                          (p) => _communityCard(context, p),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                                if (!_loading && _matches.isEmpty) ...[
-                                  const SizedBox(height: 18),
-                                  StaggeredEntrance(
-                                    index: 5,
-                                    child: EmptyState(
-                                      icon: Icons.sports_cricket_outlined,
-                                      title: 'No matches yet',
-                                      body: 'Create two teams, add your squad, and score your first game. Everything stays on this phone.',
-                                      action: FilledButton.icon(
-                                        onPressed: () =>
-                                            _open(const TeamsScreen()),
-                                        icon: const Icon(Icons.add_rounded),
-                                        label: const Text('Create a team'),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                    ),
-                  ],
                 ),
-              ),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: _load,
+                    color: AppColors.limeVolt,
+                    backgroundColor: AppColors.iosCardElevated,
+                    child: ListView(
+                      padding: const EdgeInsets.only(
+                        top: AppRadii.lg,
+                        bottom: AppLayout.navClearance,
+                      ),
+                      children: [
+                        if (_loading)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 16),
+                            child: HomeSkeleton(),
+                          )
+                        else ...[
+                          StaggeredEntrance(
+                            index: 2,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppLayout.pageMargin,
+                              ),
+                              child: _liveNowSection(context, live),
+                            ),
+                          ),
+                          if (recent.isNotEmpty) ...[
+                            const SizedBox(height: 24),
+                            StaggeredEntrance(
+                              index: 4,
+                              child: _recentResultsSection(context, recent),
+                            ),
+                          ],
+                          const SizedBox(height: 24),
+                          StaggeredEntrance(
+                            index: 6,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppLayout.pageMargin,
+                              ),
+                              child: _discoverCard(context),
+                            ),
+                          ),
+                          if (_feed.isNotEmpty) ...[
+                            const SizedBox(height: 24),
+                            StaggeredEntrance(
+                              index: 7,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppLayout.pageMargin,
+                                ),
+                                child: _communitySection(context),
+                              ),
+                            ),
+                          ],
+                          if (!_loading && _matches.isEmpty) ...[
+                            const SizedBox(height: 18),
+                            StaggeredEntrance(
+                              index: 8,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppLayout.pageMargin,
+                                ),
+                                child: EmptyState(
+                                  icon: Icons.sports_cricket_outlined,
+                                  title: 'No matches yet',
+                                  body: 'Create two teams, add your squad, and score your first game. Everything stays on this phone.',
+                                  action: FilledButton.icon(
+                                    onPressed: () => _open(const TeamsScreen()),
+                                    icon: const Icon(Icons.add_rounded),
+                                    label: const Text('Create a team'),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _header(BuildContext context, AppState state, bool hasUpdates) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 14, 10),
-      child: Row(
-        children: [
-          Material(
-            color: Colors.transparent,
-            child: Tooltip(
-              message: 'Profile',
-              child: InkWell(
-                borderRadius: BorderRadius.circular(22),
-                onTap: _openProfileSheet,
-                child: CircleAvatar(
-                  radius: 21,
-                  backgroundColor: scheme.primaryContainer,
-                  child: Text(
-                    state.userName.isEmpty
-                        ? '?'
-                        : state.userName.substring(0, 1).toUpperCase(),
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: scheme.primary,
-                      fontSize: 15,
-                    ),
+  Widget _sectionHeading(
+    String title, {
+    Widget? badge,
+    String? action,
+    VoidCallback? onAction,
+    bool chevron = false,
+  }) {
+    return Row(
+      children: [
+        Expanded(
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.headlineMd.copyWith(
+                    color: AppColors.textPrimary,
                   ),
                 ),
               ),
+              if (badge != null) ...[const SizedBox(width: 8), badge],
+            ],
+          ),
+        ),
+        if (action != null)
+          InkWell(
+            borderRadius: BorderRadius.circular(6),
+            onTap: onAction,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+              child: Text(
+                action,
+                style: AppText.labelLg.copyWith(color: AppColors.limeVolt),
+              ),
             ),
           ),
-          const Spacer(),
-          _headerAction(
-            context,
-            icon: Icons.notifications_none_rounded,
-            label: 'Notifications',
-            onTap: _showNotifications,
-            badge: hasUpdates,
+        if (chevron)
+          InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: onAction,
+            child: const Icon(
+              Icons.chevron_right_rounded,
+              size: 24,
+              color: AppColors.textMuted,
+            ),
           ),
-          const SizedBox(width: 8),
-          ScaleTransition(
-            scale: _pressScale,
-            child: _headerAction(
-              context,
-              key: _createAnchorKey,
-              icon: Icons.add_rounded,
-              label: 'Create',
-              onTap: _handleCreateTap,
-              filled: true,
+      ],
+    );
+  }
+
+  Widget _liveBadge() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.liveRedContainer,
+        borderRadius: BorderRadius.circular(AppRadii.full),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: const BoxDecoration(
+              color: AppColors.liveRed,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            'LIVE',
+            style: AppText.labelMd.copyWith(
+              color: AppColors.onLiveRedContainer,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
@@ -1479,8 +727,706 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Widget _headerAction(
-    BuildContext context, {
+  Widget _limeButton(String label, VoidCallback onTap) {
+    return Material(
+      color: AppColors.limeVolt,
+      borderRadius: BorderRadius.circular(AppRadii.full),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadii.full),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Text(
+            label,
+            style: AppText.labelLg.copyWith(color: AppColors.onLimeVolt),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _liveNowSection(BuildContext context, List<Match> live) {
+    final featured = live.isEmpty ? null : live.first;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionHeading(
+          'Live now',
+          badge: live.isEmpty ? null : _liveBadge(),
+          onAction: () => _open(const MatchesScreen()),
+          chevron: true,
+        ),
+        const SizedBox(height: 12),
+        if (featured != null)
+          _liveMatchCard(context, featured)
+        else
+          _noLiveCard(context),
+        const SizedBox(height: 12),
+        _startMatchStrip(context),
+      ],
+    );
+  }
+
+  Widget _liveMatchCard(BuildContext context, Match match) {
+    final teamA = _team(match.teamAId);
+    final teamB = _team(match.teamBId);
+    final innings = _scores[match.id]?.values.toList() ?? const <LiveScore>[];
+    final current = innings.isEmpty ? null : innings.last;
+    final batting = current == null
+        ? teamA
+        : (teamA?.id == current.battingTeamId
+              ? teamA
+              : (teamB?.id == current.battingTeamId ? teamB : teamA));
+    final other = batting?.id == teamA?.id ? teamB : teamA;
+    final overs = current?.overs ?? '0.0';
+    final runRate = _runRate(current);
+    final format = match.overs == 20 ? 'T20' : '${match.overs} Ov';
+    final venue = match.venue.isEmpty ? 'Local ground' : match.venue;
+
+    void open() {
+      if (_followingTeamIds.contains(match.teamAId) ||
+          _followingTeamIds.contains(match.teamBId)) {
+        _open(MatchCenterScreen(matchId: match.id));
+      } else {
+        _open(ScoringScreen(matchId: match.id));
+      }
+    }
+
+    return Material(
+      color: AppColors.iosCard,
+      borderRadius: BorderRadius.circular(AppRadii.xl),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        onTap: open,
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadii.xl),
+            border: Border.all(color: AppColors.iosHairline),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  _liveBadge(),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      venue,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.bodySm.copyWith(
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    format,
+                    style: AppText.labelMd.copyWith(color: AppColors.textMuted),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          batting?.name ?? 'Team',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.headlineMd.copyWith(
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          other?.name ?? 'Opponent',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.bodyMd.copyWith(
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        current?.text ?? '0/0',
+                        style: AppText.headlineLg.copyWith(
+                          color: AppColors.textPrimary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '($overs ov)',
+                        style: AppText.monoSm.copyWith(
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.only(top: 8),
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(
+                      color: AppColors.iosHairline.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Text(
+                      'RR ${runRate.toStringAsFixed(1)}',
+                      style: AppText.monoSm.copyWith(color: AppColors.limeVolt),
+                    ),
+                    const Spacer(),
+                    _limeButton('View match', open),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _noLiveCard(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.iosCard,
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        border: Border.all(color: AppColors.iosHairline),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: AppColors.iosCardElevated,
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.iosHairline),
+            ),
+            child: const Icon(
+              Icons.sports_cricket_outlined,
+              size: 20,
+              color: AppColors.textMuted,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'No match live right now',
+                  style: AppText.titleMd.copyWith(color: AppColors.textPrimary),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Start scoring and your match appears here.',
+                  style: AppText.bodySm.copyWith(color: AppColors.textMuted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          _limeButton('Start', () => _open(const MatchSetupScreen())),
+        ],
+      ),
+    );
+  }
+
+  Widget _startMatchStrip(BuildContext context) {
+    final needsTeams = _teams.length < 2;
+    void open() =>
+        _open(needsTeams ? const TeamsScreen() : const MatchSetupScreen());
+
+    return Material(
+      color: AppColors.limeVolt,
+      borderRadius: BorderRadius.circular(AppRadii.xl),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        onTap: open,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppColors.onLimeVolt.withValues(alpha: 0.15),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.play_arrow_rounded,
+                  size: 22,
+                  color: AppColors.onLimeVolt,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Start a match',
+                      style: AppText.headlineMd.copyWith(
+                        color: AppColors.onLimeVolt,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Ball-by-ball live scoring',
+                      style: AppText.bodySm.copyWith(
+                        color: AppColors.onLimeVolt.withValues(alpha: 0.8),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.iosBg,
+                  borderRadius: BorderRadius.circular(AppRadii.full),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.play_arrow_rounded,
+                      size: 17,
+                      color: AppColors.textPrimary,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Start',
+                      style: AppText.labelLg.copyWith(
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _resultBadge() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.resultTealContainer,
+        borderRadius: BorderRadius.circular(AppRadii.full),
+      ),
+      child: Text(
+        'RESULT',
+        style: AppText.labelMd.copyWith(color: AppColors.onResultTealContainer),
+      ),
+    );
+  }
+
+  Widget _recentResultsSection(BuildContext context, List<Match> recent) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppLayout.pageMargin),
+          child: _sectionHeading(
+            'Recent results',
+            action: 'See all',
+            onAction: () => _open(const MatchesScreen()),
+          ),
+        ),
+        const SizedBox(height: 12),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          padding: const EdgeInsets.symmetric(horizontal: AppLayout.pageMargin),
+          child: Row(
+            children: [
+              for (var i = 0; i < recent.length; i++) ...[
+                if (i > 0) const SizedBox(width: 12),
+                SizedBox(width: 288, child: _resultCard(context, recent[i])),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _resultCard(BuildContext context, Match match) {
+    final teamA = _team(match.teamAId);
+    final teamB = _team(match.teamBId);
+    final scores = _scores[match.id];
+    final meta = [
+      resultDateLabel(match.createdAt),
+      '${match.overs} Ov',
+    ].where((part) => part.isNotEmpty).join(' · ');
+
+    return Material(
+      color: AppColors.iosCard,
+      borderRadius: BorderRadius.circular(AppRadii.xl),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        onTap: () => _open(MatchCenterScreen(matchId: match.id)),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadii.xl),
+            border: Border.all(color: AppColors.iosHairline),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  _resultBadge(),
+                  const Spacer(),
+                  Text(
+                    meta,
+                    style: AppText.bodySm.copyWith(color: AppColors.textMuted),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _resultTeamRow(match, teamA, scores?[teamA?.id]),
+              const SizedBox(height: 8),
+              _resultTeamRow(match, teamB, scores?[teamB?.id]),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.only(top: 8),
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(
+                      color: AppColors.iosHairline.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.emoji_events_rounded,
+                      size: 16,
+                      color: AppColors.limeVolt,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        match.resultText.isEmpty
+                            ? _tossLine(match)
+                            : match.resultText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.bodySm.copyWith(
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'View',
+                      style: AppText.labelMd.copyWith(
+                        color: AppColors.limeVolt,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _resultTeamRow(Match match, Team? team, LiveScore? score) {
+    final won =
+        team != null &&
+        match.resultText.toLowerCase().contains(team.name.toLowerCase());
+    final lost = team != null && match.resultText.isNotEmpty && !won;
+    final name = team?.name ?? 'Team';
+    return Row(
+      children: [
+        if (team != null)
+          TeamBadge(team: team, size: 32)
+        else
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: AppColors.iosCardElevated,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              Icons.shield_outlined,
+              size: 16,
+              color: AppColors.textMuted,
+            ),
+          ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.titleMd.copyWith(color: AppColors.textPrimary),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          score?.text ?? '—',
+          style: AppText.titleMd.copyWith(
+            color: lost ? AppColors.textMuted : AppColors.textPrimary,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _timeAgo(DateTime? date) {
+    if (date == null) return 'Just now';
+    final diff = DateTime.now().difference(date.toLocal());
+    if (diff.inMinutes < 1) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    if (diff.inDays < 7) return '${diff.inDays}d ago';
+    return resultDateLabel(date);
+  }
+
+  Widget _communitySection(BuildContext context) {
+    final post = _feed.first;
+    final initial = post.author.isEmpty
+        ? '?'
+        : post.author.substring(0, 1).toUpperCase();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionHeading(
+          'From the community',
+          action: 'Open',
+          onAction: () => _open(const CommunityScreen()),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.iosCard,
+            borderRadius: BorderRadius.circular(AppRadii.xl),
+            border: Border.all(color: AppColors.iosHairline),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.iosCardElevated,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.iosHairline),
+                    ),
+                    child: Text(
+                      initial,
+                      style: AppText.labelLg.copyWith(
+                        color: AppColors.limeVolt,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          post.author,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.titleMd.copyWith(
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          '${post.kind == PostKind.looking ? 'Looking for' : 'Community'} · ${_timeAgo(post.createdAt)}',
+                          style: AppText.bodySm.copyWith(
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                post.body.isEmpty ? post.title : post.body,
+                style: AppText.bodyMd.copyWith(color: AppColors.textMuted),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.favorite_border_rounded,
+                    size: 18,
+                    color: AppColors.textMuted,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${post.likes}',
+                    style: AppText.bodySm.copyWith(color: AppColors.textMuted),
+                  ),
+                  const SizedBox(width: 18),
+                  const Icon(
+                    Icons.chat_bubble_outline_rounded,
+                    size: 17,
+                    color: AppColors.textMuted,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '0',
+                    style: AppText.bodySm.copyWith(color: AppColors.textMuted),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  double _runRate(LiveScore? score) {
+    if (score == null) return 0;
+    final parts = score.overs.split('.');
+    final whole = int.tryParse(parts.first) ?? 0;
+    final balls = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
+    final overs = whole + balls / 6;
+    if (overs <= 0) return 0;
+    return score.runs / overs;
+  }
+
+  Widget _header(BuildContext context, AppState state, bool hasUpdates) {
+    final initial = state.userName.isEmpty
+        ? 'D'
+        : state.userName.substring(0, 1).toUpperCase();
+    return Container(
+      padding: const EdgeInsets.fromLTRB(
+        AppLayout.pageMargin,
+        8,
+        AppLayout.pageMargin,
+        12,
+      ),
+      decoration: const BoxDecoration(
+        color: AppColors.iosBg,
+        border: Border(bottom: BorderSide(color: Color(0x6638383A))),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Material(
+                color: Colors.transparent,
+                child: Tooltip(
+                  message: 'Profile',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(AppRadii.full),
+                    onTap: _openProfileSheet,
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppColors.iosCardElevated,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.iosHairline),
+                      ),
+                      child: Text(
+                        initial,
+                        style: AppText.titleMd.copyWith(
+                          fontFamily: AppFonts.display,
+                          color: AppColors.limeVolt,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const Spacer(),
+              _roundHeaderButton(
+                icon: Icons.notifications_rounded,
+                label: 'Notifications',
+                onTap: _showNotifications,
+                badge: hasUpdates,
+              ),
+              const SizedBox(width: 8),
+              ScaleTransition(
+                scale: _pressScale,
+                child: AnimatedRotation(
+                  turns: _createMenuOpen ? 0.125 : 0,
+                  duration:
+                      (MediaQuery.maybeOf(context)?.disableAnimations ?? false)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 320),
+                  curve: const Cubic(0.22, 1.15, 0.36, 1),
+                  child: _roundHeaderButton(
+                    key: _createAnchorKey,
+                    icon: Icons.add_rounded,
+                    label: 'Start new match',
+                    onTap: _handleCreateTap,
+                    filled: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Home',
+            style: AppText.displayLgMobile.copyWith(
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          _searchBar(context),
+        ],
+      ),
+    );
+  }
+
+  Widget _roundHeaderButton({
     Key? key,
     required IconData icon,
     required String label,
@@ -1488,41 +1434,39 @@ class _HomeScreenState extends State<HomeScreen>
     bool filled = false,
     bool badge = false,
   }) {
-    final scheme = Theme.of(context).colorScheme;
-    final background = filled ? scheme.primary : scheme.surfaceContainerLow;
-    final onBackground = filled
-        ? (background.computeLuminance() > 0.55 ? Colors.black : Colors.white)
-        : scheme.onSurface;
-    final dotColor = filled ? onBackground : scheme.primary;
+    final background = filled ? AppColors.limeVolt : AppColors.iosCard;
+    final foreground = filled ? AppColors.onLimeVolt : AppColors.textPrimary;
     return Material(
       key: key,
       color: background,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide.none,
-      ),
+      shape: const CircleBorder(),
       child: Tooltip(
         message: label,
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          customBorder: const CircleBorder(),
           onTap: onTap,
-          child: SizedBox(
+          child: Container(
             width: 40,
             height: 40,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: filled ? null : Border.all(color: AppColors.iosHairline),
+            ),
             child: Stack(
               alignment: Alignment.center,
               children: [
-                Icon(icon, size: 21, color: onBackground),
+                Icon(icon, size: 21, color: foreground),
                 if (badge)
                   Positioned(
-                    right: 10,
-                    top: 10,
+                    top: 2,
+                    right: 2,
                     child: Container(
-                      width: 7,
-                      height: 7,
+                      width: 10,
+                      height: 10,
                       decoration: BoxDecoration(
-                        color: dotColor,
+                        color: AppColors.limeVolt,
                         shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.iosBg, width: 2),
                       ),
                     ),
                   ),
@@ -1534,311 +1478,70 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Widget _startScoringCard(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final needsTeams = _teams.length < 2;
-    final onCard = scheme.onPrimary;
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: scheme.primary,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Stack(
-        children: [
-          Positioned(
-            right: -18,
-            bottom: -22,
-            child: Icon(
-              Icons.sports_cricket_rounded,
-              size: 104,
-              color: onCard.withValues(alpha: 0.08),
-            ),
-          ),
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(18),
-              onTap: () => _open(
-                needsTeams ? const TeamsScreen() : const MatchSetupScreen(),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: onCard.withValues(alpha: 0.12),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            needsTeams
-                                ? Icons.groups_rounded
-                                : Icons.play_arrow_rounded,
-                            color: onCard,
-                            size: 22,
-                          ),
-                        ),
-                        const Spacer(),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: onCard.withValues(alpha: 0.10),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            needsTeams ? 'GET STARTED' : 'OFFLINE READY',
-                            style: TextStyle(
-                              color: onCard,
-                              fontSize: 8,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.6,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const Spacer(),
-                    Text(
-                      needsTeams ? 'Set up your teams' : 'Start a match',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: onCard,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                        height: 1.1,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      needsTeams
-                          ? 'Add two squads to begin'
-                          : 'Ball by ball Â· works offline',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: onCard.withValues(alpha: 0.75),
-                        fontSize: 10.5,
-                        height: 1.3,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: onCard,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            needsTeams
-                                ? Icons.groups_rounded
-                                : Icons.play_arrow_rounded,
-                            size: 14,
-                            color: scheme.primary,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            needsTeams ? 'Create team' : 'Start scoring',
-                            style: TextStyle(
-                              color: scheme.primary,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  List<Match> get _followedLiveMatches {
-    if (_followingTeamIds.isEmpty) return const [];
-    return _matches
-        .where(
-          (m) =>
-              m.status == MatchStatus.live &&
-              (_followingTeamIds.contains(m.teamAId) ||
-                  _followingTeamIds.contains(m.teamBId)),
-        )
-        .toList();
-  }
-
   Widget _discoverCard(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionHeader(
-          title: 'Discover',
-          action: TextButton(
-            onPressed: () => _open(const DiscoverScreen()),
-            child: const Text('Open'),
-          ),
+        _sectionHeading(
+          'Discover',
+          action: 'Open',
+          onAction: () => _open(const DiscoverScreen()),
         ),
+        const SizedBox(height: 12),
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: scheme.surfaceContainer,
-            borderRadius: BorderRadius.circular(16),
+            color: AppColors.iosCard,
+            borderRadius: BorderRadius.circular(AppRadii.xl),
+            border: Border.all(color: AppColors.iosHairline),
           ),
           child: Row(
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
-                  color: scheme.primary.withValues(alpha: 0.12),
+                  color: AppColors.limeVolt.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
+                  border: Border.all(
+                    color: AppColors.limeVolt.withValues(alpha: 0.3),
+                  ),
                 ),
-                child: Icon(
+                child: const Icon(
                   Icons.explore_outlined,
-                  color: scheme.primary,
+                  color: AppColors.limeVolt,
                   size: 22,
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Find your cricket people',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
+                      style: AppText.titleMd.copyWith(
+                        color: AppColors.textPrimary,
                       ),
                     ),
+                    const SizedBox(height: 2),
                     Text(
-                      'Suggested players, mutual connections, creators and cricket communities.',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        color: scheme.onSurfaceVariant,
+                      'Suggested players, mutual connections, creators and clubs.',
+                      style: AppText.bodySm.copyWith(
+                        color: AppColors.textMuted,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 34),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  visualDensity: VisualDensity.compact,
-                ),
-                onPressed: () => _open(const DiscoverScreen()),
-                child: const Text('Explore'),
-              ),
+              const SizedBox(width: 12),
+              _limeButton('Explore', () => _open(const DiscoverScreen())),
             ],
           ),
         ),
       ],
     );
   }
-
-  Widget _communityCard(BuildContext context, SocialPost p) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  CircleAvatar(
-                    radius: 13,
-                    backgroundColor: scheme.primaryContainer,
-                    child: Text(
-                      p.author.isEmpty
-                          ? '?'
-                          : p.author.substring(0, 1).toUpperCase(),
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: scheme.primary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    p.author,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
-                    ),
-                  ),
-                  const Spacer(),
-                  if (p.tag != null)
-                    Pill(
-                      text: p.tag!.name.toUpperCase(),
-                      color: AppColors.teal,
-                    ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                p.title,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13.5,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                p.body,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  height: 1.35,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TopCardSpec {
-  const _TopCardSpec({
-    required this.child,
-    required this.widthFactor,
-    required this.minWidth,
-    required this.maxWidth,
-  });
-
-  final Widget child;
-  final double widthFactor;
-  final double minWidth;
-  final double maxWidth;
 }
 
 class _NotificationTile extends StatelessWidget {
@@ -1929,25 +1632,6 @@ class _NotificationTile extends StatelessWidget {
   }
 }
 
-class _MenuSpringCurve extends Curve {
-  const _MenuSpringCurve();
-
-  @override
-  double transformInternal(double t) {
-    // Framer-style spring: stiffness 420, damping 26, mass 0.7.
-    const stiffness = 420.0;
-    const damping = 26.0;
-    const mass = 0.7;
-    final w0 = math.sqrt(stiffness / mass);
-    final zeta = damping / (2 * math.sqrt(stiffness * mass));
-    final wd = w0 * math.sqrt(1 - zeta * zeta);
-    final time = t * 0.34;
-    return 1 -
-        math.exp(-zeta * w0 * time) *
-            (math.cos(wd * time) + (zeta * w0 / wd) * math.sin(wd * time));
-  }
-}
-
 class _CreateMenuCard extends StatelessWidget {
   const _CreateMenuCard({required this.animation, required this.onSelected});
 
@@ -1956,133 +1640,98 @@ class _CreateMenuCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final labelStyle = _createMenuStyle(Theme.of(context))
-        .copyWith(color: scheme.onSurface);
-    return Material(
-      color: const Color(0xFF181A1E),
-      elevation: 14,
-      borderRadius: BorderRadius.circular(18),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < _createMenuItems.length; i++)
-              _animatedRow(
-                _createMenuItems[i].$1,
-                _createMenuItems[i].$2,
-                labelStyle,
-                i,
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x66000000),
+            blurRadius: 28,
+            offset: Offset(0, 14),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Container(
+            decoration: BoxDecoration(
+              color: const Color(0xF21C1C1E),
+              borderRadius: BorderRadius.circular(AppRadii.xl),
+              border: Border.all(color: AppColors.iosHairline),
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < _createMenuItems.length; i++) ...[
+                    if (i > 0)
+                      Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: AppColors.iosHairline.withValues(alpha: 0.6),
+                      ),
+                    _animatedRow(i),
+                  ],
+                ],
               ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _animatedRow(
-    String label,
-    _HomeCreateAction action,
-    TextStyle labelStyle,
-    int index,
-  ) {
-    final start = (0.04 + index * 0.045).clamp(0.0, 0.55).toDouble();
-    final end = (start + 0.42).clamp(0.0, 1.0).toDouble();
-    final curve = Interval(start, end, curve: Curves.easeOutCubic);
-    final opacity = animation.drive(CurveTween(curve: curve));
-    final scale = animation.drive(
-      Tween<double>(begin: 0.94, end: 1).chain(CurveTween(curve: curve)),
-    );
-    return FadeTransition(
-      opacity: opacity,
-      child: ScaleTransition(
-        scale: scale,
-        alignment: Alignment.centerLeft,
-        child: _row(label, action, labelStyle),
-      ),
-    );
-  }
-
-  Widget _row(String label, _HomeCreateAction action, TextStyle labelStyle) {
-    return InkWell(
-      onTap: () => onSelected(action),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 44),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text(label, maxLines: 2, style: labelStyle),
+            ),
           ),
         ),
       ),
     );
   }
-}
 
-class _CreateListTile extends StatelessWidget {
-  const _CreateListTile({
-    required this.icon,
-    required this.color,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
+  Widget _animatedRow(int index) {
+    final item = _createMenuItems[index];
+    const total = 340.0;
+    final delay = 20.0 + index * 25.0;
+    final start = (delay / total).clamp(0.0, 1.0);
+    final opacityEnd = ((delay + 220) / total).clamp(0.0, 1.0);
+    final moveEnd = ((delay + 300) / total).clamp(0.0, 1.0);
+    final fade = animation.drive(
+      CurveTween(curve: Interval(start, opacityEnd, curve: Curves.easeOut)),
+    );
+    final move = Interval(start, moveEnd, curve: Curves.easeOutCubic);
+    return FadeTransition(
+      opacity: fade,
+      child: AnimatedBuilder(
+        animation: animation,
+        builder: (context, child) {
+          final t = move.transform(animation.value);
+          return Transform.translate(
+            offset: Offset(0, (1 - t) * -6),
+            child: child,
+          );
+        },
+        child: _row(item.$1, item.$2, item.$3, item.$4),
+      ),
+    );
+  }
 
-  final IconData icon;
-  final Color color;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+  Widget _row(
+    String label,
+    _HomeCreateAction action,
+    IconData icon,
+    Color iconColor,
+  ) {
     return InkWell(
-      onTap: onTap,
+      onTap: () => onSelected(action),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(13),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 2,
+                style: AppText.titleMd.copyWith(color: AppColors.textPrimary),
               ),
-              child: Icon(icon, color: color, size: 22),
             ),
             const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 1),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 18,
-              color: scheme.onSurfaceVariant,
-            ),
+            Icon(icon, size: 20, color: iconColor),
           ],
         ),
       ),

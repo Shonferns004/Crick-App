@@ -261,9 +261,7 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
     shown ??= packages.isEmpty ? null : packages.first;
     final controllerPackage = _chosenPackage;
     final activeShown =
-        controllerPackage != null &&
-        shown != null &&
-        shown.graphics.isNotEmpty;
+        controllerPackage != null && shown != null && shown.graphics.isNotEmpty;
     final packageGroups = shown == null
         ? const <RemoteOverlayPackage>[]
         : <RemoteOverlayPackage>[shown];
@@ -358,7 +356,7 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontFamily: 'monospace',
+                    fontFamily: AppFonts.mono,
                     fontSize: 9.5,
                     height: 1.35,
                     color: AppColors.grey4,
@@ -1118,7 +1116,7 @@ class _PackageOverlayRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 9.5,
-                        fontFamily: 'monospace',
+                        fontFamily: AppFonts.mono,
                         color: scheme.onSurfaceVariant,
                       ),
                     ),

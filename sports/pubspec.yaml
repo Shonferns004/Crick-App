@@ -27,3 +27,28 @@ flutter:
   uses-material-design: true
   assets:
     - assets/branding/logo.png
+  fonts:
+    - family: InstrumentSans
+      fonts:
+        - asset: assets/fonts/InstrumentSans-400.ttf
+          weight: 400
+        - asset: assets/fonts/InstrumentSans-500.ttf
+          weight: 500
+        - asset: assets/fonts/InstrumentSans-600.ttf
+          weight: 600
+        - asset: assets/fonts/InstrumentSans-700.ttf
+          weight: 700
+    - family: WixMadeforDisplay
+      fonts:
+        - asset: assets/fonts/WixMadeforDisplay-600.ttf
+          weight: 600
+        - asset: assets/fonts/WixMadeforDisplay-700.ttf
+          weight: 700
+    - family: SplineSansMono
+      fonts:
+        - asset: assets/fonts/SplineSansMono-400.ttf
+          weight: 400
+        - asset: assets/fonts/SplineSansMono-500.ttf
+          weight: 500
+        - asset: assets/fonts/SplineSansMono-600.ttf
+          weight: 600

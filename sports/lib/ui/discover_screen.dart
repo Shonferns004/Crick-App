@@ -106,6 +106,18 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 decoration: InputDecoration(
                   hintText: 'Search players, teams, roles or city',
                   prefixIcon: const Icon(Icons.search_rounded),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide.none,
+                  ),
                   suffixIcon: _search.text.isEmpty
                       ? null
                       : IconButton(

@@ -19,6 +19,8 @@
 
   let replayTimer = null;
   let controlTimer = null;
+  let sequenceTimers = [];
+  let externalReplay = null;
   let baseGraphic = api.currentGraphic && api.currentGraphic !== 'replay' ? api.currentGraphic : 'scoreboard';
 
   const themeGraphics = () => {
@@ -58,6 +60,53 @@
       : null;
     const seconds = Number(graphic && graphic.duration) || 4.2;
     return Math.max(2200, Math.min(15000, Math.round(seconds * 1000 + 700)));
+  }
+
+  function clearSequence() {
+    sequenceTimers.forEach((timer) => clearTimeout(timer));
+    sequenceTimers = [];
+  }
+
+  function graphicMeta(key) {
+    return themeGraphics().find((entry) => entry && entry.key === key) || {};
+  }
+
+  /** Show a graphic without cancelling the sequence that scheduled it. */
+  function showRaw(key) {
+    if (!key) return;
+    api.currentGraphic = key;
+    api.graphic = api.graphic || key;
+    try {
+      if (window.CMS_RENDERER && typeof window.CMS_RENDERER.show === 'function') {
+        window.CMS_RENDERER.show(key);
+      }
+    } catch (err) {
+      console.error('[BroadcastGraphics] sequence graphic failed', err);
+    }
+  }
+
+  function hasReplaySequence() {
+    return themeGraphics().some((entry) => entry && entry.key === 'replay-in');
+  }
+
+  /**
+   * Full Replay IN -> overlay -> Replay OUT sequence for packages that ship the
+   * three replay graphics. Falls back to the legacy watermark otherwise.
+   * The overlay hold is the operator's replay duration, not the animation length.
+   */
+  function startReplaySequence(holdMs) {
+    clearSequence();
+    setReplayWatermark(false);
+    const inMs = Math.max(1200, Math.round((Number(graphicMeta('replay-in').duration) || 3.2) * 1000));
+    const outMs = Math.max(1000, Math.round((Number(graphicMeta('replay-out').duration) || 2.6) * 1000));
+    const hold = Math.max(1500, Math.min(120000, Number(holdMs) || 5000));
+    showRaw('replay-in');
+    sequenceTimers.push(setTimeout(() => showRaw('replay-overlay'), inMs));
+    sequenceTimers.push(setTimeout(() => showRaw('replay-out'), inMs + hold));
+    sequenceTimers.push(setTimeout(() => {
+      showRaw(persistentBaseKey());
+      clearSequence();
+    }, inMs + hold + outMs));
   }
 
   const style = document.createElement('style');
@@ -356,9 +405,10 @@
     }
   }
 
-  function setGraphic(key) {
+  function setGraphic(key, options) {
     const value = String(key || '').trim();
     if (!value) return;
+    clearSequence();
     if (replayTimer) {
       clearTimeout(replayTimer);
       replayTimer = null;
@@ -368,12 +418,21 @@
       controlTimer = null;
     }
     if (value === 'replay') {
+      if (externalReplay) {
+        setReplayWatermark(false);
+        return;
+      }
+      if (hasReplaySequence()) {
+        startReplaySequence(options && options.hold != null ? options.hold : options && options.duration);
+        return;
+      }
       setReplayWatermark(true);
       replayTimer = setTimeout(() => {
         replayTimer = null;
         setGraphic(persistentBaseKey());
       }, replayDuration());
     } else {
+      if (!value.startsWith('replay-')) externalReplay = null;
       setReplayWatermark(false);
       if (value === 'scoreboard' || value === 'compact-scoreboard' || value === 'ticker') {
         baseGraphic = value;
@@ -396,6 +455,17 @@
   window.addEventListener('message', (event) => {
     const data = event.data || {};
     if (data.type === 'crikapp:graphic' && data.graphic) setGraphic(data.graphic);
+    if (data.type === 'crikapp:replay' && data.phase) {
+      externalReplay = data.requestId || 'external';
+      clearSequence();
+      if (data.phase === 'in') setGraphic('replay-in');
+      else if (data.phase === 'overlay') setGraphic('replay-overlay');
+      else if (data.phase === 'out') setGraphic('replay-out');
+      else if (data.phase === 'live') {
+        externalReplay = null;
+        setGraphic(persistentBaseKey());
+      }
+    }
   });
 
   function apply(raw) {

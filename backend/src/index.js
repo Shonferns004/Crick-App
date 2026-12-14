@@ -2,6 +2,7 @@ import './env.js';
 import express from 'express';
 import cors from 'cors';
 import compression from 'compression';
+import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { api, startRealtime } from './routes.js';
@@ -9,6 +10,8 @@ import { packageBySlug, packageFile, packageAsset, contentTypeFor } from './pack
 import { startStreaming } from './streaming.js';
 import { initDb, pool } from './db.js';
 import { startWhatsApp } from './whatsapp.js';
+import { replayEngine } from './replay/engine.js';
+import { startReplayBridge } from './replay/bridgeServer.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -175,13 +178,17 @@ const port = Number(process.env.PORT || 4000);
 
 try {
   await initDb();
+  await replayEngine.init();
 } catch (err) {
   console.error('Database init failed:', err.message);
   console.error('Check DATABASE_URL in backend/.env (Supabase connection string).');
   process.exit(1);
 }
 
-app.listen(port, () => {
+const server = createServer(app);
+startReplayBridge(server);
+
+server.listen(port, () => {
   console.log(`API      http://localhost:${port}/api`);
   console.log(`Admin    http://localhost:${port}/admin`);
   console.log(`Overlay  http://localhost:${port}/overlay/`);

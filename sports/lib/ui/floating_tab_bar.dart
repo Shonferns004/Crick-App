@@ -1,6 +1,9 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 
 import 'staggered.dart';
+import 'theme.dart';
 
 class FloatingTabItem {
   const FloatingTabItem({
@@ -43,10 +46,10 @@ const kFloatingTabs = <FloatingTabItem>[
   ),
 ];
 
-/// Solid black floating pill with icon + label tabs.
+/// Glassy floating pill with icon + label tabs, matching the iOS home design.
 ///
-/// When [compact] is true the labels fold away and the bar tightens so the
-/// content behind it stays visible while scrolling.
+/// [compact] is kept for the shell's scroll listener, but the bar keeps its
+/// labels so it always matches the reference design.
 class FloatingTabBar extends StatelessWidget {
   const FloatingTabBar({
     super.key,
@@ -59,69 +62,85 @@ class FloatingTabBar extends StatelessWidget {
   final bool compact;
   final ValueChanged<int> onSelect;
 
-  static const barColor = Color(0xFF080A0D);
-  static const activeColor = Color(0xFFC8FF1F);
-  static const inactiveColor = Color(0xFFB5AFA6);
+  static const barColor = Color(0xE61C1C1E);
+  static const activeColor = AppColors.limeVolt;
+  static const inactiveColor = AppColors.textMuted;
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    final baseHorizontal = width >= 700 ? 64.0 : 30.0;
-    final horizontal = baseHorizontal + (compact ? 22.0 : 0.0);
-    final barHeight = compact ? 52.0 : 68.0;
-    // Taller phones get a little more breathing room under the bar.
-    final screenHeight = MediaQuery.sizeOf(context).height;
-    final baseBottom = screenHeight >= 800 ? 30.0 : 22.0;
-    final bottomMargin = baseBottom + (compact ? -4.0 : 0.0);
-
     return Positioned(
       left: 0,
       right: 0,
       bottom: 0,
       child: SafeArea(
         top: false,
-        minimum: const EdgeInsets.only(bottom: 10),
-        child: Theme(
-          data: Theme.of(context).copyWith(
-            splashFactory: NoSplash.splashFactory,
-            highlightColor: Colors.transparent,
-          ),
-          child: AnimatedPadding(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            padding: EdgeInsets.fromLTRB(
-              horizontal,
-              0,
-              horizontal,
-              bottomMargin,
-            ),
-            child: StaggeredEntrance(
-              index: 0,
-              offset: 24,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                height: barHeight,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                decoration: BoxDecoration(
-                  color: barColor,
-                  borderRadius: BorderRadius.circular(barHeight / 2),
-                  border: Border.all(color: const Color(0xFF262C33)),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x66000000),
-                      blurRadius: 18,
-                      offset: Offset(0, 8),
+        minimum: const EdgeInsets.only(bottom: 8),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 448),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  StaggeredEntrance(
+                    index: 0,
+                    offset: 24,
+                    child: AnimatedScale(
+                      scale: compact ? 0.88 : 1,
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.center,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(AppRadii.full),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x66000000),
+                              blurRadius: 18,
+                              offset: Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(AppRadii.full),
+                          child: BackdropFilter(
+                            filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 220),
+                              curve: Curves.easeOutCubic,
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: barColor,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.full,
+                                ),
+                                border: Border.all(
+                                  color: AppColors.iosHairline,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  for (var i = 0; i < kFloatingTabs.length; i++)
+                                    _item(context, kFloatingTabs[i], i),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    for (var i = 0; i < kFloatingTabs.length; i++)
-                      _item(context, kFloatingTabs[i], i),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    width: 128,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.textPrimary.withValues(alpha: 0.8),
+                      borderRadius: BorderRadius.circular(AppRadii.full),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -136,69 +155,26 @@ class FloatingTabBar extends StatelessWidget {
       child: Tooltip(
         message: tab.label,
         child: InkWell(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(AppRadii.full),
           onTap: () => onSelect(itemIndex),
-          child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.easeOutCubic,
-                  width: active ? 44 : 36,
-                  height: 30,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: active
-                        ? activeColor.withValues(alpha: 0.16)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 180),
-                    switchInCurve: Curves.easeOutBack,
-                    switchOutCurve: Curves.easeIn,
-                    transitionBuilder: (child, animation) => FadeTransition(
-                      opacity: animation,
-                      child: ScaleTransition(scale: animation, child: child),
-                    ),
-                    child: Icon(
-                      active ? tab.activeIcon : tab.icon,
-                      key: ValueKey<bool>(active),
-                      size: 22,
-                      color: active ? activeColor : inactiveColor,
-                    ),
-                  ),
+                Icon(
+                  active ? tab.activeIcon : tab.icon,
+                  size: 20,
+                  color: active ? activeColor : inactiveColor,
                 ),
-                ClipRect(
-                  child: AnimatedAlign(
-                    duration: const Duration(milliseconds: 220),
-                    curve: Curves.easeOutCubic,
-                    alignment: Alignment.topCenter,
-                    heightFactor: compact ? 0 : 1,
-                    child: AnimatedOpacity(
-                      duration: const Duration(milliseconds: 170),
-                      curve: Curves.easeInOut,
-                      opacity: compact ? 0 : 1,
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 3),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            tab.label,
-                            maxLines: 1,
-                            style: TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: active
-                                  ? FontWeight.w700
-                                  : FontWeight.w600,
-                              letterSpacing: 0.1,
-                              color: active ? activeColor : inactiveColor,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                const SizedBox(height: 4),
+                Text(
+                  tab.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.labelMd.copyWith(
+                    color: inactiveColor,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],

@@ -15,21 +15,25 @@ class TeamBadge extends StatelessWidget {
     final initials = team.shortName.isNotEmpty
         ? team.shortName
         : (team.name.isEmpty ? '?' : team.name.substring(0, 1));
+    final brightness =
+        0.299 * team.color.r + 0.587 * team.color.g + 0.114 * team.color.b;
+    final onBadge = brightness > 0.55 ? AppColors.iosBg : AppColors.textPrimary;
     return Container(
       width: size,
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: team.color,
-        borderRadius: BorderRadius.circular(size * 0.30),
+        borderRadius: BorderRadius.circular(size * 0.375),
       ),
       child: Text(
         initials.toUpperCase(),
         style: TextStyle(
-          color: Colors.white,
-          fontWeight: FontWeight.w800,
+          fontFamily: AppFonts.body,
+          color: onBadge,
+          fontWeight: FontWeight.w600,
           fontSize: size * 0.34,
-          letterSpacing: 0.4,
+          letterSpacing: 0.3,
         ),
       ),
     );
@@ -51,10 +55,7 @@ class SectionHeader extends StatelessWidget {
           Expanded(
             child: Text(
               title,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.2,
+              style: AppText.headlineMd.copyWith(
                 color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
@@ -186,11 +187,21 @@ class Pill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final background = color == AppColors.red
+        ? AppColors.liveRedContainer
+        : color == AppColors.teal
+        ? AppColors.resultTealContainer
+        : color.withValues(alpha: 0.12);
+    final foreground = color == AppColors.red
+        ? AppColors.onLiveRedContainer
+        : color == AppColors.teal
+        ? AppColors.onResultTealContainer
+        : color;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(6),
+        color: background,
+        borderRadius: BorderRadius.circular(AppRadii.sm),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -198,11 +209,9 @@ class Pill extends StatelessWidget {
           if (dot) ...[PulseDot(color: color), const SizedBox(width: 5)],
           Text(
             text,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.5,
-              color: color,
+            style: AppText.labelSm.copyWith(
+              letterSpacing: 0.3,
+              color: foreground,
             ),
           ),
         ],

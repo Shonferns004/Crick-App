@@ -3,10 +3,10 @@ import 'package:uuid/uuid.dart';
 
 import '../data/models.dart';
 import '../state/app_state.dart';
-import 'widgets.dart';
 import 'add_players_screen.dart';
 import 'city_picker_screen.dart';
 import 'start_match_shared.dart';
+import 'theme.dart';
 
 const _uuid = Uuid();
 
@@ -26,11 +26,11 @@ class _TeamPickerScreenState extends State<TeamPickerScreen> {
   final _addName = TextEditingController();
 
   List<Team> _teams = [];
+  List<Player> _players = [];
   Map<String, int> _counts = {};
   bool _loading = true;
   bool _started = false;
   bool _saving = false;
-  bool _grid = false;
   int _tab = 0;
   String _query = '';
 
@@ -39,17 +39,16 @@ class _TeamPickerScreenState extends State<TeamPickerScreen> {
   int _colorIndex = 0;
 
   static const _palette = [
+    0xFFC8F92E,
+    0xFFFF7A00,
+    0xFF30D158,
+    0xFFFF453A,
     0xFF2563EB,
     0xFF7C3AED,
     0xFFDB2777,
-    0xFFDC2626,
-    0xFFEA580C,
-    0xFF0D9488,
-    0xFF65A30D,
     0xFF475569,
   ];
 
-  String get _slotLabel => widget.slot == TeamSlot.a ? 'team A' : 'team B';
   String get _slotTitle =>
       widget.slot == TeamSlot.a ? 'Select team A' : 'Select team B';
 
@@ -96,6 +95,7 @@ class _TeamPickerScreenState extends State<TeamPickerScreen> {
     if (!mounted) return;
     setState(() {
       _teams = teams;
+      _players = players;
       _counts = counts;
       _loading = false;
     });
@@ -188,50 +188,45 @@ class _TeamPickerScreenState extends State<TeamPickerScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: flowSurface,
-      builder: (sheetContext) => FlowTheme(
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 2, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  team.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
+      backgroundColor: AppColors.iosCard,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 2, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                team.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.titleMd.copyWith(color: AppColors.textPrimary),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Add players now?',
+                style: AppText.bodySm.copyWith(color: AppColors.textMuted),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(sheetContext).pop(false),
+                      child: const Text('No'),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Add players now?',
-                  style: TextStyle(fontSize: 12.5, color: flowMuted),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.of(sheetContext).pop(false),
-                        child: const Text('No'),
-                      ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () => Navigator.of(sheetContext).pop(true),
+                      child: const Text('Yes'),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: () => Navigator.of(sheetContext).pop(true),
-                        child: const Text('Yes'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),
@@ -248,204 +243,560 @@ class _TeamPickerScreenState extends State<TeamPickerScreen> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final visible = _visibleTeams();
-
-    return FlowTheme(
-      child: Scaffold(
-        appBar: FlowAppBar(
-          title: _slotTitle,
-          actions: [
-            FlowCircleButton(
-              icon: _grid ? Icons.view_list_rounded : Icons.grid_view_rounded,
-              tooltip: _grid ? 'List view' : 'Grid view',
-              onTap: () => setState(() => _grid = !_grid),
-            ),
-            const SizedBox(width: 8),
-            FlowCircleButton(
-              icon: Icons.search_rounded,
-              tooltip: 'Search',
-              onTap: _openSearch,
-            ),
-          ],
-        ),
-        body: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
-              child: Row(
-                children: [
-                  _TabLabel(
-                    label: 'Your Teams',
-                    selected: _tab == 0,
-                    onTap: () => setState(() => _tab = 0),
-                  ),
-                  const SizedBox(width: 22),
-                  _TabLabel(
-                    label: 'Opponents',
-                    selected: _tab == 1,
-                    onTap: () => setState(() => _tab = 1),
-                  ),
-                  const SizedBox(width: 22),
-                  _TabLabel(
-                    label: 'Add',
-                    selected: _tab == 2,
-                    onTap: () => setState(() => _tab = 2),
-                  ),
-                ],
-              ),
-            ),
-            const Divider(height: 1),
-            if (_tab != 2)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-                child: TextField(
-                  controller: _search,
-                  focusNode: _searchFocus,
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    hintText: 'Search your teams',
-                    prefixIcon: const Icon(
-                      Icons.search_rounded,
-                      size: 20,
-                      color: flowMuted,
-                    ),
-                    suffixIcon: _query.isEmpty
-                        ? null
-                        : IconButton(
-                            onPressed: () {
-                              _search.clear();
-                              setState(() => _query = '');
-                            },
-                            icon: const Icon(
-                              Icons.close_rounded,
-                              size: 18,
-                              color: flowMuted,
-                            ),
-                          ),
-                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
+  Future<void> _showMembers(Team team) async {
+    final players = _players.where((p) => p.teamId == team.id).toList();
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: AppColors.iosCard,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.8,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  team.name,
+                  style: AppText.headlineMd.copyWith(
+                    color: AppColors.textPrimary,
                   ),
                 ),
-              ),
-            Expanded(
-              child: _tab == 2 ? _buildAddForm() : _buildTeamList(visible),
+                const SizedBox(height: 2),
+                Text(
+                  '${players.length} ${players.length == 1 ? 'member' : 'members'}',
+                  style: AppText.bodySm.copyWith(color: AppColors.textMuted),
+                ),
+                const SizedBox(height: 14),
+                if (players.isEmpty)
+                  Text(
+                    'No players added yet.',
+                    style: AppText.bodySm.copyWith(color: AppColors.textMuted),
+                  )
+                else
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: players.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        final player = players[index];
+                        final initial = player.name.isEmpty
+                            ? '?'
+                            : player.name.substring(0, 1).toUpperCase();
+                        return Row(
+                          children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: AppColors.iosCardElevated,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: AppColors.iosHairline,
+                                ),
+                              ),
+                              child: Text(
+                                initial,
+                                style: AppText.labelMd.copyWith(
+                                  color: AppColors.limeVolt,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                player.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppText.bodyMd.copyWith(
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              player.role.label,
+                              style: AppText.labelSm.copyWith(
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+              ],
             ),
-          ],
+          ),
         ),
-        bottomNavigationBar: _tab == 2
-            ? FlowBottomCta(
-                label: 'Add team',
-                loading: _saving,
-                onPressed: _addName.text.trim().isEmpty ? null : _addTeam,
-              )
-            : null,
       ),
     );
   }
 
-  Widget _buildTeamList(List<Team> visible) {
+  Future<void> _showQrInfo() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: AppColors.iosCard,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: AppColors.limeVolt.withValues(alpha: 0.15),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: AppColors.limeVolt.withValues(alpha: 0.3),
+                  ),
+                ),
+                child: const Icon(
+                  Icons.qr_code_scanner_rounded,
+                  size: 26,
+                  color: AppColors.limeVolt,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Scan a team QR code',
+                style: AppText.titleMd.copyWith(color: AppColors.textPrimary),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Open a team’s club QR and scan it to add that squad to this match.',
+                textAlign: TextAlign.center,
+                style: AppText.bodySm.copyWith(color: AppColors.textMuted),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = _visibleTeams();
+
+    return Scaffold(
+      backgroundColor: AppColors.iosBg,
+      body: SafeArea(
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Column(
+              children: [
+                _header(context),
+                Expanded(child: _buildBody(visible)),
+                SafeArea(top: false, child: _footer()),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      decoration: const BoxDecoration(
+        color: AppColors.iosBg,
+        border: Border(bottom: BorderSide(color: Color(0x6638383A))),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              _CircleButton(
+                icon: Icons.chevron_left_rounded,
+                tooltip: 'Back',
+                onTap: () => Navigator.of(context).maybePop(),
+              ),
+              Expanded(
+                child: Center(
+                  child: Text(
+                    _slotTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.headlineMd.copyWith(
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+              _CircleButton(
+                icon: Icons.qr_code_scanner_rounded,
+                tooltip: 'Scan team QR code',
+                onTap: _showQrInfo,
+              ),
+              const SizedBox(width: 8),
+              _CircleButton(
+                icon: Icons.search_rounded,
+                tooltip: 'Focus search',
+                onTap: _openSearch,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _segmentedTabs(),
+          if (_tab != 2) ...[const SizedBox(height: 12), _searchField()],
+        ],
+      ),
+    );
+  }
+
+  Widget _segmentedTabs() {
+    Widget tab(String label, int value) {
+      final selected = _tab == value;
+      return Expanded(
+        child: Material(
+          color: selected ? AppColors.limeVolt : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadii.lg),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadii.lg),
+            onTap: () => setState(() => _tab = value),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.labelLg.copyWith(
+                  color: selected ? AppColors.onLimeVolt : AppColors.textMuted,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppColors.iosCard,
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+      ),
+      child: Row(
+        children: [
+          tab('Your Teams', 0),
+          const SizedBox(width: 4),
+          tab('Opponents', 1),
+          const SizedBox(width: 4),
+          tab('Add', 2),
+        ],
+      ),
+    );
+  }
+
+  Widget _searchField() {
+    return TextField(
+      controller: _search,
+      focusNode: _searchFocus,
+      textInputAction: TextInputAction.search,
+      style: AppText.bodyMd.copyWith(color: AppColors.textPrimary),
+      cursorColor: AppColors.limeVolt,
+      decoration: InputDecoration(
+        isDense: true,
+        filled: true,
+        fillColor: AppColors.iosCard,
+        hintText: _tab == 1 ? 'Search opponents' : 'Search your teams',
+        hintStyle: AppText.bodyMd.copyWith(color: AppColors.textMuted),
+        prefixIcon: const Icon(
+          Icons.search_rounded,
+          size: 20,
+          color: AppColors.textMuted,
+        ),
+        prefixIconConstraints: const BoxConstraints(
+          minWidth: 42,
+          minHeight: 42,
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 10,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadii.lg),
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadii.lg),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadii.lg),
+          borderSide: BorderSide.none,
+        ),
+      ),
+    );
+  }
+
+  Widget _footer() {
+    if (_tab == 2) {
+      return Container(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        decoration: const BoxDecoration(
+          color: AppColors.iosBg,
+          border: Border(top: BorderSide(color: Color(0x6638383A))),
+        ),
+        child: Material(
+          color: AppColors.limeVolt,
+          borderRadius: BorderRadius.circular(AppRadii.full),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadii.full),
+            onTap: _saving
+                ? null
+                : () {
+                    if (_addName.text.trim().isEmpty) {
+                      _snack('Enter a team name');
+                      return;
+                    }
+                    _addTeam();
+                  },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+              child: Center(
+                child: _saving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.onLimeVolt,
+                        ),
+                      )
+                    : Text(
+                        'Add team',
+                        style: AppText.titleMd.copyWith(
+                          color: AppColors.onLimeVolt,
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return Container(
+      color: AppColors.iosBg,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      child: Center(
+        child: Container(
+          width: 128,
+          height: 6,
+          decoration: BoxDecoration(
+            color: AppColors.textPrimary.withValues(alpha: 0.3),
+            borderRadius: BorderRadius.circular(AppRadii.full),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBody(List<Team> visible) {
+    if (_tab == 1) {
+      return _emptyState(
+        icon: Icons.groups_2_outlined,
+        title: 'No opponents yet',
+        body: 'No recent opponents found. Create an opponent squad or scan their team QR code.',
+        onAction: () => setState(() => _tab = 2),
+      );
+    }
+    if (_tab == 2) {
+      return _buildAddForm();
+    }
     if (_loading) {
       return const Center(
         child: SizedBox(
           width: 22,
           height: 22,
-          child: CircularProgressIndicator(strokeWidth: 2, color: flowTeal),
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: AppColors.limeVolt,
+          ),
         ),
       );
     }
     if (visible.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(30),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.groups_2_outlined, size: 38, color: flowMuted),
-              const SizedBox(height: 12),
-              Text(
-                _query.isEmpty
-                    ? 'No $_slotLabel yet'
-                    : 'No team matches "$_query"',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 5),
-              const Text(
-                'Create a team and add its players to start scoring.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: flowMuted),
-              ),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: () => setState(() => _tab = 2),
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Add team'),
-              ),
-            ],
-          ),
-        ),
+      return _emptyState(
+        icon: Icons.groups_2_outlined,
+        title: _query.isEmpty ? 'No teams yet' : 'No team matches "$_query"',
+        body: _query.isEmpty
+            ? "You haven't added or joined any teams yet. Create a new team or scan a QR code to get started."
+            : 'Try another name, or create a new team to add it here.',
+        onAction: () => setState(() => _tab = 2),
       );
     }
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+      itemCount: visible.length,
+      separatorBuilder: (_, _) => Divider(
+        height: 1,
+        thickness: 1,
+        color: AppColors.iosHairline.withValues(alpha: 0.6),
+      ),
+      itemBuilder: (context, index) {
+        final team = visible[index];
+        final city = widget.draft.teamCities[team.id] ?? widget.draft.city;
+        return _TeamRow(
+          team: team,
+          count: _counts[team.id] ?? 0,
+          city: city,
+          selected: team.id == _selectedTeamId,
+          onTap: () => _selectTeam(team),
+          onMembers: () => _showMembers(team),
+        );
+      },
+    );
+  }
 
-    return Column(
-      children: [
-        Expanded(
-          child: _grid
-              ? GridView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 1.25,
+  Widget _emptyState({
+    required IconData icon,
+    required String title,
+    required String body,
+    required VoidCallback onAction,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 80,
+                  height: 80,
+                  decoration: BoxDecoration(
+                    color: AppColors.iosCardElevated,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.iosHairline),
                   ),
-                  itemCount: visible.length,
-                  itemBuilder: (context, index) => _TeamGridTile(
-                    team: visible[index],
-                    count: _counts[visible[index].id] ?? 0,
-                    selected: visible[index].id == _selectedTeamId,
-                    onTap: () => _selectTeam(visible[index]),
-                  ),
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
-                  itemCount: visible.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 9),
-                  itemBuilder: (context, index) {
-                    final team = visible[index];
-                    return _TeamRowTile(
-                      team: team,
-                      count: _counts[team.id] ?? 0,
-                      city:
-                          widget.draft.teamCities[team.id] ?? widget.draft.city,
-                      captain: widget.draft.playerName(
-                        widget.draft.captains[team.id],
-                      ),
-                      selected: team.id == _selectedTeamId,
-                      onTap: () => _selectTeam(team),
-                    );
-                  },
+                  child: Icon(icon, size: 28, color: AppColors.limeVolt),
                 ),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10, top: 2),
-          child: Text(
-            '${visible.length} of ${_teams.length} teams',
-            style: const TextStyle(fontSize: 11.5, color: flowMuted),
+                const SizedBox(height: 16),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 320),
+                  child: Column(
+                    children: [
+                      Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        style: AppText.headlineLg.copyWith(
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        body,
+                        textAlign: TextAlign.center,
+                        style: AppText.bodyMd.copyWith(
+                          color: AppColors.textMuted,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 320),
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 4),
+                      _emptyAction(
+                        label: 'Create a team',
+                        icon: Icons.add_rounded,
+                        filled: true,
+                        onTap: onAction,
+                      ),
+                      const SizedBox(height: 12),
+                      _emptyAction(
+                        label: 'Scan team QR',
+                        icon: Icons.qr_code_scanner_rounded,
+                        filled: false,
+                        onTap: _showQrInfo,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-      ],
+      ),
+    );
+  }
+
+  Widget _emptyAction({
+    required String label,
+    required IconData icon,
+    required bool filled,
+    required VoidCallback onTap,
+  }) {
+    return SizedBox(
+      width: double.infinity,
+      child: Material(
+        color: filled ? AppColors.limeVolt : AppColors.iosCard,
+        borderRadius: BorderRadius.circular(AppRadii.full),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadii.full),
+          onTap: onTap,
+          child: Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: 24,
+              vertical: filled ? 14 : 12,
+            ),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadii.full),
+              border: filled ? null : Border.all(color: AppColors.iosHairline),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  size: 17,
+                  color: filled ? AppColors.onLimeVolt : AppColors.limeVolt,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  label,
+                  style: AppText.titleMd.copyWith(
+                    color: filled
+                        ? AppColors.onLimeVolt
+                        : AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
   Widget _buildAddForm() {
+    final accent = Color(_palette[_colorIndex]);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+      padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
       children: [
-        const SizedBox(height: 6),
         Center(
           child: GestureDetector(
             onTap: _cycleColor,
@@ -453,305 +804,323 @@ class _TeamPickerScreenState extends State<TeamPickerScreen> {
               children: [
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
-                  width: 98,
-                  height: 98,
+                  width: 96,
+                  height: 96,
                   decoration: BoxDecoration(
-                    color: flowSurface,
+                    color: AppColors.iosCard,
                     shape: BoxShape.circle,
-                    border: Border.all(
-                      color: Color(_palette[_colorIndex]),
-                      width: 2,
-                    ),
+                    border: Border.all(color: accent, width: 2),
                   ),
                   child: Icon(
                     Icons.sports_cricket_rounded,
-                    size: 42,
-                    color: Color(_palette[_colorIndex]),
+                    size: 28,
+                    color: accent,
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Add team logo',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: flowTeal,
-                  ),
+                  style: AppText.titleMd.copyWith(color: AppColors.limeVolt),
                 ),
                 const SizedBox(height: 2),
-                const Text(
+                Text(
                   'Tap the badge to change colour',
-                  style: TextStyle(fontSize: 10.5, color: flowMuted),
+                  style: AppText.bodySm.copyWith(color: AppColors.textMuted),
                 ),
               ],
             ),
           ),
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 24),
         TextField(
           controller: _addName,
           textCapitalization: TextCapitalization.words,
           onChanged: (_) => setState(() {}),
-          style: const TextStyle(fontSize: 14),
-          decoration: const InputDecoration(hintText: 'Enter team name'),
+          style: AppText.bodyMd.copyWith(color: AppColors.textPrimary),
+          cursorColor: AppColors.limeVolt,
+          decoration: InputDecoration(
+            isDense: true,
+            filled: true,
+            fillColor: AppColors.iosCard,
+            hintText: 'Enter team name',
+            hintStyle: AppText.bodyMd.copyWith(color: AppColors.textMuted),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 14,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadii.xl),
+              borderSide: const BorderSide(color: AppColors.iosHairline),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadii.xl),
+              borderSide: const BorderSide(color: AppColors.iosHairline),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadii.xl),
+              borderSide: const BorderSide(color: AppColors.limeVolt),
+            ),
+          ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         InkWell(
           onTap: _pickAddCity,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadii.xl),
           child: Container(
-            height: 52,
-            padding: const EdgeInsets.symmetric(horizontal: 15),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
-              color: flowSurface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: flowLine),
+              color: AppColors.iosCard,
+              borderRadius: BorderRadius.circular(AppRadii.xl),
+              border: Border.all(color: AppColors.iosHairline),
             ),
             child: Row(
               children: [
                 Expanded(
                   child: Text(
                     _addCity ?? 'City / town',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      color: _addCity == null ? flowMuted : flowText,
+                    style: AppText.bodyMd.copyWith(
+                      color: _addCity == null
+                          ? AppColors.textMuted
+                          : AppColors.textPrimary,
                     ),
                   ),
                 ),
-                const Text(
+                Text(
                   'Select',
-                  style: TextStyle(fontSize: 11.5, color: flowMuted),
+                  style: AppText.bodyMd.copyWith(color: AppColors.textPrimary),
                 ),
-                const SizedBox(width: 2),
+                const SizedBox(width: 4),
                 const Icon(
                   Icons.chevron_right_rounded,
-                  size: 18,
-                  color: flowMuted,
+                  size: 17,
+                  color: AppColors.textMuted,
                 ),
               ],
             ),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         InkWell(
           onTap: () => setState(() => _addSelf = !_addSelf),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadii.md),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
             child: Row(
               children: [
-                Checkbox(
-                  value: _addSelf,
-                  onChanged: (value) =>
-                      setState(() => _addSelf = value ?? false),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 100),
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: _addSelf ? AppColors.limeVolt : AppColors.iosCard,
+                    borderRadius: BorderRadius.circular(AppRadii.sm),
+                    border: Border.all(
+                      color: _addSelf
+                          ? AppColors.limeVolt
+                          : AppColors.iosHairline,
+                      width: 2,
+                    ),
+                  ),
+                  child: _addSelf
+                      ? const Icon(
+                          Icons.check_rounded,
+                          size: 15,
+                          color: AppColors.onLimeVolt,
+                        )
+                      : null,
                 ),
-                const Expanded(
+                const SizedBox(width: 12),
+                Expanded(
                   child: Text(
                     'Add yourself to this team',
-                    style: TextStyle(fontSize: 13),
+                    style: AppText.bodyMd.copyWith(
+                      color: AppColors.textPrimary,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
         ),
-        const SizedBox(height: 8),
-        const FlowNotice(
-          text:
-              'You can add the rest of the squad after creating the team. '
-              'Every team needs at least two players to start a match.',
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppColors.iosCard,
+            borderRadius: BorderRadius.circular(AppRadii.xl),
+            border: Border.all(color: AppColors.iosHairline),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 4),
+                child: Icon(
+                  Icons.info_outline_rounded,
+                  size: 17,
+                  color: AppColors.limeVolt,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'You can add the rest of the squad after creating the team. Every team needs at least two players to start a match.',
+                  style: AppText.bodySm.copyWith(
+                    color: AppColors.textMuted,
+                    height: 1.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );
   }
 }
 
-class _TabLabel extends StatelessWidget {
-  const _TabLabel({
-    required this.label,
-    required this.selected,
+class _CircleButton extends StatelessWidget {
+  const _CircleButton({
+    required this.icon,
+    required this.tooltip,
     required this.onTap,
   });
 
-  final String label;
-  final bool selected;
+  final IconData icon;
+  final String tooltip;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? flowText : flowMuted,
-              ),
+    return Material(
+      color: AppColors.iosCard,
+      shape: const CircleBorder(),
+      child: Tooltip(
+        message: tooltip,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.iosHairline),
             ),
-            const SizedBox(height: 8),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              height: 2.2,
-              width: selected ? 34 : 0,
-              decoration: BoxDecoration(
-                color: flowTeal,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(height: 1),
-          ],
+            child: Icon(icon, size: 19, color: AppColors.textPrimary),
+          ),
         ),
       ),
     );
   }
 }
 
-class _TeamRowTile extends StatelessWidget {
-  const _TeamRowTile({
+class _TeamRow extends StatelessWidget {
+  const _TeamRow({
     required this.team,
     required this.count,
     required this.city,
-    required this.captain,
     required this.selected,
     required this.onTap,
+    required this.onMembers,
   });
 
   final Team team;
   final int count;
   final String city;
-  final String? captain;
   final bool selected;
   final VoidCallback onTap;
+  final VoidCallback onMembers;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: flowSurface,
-      borderRadius: BorderRadius.circular(14),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(9, 9, 10, 9),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: selected ? flowTeal : flowLine,
-              width: selected ? 1.3 : 1,
-            ),
-          ),
-          child: Row(
-            children: [
-              TeamBadge(team: team, size: 50),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      team.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      captain == null
-                          ? '$city · $count members'
-                          : '$city · Captain: $captain',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 10.5, color: flowMuted),
-                    ),
-                  ],
+    final meta = [
+      if (city.isNotEmpty) city,
+      '$count ${count == 1 ? 'member' : 'members'}',
+    ].join(' · ');
+    final brightness =
+        0.299 * team.color.r + 0.587 * team.color.g + 0.114 * team.color.b;
+    final onBadge = brightness > 0.55 ? AppColors.iosBg : AppColors.textPrimary;
+    final initials = (team.shortName.isEmpty ? team.name : team.shortName)
+        .toUpperCase();
+
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: team.color,
+                shape: BoxShape.circle,
+              ),
+              child: Text(
+                initials,
+                maxLines: 1,
+                overflow: TextOverflow.clip,
+                style: TextStyle(
+                  fontFamily: AppFonts.mono,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: onBadge,
                 ),
               ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: flowSurfaceHigh,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  selected ? 'SELECTED' : 'Members',
-                  style: TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.2,
-                    color: selected ? flowTeal : flowText,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    team.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.titleMd.copyWith(
+                      color: selected
+                          ? AppColors.limeVolt
+                          : AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    meta,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.bodySm.copyWith(color: AppColors.textMuted),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Material(
+              color: AppColors.iosCard,
+              borderRadius: BorderRadius.circular(AppRadii.full),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(AppRadii.full),
+                onTap: onMembers,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(AppRadii.full),
+                    border: Border.all(color: AppColors.iosHairline),
+                  ),
+                  child: Text(
+                    'Members',
+                    style: AppText.labelMd.copyWith(
+                      color: AppColors.textPrimary,
+                    ),
                   ),
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TeamGridTile extends StatelessWidget {
-  const _TeamGridTile({
-    required this.team,
-    required this.count,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final Team team;
-  final int count;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: flowSurface,
-      borderRadius: BorderRadius.circular(14),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: selected ? flowTeal : flowLine,
-              width: selected ? 1.3 : 1,
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TeamBadge(team: team, size: 46),
-              const Spacer(),
-              Text(
-                team.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '$count members',
-                style: const TextStyle(fontSize: 10.5, color: flowMuted),
-              ),
-            ],
-          ),
+          ],
         ),
       ),
     );

@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../data/models.dart';
 import 'match_details_screen.dart';
-import 'squad_sheet.dart';
+import 'select_squad_screen.dart';
 import 'start_match_shared.dart';
 import 'team_picker_screen.dart';
+import 'theme.dart';
 
 class MatchTeamsScreen extends StatefulWidget {
   const MatchTeamsScreen({super.key, required this.draft});
@@ -17,6 +18,8 @@ class MatchTeamsScreen extends StatefulWidget {
 
 class _MatchTeamsScreenState extends State<MatchTeamsScreen> {
   StartMatchDraft get _draft => widget.draft;
+  bool _showDetails = false;
+  bool _revealMatchup = false;
 
   bool get _bothSelected =>
       _draft.teamA != null &&
@@ -40,84 +43,220 @@ class _MatchTeamsScreenState extends State<MatchTeamsScreen> {
       }
       _draft.tossWinnerId ??= team.id;
     });
-  }
-
-  Future<void> _editSquad(Team team) async {
-    await editSquad(context, _draft, team);
-    if (mounted) setState(() {});
-  }
-
-  void _openDetails() {
-    if (!_bothSelected) return;
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => MatchDetailsScreen(draft: _draft)),
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SelectSquadScreen(draft: _draft, team: team),
+      ),
     );
+    if (!mounted) return;
+    setState(() => _revealMatchup = _bothSelected);
+    if (!_bothSelected) {
+      if (_showDetails) setState(() => _showDetails = false);
+      return;
+    }
+    // Let the selected teams finish sliding into their side-by-side spots
+    // before easing the match details in below them.
+    await Future<void>.delayed(const Duration(milliseconds: 1600));
+    if (mounted && _bothSelected) {
+      setState(() => _showDetails = true);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return FlowTheme(
-      child: Scaffold(
-        appBar: FlowAppBar(
-          title: 'Start a match',
-          actions: [
-            FlowCircleButton(
-              icon: Icons.play_arrow_rounded,
-              tooltip: 'Continue',
-              filled: _bothSelected,
-              onTap: _bothSelected ? _openDetails : null,
-            ),
-          ],
-        ),
-        body: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
+    return Scaffold(
+      backgroundColor: AppColors.iosBg,
+      body: SafeArea(
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
               children: [
-                _TeamSlotView(
-                  selectLabel: 'Select team A',
-                  team: _draft.teamA,
-                  count: _draft.selectedCount(_draft.teamA),
-                  captain: _draft.playerName(_draft.captains[_draft.teamA?.id]),
-                  onPick: () => _pick(TeamSlot.a),
-                  onSquad: _draft.teamA == null
-                      ? null
-                      : () => _editSquad(_draft.teamA!),
-                ),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Expanded(child: Container(height: 1, color: flowLine)),
-                    const SizedBox(width: 10),
-                    const FlowVsBadge(size: 56),
-                    const SizedBox(width: 10),
-                    Expanded(child: Container(height: 1, color: flowLine)),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                _TeamSlotView(
-                  selectLabel: 'Select team B',
-                  team: _draft.teamB,
-                  count: _draft.selectedCount(_draft.teamB),
-                  captain: _draft.playerName(_draft.captains[_draft.teamB?.id]),
-                  onPick: () => _pick(TeamSlot.b),
-                  onSquad: _draft.teamB == null
-                      ? null
-                      : () => _editSquad(_draft.teamB!),
-                ),
-                if (_bothSelected &&
-                    (_draft.selectedCount(_draft.teamA) < 2 ||
-                        _draft.selectedCount(_draft.teamB) < 2)) ...[
-                  const SizedBox(height: 32),
-                  const FlowNotice(
-                    text:
-                        'Each squad needs at least two selected players. '
-                        'Tap Squad to add or pick players.',
+                _header(context),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => SingleChildScrollView(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: constraints.maxHeight,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                          child: Column(
+                            mainAxisAlignment: _revealMatchup
+                                ? MainAxisAlignment.start
+                                : MainAxisAlignment.center,
+                            children: [
+                              _matchup(constraints.maxWidth - 32),
+                              if (_showDetails)
+                                MatchDetailsScreen(
+                                  draft: _draft,
+                                  embedded: true,
+                                  showTeamHeader: false,
+                                  staggered: true,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                ],
+                ),
+                SafeArea(top: false, child: _footer()),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      decoration: const BoxDecoration(
+        color: AppColors.iosBg,
+        border: Border(bottom: BorderSide(color: Color(0x6638383A))),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Row(
+          children: [
+            _CircleNavButton(
+              icon: Icons.chevron_left_rounded,
+              tooltip: 'Back',
+              onTap: () => Navigator.of(context).maybePop(),
+            ),
+            Expanded(
+              child: Center(
+                child: Text(
+                  'Start a match',
+                  style: AppText.headlineMd.copyWith(
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 40),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _footer() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      child: Center(
+        child: Container(
+          width: 128,
+          height: 6,
+          decoration: BoxDecoration(
+            color: AppColors.textPrimary.withValues(alpha: 0.3),
+            borderRadius: BorderRadius.circular(AppRadii.full),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _matchup(double width) {
+    const stackedHeight = 522.0;
+    const sideHeight = 240.0;
+    const vsSize = 44.0;
+    const sideGap = 12.0;
+    const stackedVsTop = 236.0;
+    const stackedBTop = 292.0;
+    final sideWidth = (width - vsSize - sideGap * 2) / 2;
+    final centerLeft = (width - sideWidth) / 2;
+    final sideVsTop = (sideHeight - vsSize) / 2;
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: _revealMatchup ? 1 : 0),
+      duration: const Duration(milliseconds: 800),
+      curve: Curves.easeInOutCubic,
+      builder: (context, t, _) {
+        final height = stackedHeight + (sideHeight - stackedHeight) * t;
+        final aLeft = centerLeft * (1 - t);
+        final bLeft = centerLeft + (width - sideWidth - centerLeft) * t;
+        final bTop = stackedBTop * (1 - t);
+        final stackedVs = (1 - t).clamp(0.0, 1.0);
+        final sideVs = t.clamp(0.0, 1.0);
+
+        return SizedBox(
+          height: height,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: aLeft,
+                top: 0,
+                width: sideWidth,
+                child: _TeamSlotView(
+                  selectLabel: 'Select team A',
+                  team: _draft.teamA,
+                  onPick: () => _pick(TeamSlot.a),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                top: stackedVsTop,
+                width: width,
+                child: Opacity(opacity: stackedVs, child: const _VsDivider()),
+              ),
+              Positioned(
+                left: (width - vsSize) / 2,
+                top: sideVsTop,
+                child: Opacity(opacity: sideVs, child: const _VsBadge()),
+              ),
+              Positioned(
+                left: bLeft,
+                top: bTop,
+                width: sideWidth,
+                child: _TeamSlotView(
+                  selectLabel: 'Select team B',
+                  team: _draft.teamB,
+                  onPick: () => _pick(TeamSlot.b),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _CircleNavButton extends StatelessWidget {
+  const _CircleNavButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.iosCard,
+      shape: const CircleBorder(),
+      child: Tooltip(
+        message: tooltip,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.iosHairline),
+            ),
+            child: Icon(icon, size: 20, color: AppColors.textPrimary),
           ),
         ),
       ),
@@ -129,56 +268,145 @@ class _TeamSlotView extends StatelessWidget {
   const _TeamSlotView({
     required this.selectLabel,
     required this.team,
-    required this.count,
-    required this.captain,
     required this.onPick,
-    required this.onSquad,
   });
 
   final String selectLabel;
   final Team? team;
-  final int count;
-  final String? captain;
   final VoidCallback onPick;
-  final VoidCallback? onSquad;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        FlowTeamAvatar(team: team, size: 112, onTap: onPick),
-        const SizedBox(height: 10),
-        if (team != null)
-          Text(
-            team!.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.2,
+    final selected = team != null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Material(
+            color: selected
+                ? AppColors.limeVolt.withValues(alpha: 0.15)
+                : AppColors.iosCardElevated,
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onPick,
+              child: Container(
+                width: 96,
+                height: 96,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: selected
+                        ? AppColors.limeVolt
+                        : AppColors.iosHairline,
+                  ),
+                ),
+                child: selected
+                    ? Text(
+                        (team!.shortName.isEmpty ? team!.name : team!.shortName)
+                            .toUpperCase(),
+                        style: AppText.headlineLg.copyWith(
+                          color: AppColors.limeVolt,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.add_rounded,
+                        size: 28,
+                        color: AppColors.textPrimary,
+                      ),
+              ),
             ),
           ),
-        if (team != null && captain != null) ...[
-          const SizedBox(height: 2),
-          Text(
-            'Captain: $captain',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 10.5, color: flowMuted),
+          const SizedBox(height: 16),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Material(
+                color: AppColors.limeVolt,
+                borderRadius: BorderRadius.circular(AppRadii.full),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppRadii.full),
+                  onTap: onPick,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 12,
+                    ),
+                    child: Text(
+                      selected ? team!.name : selectLabel,
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      style: AppText.titleMd.copyWith(
+                        color: AppColors.onLimeVolt,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (selected) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Tap to change team',
+                  style: AppText.bodySm.copyWith(color: AppColors.textMuted),
+                ),
+              ],
+            ],
           ),
         ],
-        const SizedBox(height: 12),
-        FlowSmallButton(
-          label: team == null
-              ? selectLabel
-              : (count == 0 ? 'Select squad' : 'Squad ($count)'),
-          minWidth: 150,
-          onTap: team == null ? onPick : onSquad,
-        ),
+      ),
+    );
+  }
+}
+
+class _VsDivider extends StatelessWidget {
+  const _VsDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(child: Container(height: 1, color: AppColors.iosHairline)),
+        const SizedBox(width: 12),
+        const _VsBadge(),
+        const SizedBox(width: 12),
+        Expanded(child: Container(height: 1, color: AppColors.iosHairline)),
       ],
+    );
+  }
+}
+
+class _VsBadge extends StatelessWidget {
+  const _VsBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Transform.rotate(
+      angle: 0.7853981634,
+      child: Container(
+        width: 44,
+        height: 44,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: AppColors.iosCardElevated,
+          borderRadius: BorderRadius.circular(AppRadii.lg),
+          border: Border.all(color: AppColors.iosHairline),
+        ),
+        child: Transform.rotate(
+          angle: -0.7853981634,
+          child: Text(
+            'VS',
+            style: TextStyle(
+              fontFamily: AppFonts.mono,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 1.2,
+              color: AppColors.textPrimary,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
