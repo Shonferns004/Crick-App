@@ -475,3 +475,12 @@ pm start ran seed.js (full migration pass + demo seed) before index.js, so the p
 pm run seed for a fresh demo DB).
 - ackend/src/db.js: migration runner reads the ledger once, skips applied files with checksum verification in memory, only opens transactions for pending migrations; logs [db] applying migration <file> / [db] applied migration <file>; sets lock_timeout=30s / statement_timeout=120s per migration and reports which migration failed.
 - ackend/src/index.js: validates config, binds server.listen(PORT) immediately, then runs initDb() + replay init; while starting, /api/health returns 200 {status:'starting'} and other routes return 503 STARTING; logs [boot] steps and full error/stack on failure. Local smoke: bound immediately, ready in ~7.5s, /api/v1/health 200. Backend tests: 94 pass / 0 fail.
+
+### Twenty-seventh pass (2026-12-15): Legacy migration checksum repair + Render start-command note
+- Render logs showed Migration 001_overlays.sql changed after it was applied (checksum mismatch) — a pre-ledger deploy had recorded an older checksum for the idempotent legacy file, blocking boot.
+- ackend/src/db.js: already-applied legacy migrations  01– 10 now adopt the current file checksum with a warning ([db] updating recorded checksum for legacy migration ...) instead of bricking boot; V2 migrations  11+ still fail strictly on mismatch.
+- Also observed Render logs Failed running 'src/index.js'. Waiting for file changes before restarting... = 
+ode --watch (npm run dev) is configured as the Render start command; that keeps the process alive on crash so Render only sees a port-scan timeout. Render Start Command must be 
+pm start (
+ode --no-warnings src/index.js).
+- Backend suite: 94 pass / 0 fail; syntax clean.

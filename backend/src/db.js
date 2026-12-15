@@ -222,12 +222,29 @@ export async function runMigrations({ log = console } = {}) {
   const appliedRows = await pool.query('SELECT filename, checksum FROM schema_migrations');
   const appliedMap = new Map(appliedRows.rows.map((r) => [r.filename, r.checksum]));
 
+  // Legacy 001-010 files predate the ledger (they are idempotent boot
+  // migrations that were edited during V2 work). If a pre-ledger deploy
+  // recorded an older checksum, adopt the current file checksum with a log
+  // line instead of bricking boot. V2 migrations (011+) stay strict.
+  const legacyRepairable = (file) => {
+    const n = Number(file.slice(0, 3));
+    return n >= 1 && n <= 10;
+  };
+
   const pending = [];
   for (const file of files) {
     const sql = readFileSync(join(migrationsDir, file), 'utf8');
     const checksum = createHash('sha256').update(sql).digest('hex');
     if (appliedMap.has(file)) {
       if (appliedMap.get(file) !== checksum) {
+        if (legacyRepairable(file)) {
+          log.warn?.(`[db] updating recorded checksum for legacy migration ${file}`);
+          await pool.query('UPDATE schema_migrations SET checksum = $1 WHERE filename = $2', [
+            checksum,
+            file,
+          ]);
+          continue;
+        }
         throw new Error(
           `Migration ${file} changed after it was applied (checksum mismatch). ` +
             'Add a new migration instead of editing an applied file.',
@@ -255,6 +272,15 @@ export async function runMigrations({ log = console } = {}) {
         );
         if (applied.rowCount) {
           if (applied.rows[0].checksum !== checksum) {
+            if (legacyRepairable(file)) {
+              await client.query('UPDATE schema_migrations SET checksum = $1 WHERE filename = $2', [
+                checksum,
+                file,
+              ]);
+              await client.query('COMMIT');
+              log.warn?.(`[db] updated recorded checksum for legacy migration ${file}`);
+              continue;
+            }
             throw new Error(
               `Migration ${file} changed after it was applied (checksum mismatch). ` +
                 'Add a new migration instead of editing an applied file.',
