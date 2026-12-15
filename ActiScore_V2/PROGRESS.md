@@ -490,3 +490,9 @@ ode --no-warnings src/index.js).
 - Root cause 2 ('Stream Errored (conflict)'): every instance sharing DATABASE_URL auto-started the same stored WhatsApp session on boot (e.g. local backend + Render), so Baileys replaced both sockets. Auto-connect on boot is now enabled only on hosted instances (RENDER env) or when WHATSAPP_AUTO_START=1; locally the admin Connect button still works. Log line explains when auto-connect is off.
 - Baileys provider disconnect no longer calls logoutWhatsApp() (which unlinked the device and cleared auth); added stopWhatsApp() and use it so disconnect/restart only ends the socket. Explicit legacy logout still unlinks.
 - Backend suite: 95 pass / 0 fail.
+
+### Twenty-ninth pass (2026-12-15): Scan-QR Baileys made zero-config + sent_at SQL fix
+- ackend/src/whatsapp/providers/manager.js: Baileys is allowed in production without any env flag; production fallback uses the scanned legacy Baileys session (legacy-baileys) when no routing rule/account exists, so OTP/messages work right after scanning QR. Mock stays blocked in production; Meta routing still works.
+- dmin/src/App.jsx + rebuilt dmin/dist: QR scan WhatsApp desk shown first on the WhatsApp tab; advanced provider console (routing/Meta/queue) moved into a collapsed section.
+- ackend/src/whatsapp.js: fixed markMatchOfficial SQL (column "sent_at" is of type bigint but expression is of type text) by binding a bigint-cast parameter instead of a CASE mixing parameter text/null.
+- Tests updated for Baileys production policy + fallback. Backend: 95 pass / 0 fail; admin build OK.

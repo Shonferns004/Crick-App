@@ -388,9 +388,16 @@ async function markMatchOfficial(phone, matchId, statusValue, waId, error) {
   await q(
     `UPDATE match_officials
      SET message_status = $1, wa_message_id = $2, error = $3,
-         sent_at = CASE WHEN $1 = 'sent' THEN $4 ELSE NULL END
+         sent_at = $4::bigint
      WHERE match_id = $5 AND phone = $6`,
-    [statusValue, waId || null, error || null, now(), matchId, phone],
+    [
+      statusValue,
+      waId || null,
+      error || null,
+      statusValue === 'sent' ? now() : null,
+      matchId,
+      phone,
+    ],
   );
 }
 

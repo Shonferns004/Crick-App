@@ -48,12 +48,7 @@ export function createProviderManager({
       return createMetaProvider({ id: account.id, config, fetchImpl, now });
     }
     if (account.provider === 'baileys') {
-      if (production && String(env.WHATSAPP_ALLOW_BAILEYS_IN_PRODUCTION || '') !== '1') {
-        throw new ProviderError(
-          'Baileys is blocked by server policy in production; route to the official Meta provider',
-          { code: 'BAILEYS_BLOCKED_PRODUCTION' },
-        );
-      }
+      // Simple scan-QR flow (owner decision): Baileys works in production too.
       return createBaileysProvider({ id: account.id, legacy: legacyBaileys });
     }
     throw new ProviderError(`Unsupported WhatsApp provider: ${account.provider}`, {
@@ -88,6 +83,17 @@ export function createProviderManager({
         templateKey: rule?.template_key || '',
         ruleVersion: rule?.version ?? null,
         mock: true,
+      };
+    }
+    // Zero-config fallback: if no provider account/routing is set up, send via
+    // the scanned legacy Baileys WhatsApp session (admin WhatsApp tab QR).
+    if (legacyBaileys) {
+      return {
+        account: { id: 'legacy-baileys', name: 'WhatsApp (QR)', provider: 'baileys', status: 'active' },
+        provider: createBaileysProvider({ id: 'legacy-baileys', legacy: legacyBaileys }),
+        templateKey: rule?.template_key || '',
+        ruleVersion: rule?.version ?? null,
+        mock: false,
       };
     }
     throw new ProviderError('No WhatsApp provider is configured for this category', {

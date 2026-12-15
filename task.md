@@ -206,7 +206,7 @@ Source of truth for the detailed spec: `ActiScore_V2/` (`AGENTS.md`, `PLAN.md`, 
 ## Verification commands
 
 ```powershell
-# Backend (94 tests)
+# Backend (95 tests)
 cd backend; npm test
 
 # Bridge (3 tests — unchanged)

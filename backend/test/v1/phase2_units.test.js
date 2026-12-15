@@ -310,7 +310,30 @@ test('provider manager routes by category, enforces production policy, blocks mo
     updated_at: 1,
   });
   await store.upsertRoutingRule({ category: 'MATCH_NOTIFICATION', provider_account_id: 'wa_baileys', template_key: '', enabled: 1, updated_at: 1 });
-  await assert.rejects(() => prodManager.resolve('MATCH_NOTIFICATION'), (err) => err.code === 'BAILEYS_BLOCKED_PRODUCTION');
+  // Baileys is allowed in production (simple scan-QR flow).
+  const routedBaileys = await prodManager.resolve('MATCH_NOTIFICATION');
+  assert.equal(routedBaileys.account.provider, 'baileys');
+
+  // Zero-config production fallback: with no routing rule, use the legacy
+  // scanned WhatsApp session when the module is wired.
+  const prodLegacy = createProviderManager({
+    store,
+    env: prodEnv,
+    now,
+    legacyBaileys: {
+      getWhatsAppStatus: () => ({ state: 'connected', phone: '+919876543210' }),
+      sendTestMessage: async () => ({ waMessageId: 'wa_legacy_1' }),
+    },
+  });
+  const fallback = await prodLegacy.resolve('TOURNAMENT_NOTIFICATION');
+  assert.equal(fallback.account.provider, 'baileys');
+  assert.equal(fallback.account.id, 'legacy-baileys');
+  const fallbackSent = await prodLegacy.send(
+    { category: 'TOURNAMENT_NOTIFICATION', recipient: '+919876543210' },
+    { text: 'hello' },
+  );
+  assert.equal(fallbackSent.provider, 'baileys');
+  assert.equal(fallbackSent.providerMessageId, 'wa_legacy_1');
 
   // Disabled routing rule blocks the category.
   await store.upsertRoutingRule({ category: 'TEAM_INVITATION', provider_account_id: 'wa_meta', template_key: '', enabled: 0, updated_at: 1 });

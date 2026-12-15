@@ -884,13 +884,13 @@ export default function App() {
             {data && tab === 'scoring' && <Scoring base={base} notify={notify} />}
             {data && tab === 'whatsapp' && (
           <div className="stack">
-            <WhatsAppV2 base={base} notify={notify} />
+            <WhatsApp base={base} notify={notify} />
             <details>
               <summary className="muted small" style={{ cursor: 'pointer', padding: '8px 2px' }}>
-                Legacy officials WhatsApp desk (old single-number session)
+                Advanced WhatsApp provider console (routing, Meta Cloud API, OTP policy, queue)
               </summary>
               <div style={{ marginTop: 12 }}>
-                <WhatsApp base={base} notify={notify} />
+                <WhatsAppV2 base={base} notify={notify} />
               </div>
             </details>
           </div>
