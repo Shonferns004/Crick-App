@@ -5,7 +5,7 @@
   "type": "module",
   "description": "API for the cricket scoring app: auth, matches, live scores, community, store, admin.",
   "scripts": {
-    "start": "node --no-warnings src/seed.js && node --no-warnings src/index.js",
+    "start": "node --no-warnings src/index.js",
     "dev": "node --no-warnings --watch src/index.js",
     "seed": "node --no-warnings src/seed.js",
     "admin:create": "node --no-warnings src/v1/admin_bootstrap.js",

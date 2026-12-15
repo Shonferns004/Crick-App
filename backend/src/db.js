@@ -216,13 +216,38 @@ export async function runMigrations({ log = console } = {}) {
     .filter((name) => /^\d+.*\.sql$/.test(name))
     .sort();
 
+  // Read the ledger once so already-applied files cost no round trips (boot is
+  // fast even on high-latency hosted Postgres). New files still run inside a
+  // transaction-scoped advisory lock with a reconnect-safe re-check.
+  const appliedRows = await pool.query('SELECT filename, checksum FROM schema_migrations');
+  const appliedMap = new Map(appliedRows.rows.map((r) => [r.filename, r.checksum]));
+
+  const pending = [];
+  for (const file of files) {
+    const sql = readFileSync(join(migrationsDir, file), 'utf8');
+    const checksum = createHash('sha256').update(sql).digest('hex');
+    if (appliedMap.has(file)) {
+      if (appliedMap.get(file) !== checksum) {
+        throw new Error(
+          `Migration ${file} changed after it was applied (checksum mismatch). ` +
+            'Add a new migration instead of editing an applied file.',
+        );
+      }
+      continue;
+    }
+    pending.push({ file, sql, checksum });
+  }
+  if (!pending.length) return;
+
   const client = await pool.connect();
   try {
-    for (const file of files) {
-      const sql = readFileSync(join(migrationsDir, file), 'utf8');
-      const checksum = createHash('sha256').update(sql).digest('hex');
+    for (const { file, sql, checksum } of pending) {
       await client.query('BEGIN');
       try {
+        // Never hang forever behind a stuck DDL lock: fail with a clear error
+        // that shows which migration was running.
+        await client.query("SET LOCAL lock_timeout = '30s'");
+        await client.query("SET LOCAL statement_timeout = '120s'");
         await client.query('SELECT pg_advisory_xact_lock($1)', [MIGRATION_LOCK_KEY]);
         const applied = await client.query(
           'SELECT checksum FROM schema_migrations WHERE filename = $1',
@@ -238,6 +263,7 @@ export async function runMigrations({ log = console } = {}) {
           await client.query('COMMIT');
           continue;
         }
+        log.log?.(`[db] applying migration ${file}`);
         await client.query(sql);
         await client.query(
           'INSERT INTO schema_migrations (filename, checksum, applied_at) VALUES ($1, $2, $3)',
@@ -247,7 +273,7 @@ export async function runMigrations({ log = console } = {}) {
         log.log?.(`[db] applied migration ${file}`);
       } catch (err) {
         await client.query('ROLLBACK').catch(() => {});
-        throw err;
+        throw new Error(`Migration ${file} failed: ${err.message}`);
       }
     }
   } finally {

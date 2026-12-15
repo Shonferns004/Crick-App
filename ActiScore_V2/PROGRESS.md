@@ -467,3 +467,11 @@ Historical note:
 - Backend 1/admin.js: equireAdminAuth accepts the shared control-room X-Admin-Key (or ?key=) and synthesises { id: 'admin_key', username: 'admin', role: 'superadmin', via: 'admin_key' }; equireStepUp auto-passes for dmin_key sessions; individual-admin Bearer tokens + TOTP step-up remain supported for later hardening. Logout handles key sessions without a sid.
 - Admin UI pi.js: dminV1Api always sends the saved control-room admin key (no individual token/TOTP). CommunityOps.jsx shared shell and WhatsAppV2.jsx no longer render the individual-admin login card or authenticator step-up modals; tabs load and act immediately after outer admin-key sign-in.
 - Test ackend/test/v1/admin_key_access.test.js (wrong/missing key 401, admin key gives /auth/me superadmin and opens WhatsApp accounts/tournaments/moderation, entitlement grant succeeds without TOTP). Backend suite: 94 pass / 0 fail; admin dist rebuilt.
+
+### Twenty-sixth pass (2026-12-15): Render port-scan timeout fix (fast boot, listen-first, migration visibility)
+- Render reported 'Port scan timeout reached, no open ports detected' for 15 min. Root causes addressed: 
+pm start ran seed.js (full migration pass + demo seed) before index.js, so the port only opened after two complete migration runs; the migration runner also opened a transaction/lock/query round-trip for every already-applied file on high-latency hosted Postgres; and there was no visibility into which migration was running.
+- ackend/package.json: start now runs src/index.js only (seed stays available via 
+pm run seed for a fresh demo DB).
+- ackend/src/db.js: migration runner reads the ledger once, skips applied files with checksum verification in memory, only opens transactions for pending migrations; logs [db] applying migration <file> / [db] applied migration <file>; sets lock_timeout=30s / statement_timeout=120s per migration and reports which migration failed.
+- ackend/src/index.js: validates config, binds server.listen(PORT) immediately, then runs initDb() + replay init; while starting, /api/health returns 200 {status:'starting'} and other routes return 503 STARTING; logs [boot] steps and full error/stack on failure. Local smoke: bound immediately, ready in ~7.5s, /api/v1/health 200. Backend tests: 94 pass / 0 fail.

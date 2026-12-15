@@ -24,6 +24,17 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
 app.set('trust proxy', 1);
 
+// Bind the port immediately on boot so hosting platforms (Render) detect the
+// service at once; API routes return 503 until migrations finish (usually ms).
+let appReady = false;
+app.use((req, res, next) => {
+  if (appReady) return next();
+  if (req.path === '/api/health') {
+    return res.status(200).json({ ok: true, status: 'starting' });
+  }
+  return res.status(503).json({ error: 'Server is starting', code: 'STARTING' });
+});
+
 const origins = allowedOrigins();
 app.use(
   cors(
@@ -297,24 +308,37 @@ const port = Number(process.env.PORT || 4000);
 
 try {
   validateStartupConfig(process.env, console);
-  await initDb();
-  await replayEngine.init();
 } catch (err) {
-  console.error('Database init failed:', err.message);
-  console.error('Check DATABASE_URL in backend/.env (Supabase connection string).');
+  console.error('[config] startup validation failed:', err.message);
   process.exit(1);
 }
 
 const server = createServer(app);
 startReplayBridge(server);
 
+// Listen first, then migrate/connect. Render's port scan succeeds right away
+// and any database problem is logged with an explicit '[boot]' step.
 server.listen(port, () => {
   console.log(`API      http://localhost:${port}/api`);
   console.log(`Admin    http://localhost:${port}/admin`);
   console.log(`Overlay  http://localhost:${port}/overlay/`);
+});
+
+try {
+  console.log('[boot] connecting to database and running migrations...');
+  await initDb();
+  console.log('[boot] database ready');
+  await replayEngine.init();
+  appReady = true;
+  console.log('[boot] server ready');
   startRealtime();
   startStreaming(console.log);
   startWhatsApp().catch((error) => {
     console.error('WhatsApp start failed:', error.message);
   });
-});
+} catch (err) {
+  console.error('[boot] startup failed:', err.message);
+  console.error(err.stack);
+  console.error('Check DATABASE_URL in the hosting environment (and migration output above).');
+  process.exit(1);
+}
