@@ -502,3 +502,8 @@ ode --no-warnings src/index.js).
 - ackend/src/whatsapp.js: Windows local dev uses a separate local-dev WhatsApp session id so it can never clash/conflict with production's crikapp session; added [whatsapp] connected and connection-closed/reconnect logs with status code.
 - ackend/src/v1/queue.js: OTP send failures now log [queue] OTP job <id> failed: <reason> for hosting logs.
 - Backend tests: 96 pass / 0 fail.
+
+### Thirty-first pass (2026-12-15): Single-owner WhatsApp session lease + OTP send limits temporarily off
+- Root cause of persistent 'Stream Errored (conflict)' (code 440): more than one process owned the same crikapp WhatsApp creds and reconnected every 5s. ackend/src/whatsapp.js now uses a DB lease in job_leases (whatsapp_session:<session> row): only one instance owns the session, lease renews every 10s, expires after 30s if the process dies, and waiting instances retry every 5s with a clear status/log instead of connecting. Works through Supabase/PgBouncer (advisory session locks were unreliable there). Logs include pid + Render instance id.
+- ackend/src/v1/otp.js: owner request — temporarily removed OTP resend cooldown and per-phone/per-IP hourly caps so the same number can be sent multiple codes during testing; esend_available_at is immediate; challenge TTL (5 min) and wrong-code attempt limit (5) remain. Tests updated.
+- Backend suite: 95 pass / 0 fail; lease SQL verified against Postgres (second owner rejected while held, allowed after expiry).

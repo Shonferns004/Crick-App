@@ -43,6 +43,98 @@ let reconnectTimer = null;
 let queueBusy = false;
 let socketGeneration = 0;
 
+/**
+ * Only one server instance may own a WhatsApp session at a time. A database
+ * lease (job_leases row) is renewed every 10s and expires after 30s if the
+ * process dies, so overlapping Render deploys / duplicate services wait instead
+ * of fighting over the same creds ("Stream Errored (conflict)", code 440).
+ * Table-based lease works reliably even through Supabase/PgBouncer pooling.
+ */
+const SESSION_LOCK_NAME = `whatsapp_session:${SESSION_ID}`;
+const SESSION_LOCK_OWNER = `wa_${process.pid}_${Math.random().toString(36).slice(2, 10)}`;
+const SESSION_LOCK_TTL_MS = 30_000;
+let lockHeld = false;
+let lockRenewTimer = null;
+
+function startLockRenewal() {
+  if (lockRenewTimer) clearInterval(lockRenewTimer);
+  lockRenewTimer = setInterval(async () => {
+    try {
+      const timestamp = now();
+      const renewed = await one(
+        `UPDATE job_leases SET lease_until = $3, updated_at = $4
+         WHERE name = $1 AND owner = $2 RETURNING owner`,
+        [SESSION_LOCK_NAME, SESSION_LOCK_OWNER, timestamp + SESSION_LOCK_TTL_MS, timestamp],
+      );
+      if (!renewed) {
+        console.error('[whatsapp] lost session lease to another instance; closing socket');
+        lockHeld = false;
+        if (lockRenewTimer) {
+          clearInterval(lockRenewTimer);
+          lockRenewTimer = null;
+        }
+        const current = socket;
+        socket = null;
+        if (current) {
+          try {
+            current.end(new Error('session lease lost'));
+          } catch {
+            /* ignore */
+          }
+        }
+        status.state = 'disconnected';
+        status.error = 'WhatsApp session moved to another instance';
+        scheduleReconnect();
+      }
+    } catch (err) {
+      console.warn(`[whatsapp] session lease renewal failed: ${err.message}`);
+    }
+  }, 10_000);
+  if (typeof lockRenewTimer.unref === 'function') lockRenewTimer.unref();
+}
+
+async function ensureSessionLock() {
+  if (lockHeld) return true;
+  const timestamp = now();
+  const row = await one(
+    `INSERT INTO job_leases (name, owner, lease_until, fencing_epoch, updated_at)
+     VALUES ($1, $2, $3, 1, $4)
+     ON CONFLICT (name) DO UPDATE
+       SET owner = EXCLUDED.owner,
+           lease_until = EXCLUDED.lease_until,
+           fencing_epoch = job_leases.fencing_epoch + 1,
+           updated_at = EXCLUDED.updated_at
+     WHERE job_leases.lease_until <= $4 OR job_leases.owner = EXCLUDED.owner
+     RETURNING owner`,
+    [SESSION_LOCK_NAME, SESSION_LOCK_OWNER, timestamp + SESSION_LOCK_TTL_MS, timestamp],
+  );
+  if (!row || row.owner !== SESSION_LOCK_OWNER) return false;
+  lockHeld = true;
+  startLockRenewal();
+  console.log(
+    `[whatsapp] acquired session lease (session=${SESSION_ID}, pid=${process.pid}, instance=${process.env.RENDER_INSTANCE_ID || 'local'})`,
+  );
+  return true;
+}
+
+async function releaseSessionLock() {
+  if (lockRenewTimer) {
+    clearInterval(lockRenewTimer);
+    lockRenewTimer = null;
+  }
+  if (!lockHeld) return;
+  lockHeld = false;
+  try {
+    await q(
+      `UPDATE job_leases SET lease_until = 0, updated_at = $3
+       WHERE name = $1 AND owner = $2`,
+      [SESSION_LOCK_NAME, SESSION_LOCK_OWNER, now()],
+    );
+  } catch {
+    /* lease will expire on its own */
+  }
+}
+
 export function getWhatsAppStatus() {
   return {
     state: status.state,
@@ -189,7 +281,9 @@ async function handleConnectionUpdate(update, generation) {
     status.connectedAt = now();
     const jid = socket?.user?.id || '';
     status.phone = jid ? String(jid).split(':')[0].split('@')[0] : null;
-    console.log(`[whatsapp] connected${status.phone ? ` (+${status.phone})` : ''}`);
+    console.log(
+      `[whatsapp] connected${status.phone ? ` (+${status.phone})` : ''} (pid=${process.pid}, instance=${process.env.RENDER_INSTANCE_ID || 'local'})`,
+    );
     processQueue().catch(() => {});
   }
 
@@ -245,6 +339,16 @@ export async function startWhatsApp({ reset = false } = {}) {
 
   starting = (async () => {
     try {
+      const ownsSession = await ensureSessionLock();
+      if (!ownsSession) {
+        status.state = 'disconnected';
+        status.error = 'Another server instance is using this WhatsApp session; waiting';
+        console.log(
+          `[whatsapp] session ${SESSION_ID} is owned by another instance (pid=${process.pid}); retrying in 5s`,
+        );
+        scheduleReconnect();
+        return getWhatsAppStatus();
+      }
       // Recover anything interrupted by a deploy/restart.
       await q("UPDATE whatsapp_messages SET status = 'queued' WHERE status = 'sending'");
       const generation = ++socketGeneration;
@@ -282,6 +386,7 @@ export async function startWhatsApp({ reset = false } = {}) {
 export async function logoutWhatsApp() {
   manualClose = true;
   clearTimeout(reconnectTimer);
+  await releaseSessionLock();
   const current = socket;
   socket = null;
   if (current) {
@@ -308,6 +413,7 @@ export async function logoutWhatsApp() {
 export async function stopWhatsApp() {
   manualClose = true;
   clearTimeout(reconnectTimer);
+  await releaseSessionLock();
   const current = socket;
   socket = null;
   if (current) {

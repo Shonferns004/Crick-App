@@ -53,12 +53,6 @@ test('OTP send stores only a digest, clears queue payload, verifies and onboards
   // Dev mock delivered the message with the code (dev-only sink).
   assert.equal(store.__state.jobs.length, 1);
 
-  // Resend inside the 60 s cooldown is rejected.
-  const cooldown = await app.request('POST', '/auth/otp/send', { body: { phone: '+919876543210' } });
-  assert.equal(cooldown.status, 429);
-  assert.equal(cooldown.body.error.code, 'OTP_COOLDOWN');
-  assert.ok(cooldown.body.error.details.retryAfterSeconds >= 1);
-
   // Wrong code increments attempts and stays generic.
   const wrong = await app.request('POST', '/auth/otp/verify', {
     body: { challengeId: sent.body.challengeId, code: '000000' },
@@ -124,15 +118,16 @@ test('OTP resend supersedes the old challenge and enforces expiry and attempt li
   const first = await app.request('POST', '/auth/otp/send', { body: { phone: '9876543210' } });
   assert.equal(first.status, 202);
 
+  // Resend cooldown is temporarily disabled (owner request).
   const early = await app.request('POST', '/auth/otp/resend', {
     body: { challengeId: first.body.challengeId },
   });
-  assert.equal(early.status, 429);
-  assert.equal(early.body.error.code, 'OTP_COOLDOWN');
+  assert.equal(early.status, 202, JSON.stringify(early.body));
+  assert.notEqual(early.body.challengeId, first.body.challengeId);
 
   advance(61_000);
   const resent = await app.request('POST', '/auth/otp/resend', {
-    body: { challengeId: first.body.challengeId },
+    body: { challengeId: early.body.challengeId },
   });
   assert.equal(resent.status, 202, JSON.stringify(resent.body));
   assert.notEqual(resent.body.challengeId, first.body.challengeId);
@@ -170,17 +165,12 @@ test('OTP resend supersedes the old challenge and enforces expiry and attempt li
   await app.close();
 });
 
-test('OTP request limits per phone block abuse', async () => {
-  const { app, advance } = await setup();
-  for (let i = 0; i < 5; i += 1) {
+test('OTP sends are temporarily unlimited (owner request)', async () => {
+  const { app } = await setup();
+  for (let i = 0; i < 8; i += 1) {
     const res = await app.request('POST', '/auth/otp/send', { body: { phone: '9876543210' } });
     assert.equal(res.status, 202, `send ${i + 1} failed`);
-    advance(61_000);
   }
-  const blocked = await app.request('POST', '/auth/otp/send', { body: { phone: '9876543210' } });
-  assert.equal(blocked.status, 429);
-  assert.equal(blocked.body.error.code, 'RATE_LIMITED');
-  assert.match(blocked.body.error.message, /Too many codes/);
   await app.close();
 });
 

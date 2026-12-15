@@ -92,24 +92,9 @@ export function createOtpService({
       throw ApiError.validation('Enter a valid phone number', { field: 'phone' });
     }
     const timestamp = now();
-    const hourAgo = timestamp - 60 * 60 * 1000;
-    const [phoneCount, ipCount] = await Promise.all([
-      store.countOtpChallengesByPhoneSince(normalized, hourAgo),
-      ipHash ? store.countOtpChallengesByIpSince(ipHash, hourAgo) : Promise.resolve(0),
-    ]);
-    if (phoneCount >= policy.perPhonePerHour || (ipHash && ipCount >= policy.perIpHour)) {
-      throw new ApiError(429, 'RATE_LIMITED', 'Too many codes requested. Please try again later.');
-    }
-    const latest = await store.findLatestOtpChallengeByPhone(normalized);
-    if (latest) {
-      const nextAllowed = Number(latest.created_at) + policy.resendSeconds * 1000;
-      if (timestamp < nextAllowed) {
-        throw new ApiError(429, 'OTP_COOLDOWN', 'Please wait before requesting another code', {
-          retryAfterSeconds: Math.max(1, Math.ceil((nextAllowed - timestamp) / 1000)),
-        });
-      }
-    }
-
+    // Owner request (2026-12-15): OTP resend cooldown + per-phone/per-IP hourly
+    // caps are temporarily disabled so the same number can request codes
+    // repeatedly while testing. Re-enable before public launch.
     const code = String(randomInt(0, 10 ** 6)).padStart(6, '0');
     const challengeId = `otp_${randomBytes(12).toString('hex')}`;
     const challenge = {
@@ -118,7 +103,7 @@ export function createOtpService({
       purpose,
       digest: digestFor(challengeId, code),
       expires_at: timestamp + policy.ttlSeconds * 1000,
-      resend_available_at: timestamp + policy.resendSeconds * 1000,
+      resend_available_at: timestamp,
       attempts: 0,
       max_attempts: policy.maxAttempts,
       created_at: timestamp,
@@ -189,12 +174,8 @@ export function createOtpService({
     if (!existing || existing.consumed_at || existing.superseded_at) {
       throw new ApiError(400, 'OTP_INVALID', 'This code request is no longer valid. Request a new code.');
     }
-    const timestamp = now();
-    if (Number(existing.resend_available_at) > timestamp) {
-      throw new ApiError(429, 'OTP_COOLDOWN', 'Please wait before requesting another code', {
-        retryAfterSeconds: Math.max(1, Math.ceil((Number(existing.resend_available_at) - timestamp) / 1000)),
-      });
-    }
+    // Resend cooldown temporarily disabled (owner request); supersedes the old
+    // challenge immediately.
     return request({ phone: existing.phone_e164, ipHash, purpose: existing.purpose });
   }
 
