@@ -1,0 +1,170 @@
+openapi: 3.1.0
+info:
+  title: ActiScore API v1 — Phase 4/5 additions
+  version: 1.2.0-phase45
+  description: >
+    Team memberships/invitations/players and tournament publish/registration
+    workflow. Extends `openapi-v1.yaml` and `openapi-v1-phase2.yaml`.
+    All paths relative to `/api/v1`; errors use `{ error: { code, message, requestId, details } }`.
+servers:
+  - url: https://ticker.acticossportsandevents.com/api/v1
+paths:
+  /me/teams:
+    get:
+      summary: Teams the caller belongs to (active memberships + legacy owned teams) with membershipRole
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { description: '{ items: [ Team + membershipRole (+ ownerUserId for staff) ] }' } }
+  /me/tournaments:
+    get:
+      summary: Tournaments the caller can manage (includes drafts)
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { description: '{ items: [ ManagerTournament ] }' } }
+  /teams/{id}/members:
+    get:
+      summary: Team members (team staff or admin)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Members with safe user fields }, '403': { description: FORBIDDEN } }
+  /teams/{id}/players:
+    post:
+      summary: Add a player to the team roster (team staff)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                role: { type: string, default: batter }
+      responses: { '201': { description: '{ player }' }, '403': { description: FORBIDDEN } }
+  /teams/{id}/invitations:
+    get:
+      summary: List invitations (token never returned again; masked phone)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Invitations } }
+    post:
+      summary: Create a scoped invitation token (staff only; shown once with inviteUrl)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role: { type: string, enum: [captain, manager, player], default: player }
+                phone: { type: string }
+                expiresInDays: { type: integer, minimum: 1, maximum: 30, default: 7 }
+      responses: { '201': { description: '{ invitation: { id, role, token, inviteUrl, expiresAt, ... } }' } }
+  /invitations/{token}/accept:
+    post:
+      summary: Accept an invitation (single use; adds active membership)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: '{ team, membership, alreadyMember }' }
+        '409': { description: INVITE_ALREADY_USED / INVITE_INVALID }
+        '410': { description: INVITE_EXPIRED }
+  /invitations/{id}:
+    delete:
+      summary: Revoke a pending invitation (staff)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Revoked }, '409': { description: INVITE_NOT_REVOCABLE } }
+  /teams/{id}/members/{membershipId}:
+    patch:
+      summary: Change member role or remove member (staff; owner membership immutable)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: membershipId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role: { type: string, enum: [captain, manager, player] }
+                state: { type: string, enum: [active, removed] }
+      responses: { '200': { description: '{ member }' }, '409': { description: OWNER_IMMUTABLE } }
+  /tournaments:
+    post:
+      summary: Create a draft tournament (caller becomes owner/organiser)
+      security: [{ bearerAuth: [] }]
+      responses: { '201': { description: '{ tournament } (ManagerTournament, state=draft)' } }
+  /tournaments/{id}/publish:
+    post:
+      summary: Publish a draft tournament (organiser; idempotent once published)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Published tournament }, '403': { description: FORBIDDEN }, '409': { description: INVALID_STATE } }
+  /tournaments/{id}/registration/open:
+    post:
+      summary: Open registration (requires published/in_progress)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: registrationOpen=true }, '409': { description: TOURNAMENT_NOT_PUBLISHED } }
+  /tournaments/{id}/registration/close:
+    post:
+      summary: Close registration
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Updated tournament } }
+  /tournaments/{id}/registrations:
+    get:
+      summary: List registrations with rosters (organiser only)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: '{ items: [Registration] }' }, '403': { description: FORBIDDEN } }
+    post:
+      summary: Submit a team registration (team staff; roster defaults to team players; min 2)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [teamId]
+              properties:
+                teamId: { type: string }
+                playerIds: { type: array, items: { type: string } }
+      responses:
+        '201': { description: '{ registration }' }
+        '403': { description: FORBIDDEN }
+        '409': { description: REGISTRATION_CLOSED / ALREADY_REGISTERED }
+        '422': { description: VALIDATION_FAILED (roster) }
+  /tournaments/{id}/registrations/{registrationId}:
+    patch:
+      summary: Approve / reject / waitlist or update fee status and note (organiser, transactional capacity check on approve)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: registrationId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [approved, rejected, waitlisted] }
+                feeStatus: { type: string, enum: [unpaid, paid, waived, not_required] }
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: '{ registration }' }
+        '409': { description: CAPACITY_FULL (details.capacity, details.approved) / NOT_REVIEWABLE }
+  /registrations/{id}/withdraw:
+    post:
+      summary: Withdraw a registration (team staff or organiser; frees a capacity slot)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: '{ registration }' }, '409': { description: NOT_WITHDRAWABLE } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }

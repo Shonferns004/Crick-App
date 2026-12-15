@@ -118,6 +118,7 @@ export class ReplayEngine {
     this.persistClip = null;
     this.loadSettings = null;
     this.saveSettings = null;
+    this.persistDevice = null;
     this.bridges = new Map();
     this.sessions = new Map();
     this.settings = { ...DEFAULT_SETTINGS };

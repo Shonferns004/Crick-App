@@ -2,7 +2,7 @@
 import bcrypt from 'bcryptjs';
 import { createClient } from '@supabase/supabase-js';
 import { many, newId, newMatchId, now, one, pool, q } from './db.js';
-import { requireAdmin, requireAuth, signUser, ADMIN_KEY } from './auth.js';
+import { requireAdmin, requireAuth, signUser, ADMIN_KEY, verifyDeviceToken } from './auth.js';
 import { computeInnings } from './score.js';
 import { buildOverlayStats } from './overlaystats.js';
 import { packageApi } from './packages.js';
@@ -187,11 +187,42 @@ async function saveOfficialRecord({
   );
 }
 
-/** Scorer (Flutter) or admin may score a match. */
+/**
+ * Scorer (Flutter sync key), admin, or a paired broadcast device may use the
+ * legacy replay/system controls. Paired device tokens are match-scoped: the
+ * device's match id must equal the match id in the request body/query.
+ */
 const requireScorerOrAdmin = (req, res, next) => {
   const admin = req.headers['x-admin-key'] || req.query.adminKey;
   if (admin === ADMIN_KEY || syncKeyOk(req)) return next();
-  return res.status(401).json({ error: 'invalid key' });
+  const authHeader = String(req.headers.authorization || '');
+  const deviceToken = String(
+    req.headers['x-device-token'] ||
+      (authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''),
+  );
+  if (!deviceToken) return res.status(401).json({ error: 'invalid key' });
+  (async () => {
+    try {
+      const payload = verifyDeviceToken(deviceToken);
+      const device = await one(
+        'SELECT id, match_id, revoked_at FROM broadcast_devices WHERE id = $1',
+        [payload.sub],
+      );
+      if (!device || device.revoked_at) {
+        return res.status(401).json({ error: 'device revoked' });
+      }
+      const matchId = String(
+        req.body?.matchId || req.query.matchId || req.params.matchId || req.params.id || '',
+      );
+      if (matchId && device.match_id && String(device.match_id) !== matchId) {
+        return res.status(403).json({ error: 'device is not paired for this match' });
+      }
+      req.broadcastDevice = { id: device.id, matchId: device.match_id || null };
+      return next();
+    } catch {
+      return res.status(401).json({ error: 'invalid device token' });
+    }
+  })();
 };
 
 /* ----------------------------------------------------------------- replay */
@@ -280,7 +311,7 @@ const inningsOf = (matchId) =>
   many('SELECT * FROM innings WHERE match_id = $1 ORDER BY number', [matchId]);
 
 const eventsOf = (inningsId) =>
-  many('SELECT * FROM ball_events WHERE innings_id = $1 ORDER BY seq', [inningsId]);
+  many('SELECT * FROM ball_events WHERE innings_id = $1 AND voided_at IS NULL ORDER BY seq', [inningsId]);
 
 const matchRow = (id) => one('SELECT * FROM matches WHERE id = $1', [id]);
 
@@ -1427,6 +1458,22 @@ function broadcast(matchId, payload, event = 'ball') {
   for (const res of set) res.write(`event: ${event}\ndata: ${body}\n\n`);
 }
 
+/**
+ * Fan out a committed v1 scoring command to the legacy OBS overlay SSE stream
+ * (/api/matches/:id/stream). Rebuilds the live view from committed DB state so
+ * the overlay never shows speculative scores.
+ */
+export async function broadcastLiveMatch(matchId) {
+  try {
+    const match = await matchRow(String(matchId));
+    if (!match) return;
+    const view = await liveView(match);
+    if (view) broadcast(match.id, view, 'ball');
+  } catch (err) {
+    console.error('[realtime] v1 score fan-out failed:', err.message);
+  }
+}
+
 /** OBS operator control: show a team intro on the overlay attached to this match. */
 api.post('/matches/:id/intro', h(async (req, res) => {
   const key = req.headers['x-sync-key'] || req.query.key;
@@ -1604,6 +1651,14 @@ api.post('/match', h(async (req, res) => {
   const key = req.headers['x-sync-key'] || req.query.key;
   if (key !== (process.env.SYNC_KEY || 'cricket')) {
     return res.status(401).json({ error: 'invalid sync key' });
+  }
+  // Retirement switch: after the Flutter app moves to /api/v1 scoring commands,
+  // set RETIRE_LEGACY_SNAPSHOT=1 to stop accepting full-snapshot overwrites.
+  if (String(process.env.RETIRE_LEGACY_SNAPSHOT || '') === '1') {
+    return res.status(410).json({
+      error: 'Legacy snapshot scoring is retired; use /api/v1/matches/:id/commands',
+      code: 'LEGACY_SNAPSHOT_RETIRED',
+    });
   }
 
   const {

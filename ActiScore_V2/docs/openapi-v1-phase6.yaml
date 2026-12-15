@@ -1,0 +1,168 @@
+openapi: 3.1.0
+info:
+  title: ActiScore API v1 — Phase 6 additions
+  version: 1.3.0-phase6
+  description: Stages, fixtures, scheduling conflicts, rules snapshot and standings. Extends openapi-v1.yaml / phase2 / phase45. Paths relative to `/api/v1`.
+servers:
+  - url: https://ticker.acticossportsandevents.com/api/v1
+paths:
+  /tournaments/{id}/rules:
+    get:
+      summary: Public tournament rules snapshot (points + tie-break order)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: '{ rules }' }, '404': { description: Hidden draft / not found } }
+    patch:
+      summary: Update rules (organiser; version increments)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                pointsWin: { type: integer, minimum: 0, maximum: 10 }
+                pointsTie: { type: integer, minimum: 0, maximum: 10 }
+                pointsNoResult: { type: integer, minimum: 0, maximum: 10 }
+                pointsLoss: { type: integer, minimum: 0, maximum: 10 }
+                tieBreakOrder:
+                  type: array
+                  items: { type: string, enum: [points, nrr, wins, played, head_to_head, name] }
+      responses: { '200': { description: '{ rules }' }, '403': { description: FORBIDDEN } }
+  /tournaments/{id}/stages:
+    get:
+      summary: List stages (public; drafts hidden)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: '{ items: [Stage] }' } }
+    post:
+      summary: Create a stage (organiser)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, format]
+              properties:
+                name: { type: string }
+                format: { type: string, enum: [round_robin, double_round_robin, knockout, manual] }
+                roundName: { type: string }
+                published: { type: boolean }
+                config: { type: object }
+      responses: { '201': { description: '{ stage }' } }
+  /tournaments/{id}/fixtures:
+    get:
+      summary: List published fixtures with team summaries (public; drafts hidden)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: '{ items: [Fixture] }' } }
+  /tournaments/{id}/fixtures/preview:
+    post:
+      summary: Preview generated fixtures without saving (organiser)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                format: { type: string, enum: [round_robin, double_round_robin, knockout] }
+                teams: { type: array, items: { type: string }, description: Defaults to approved registrations; must be approved when registrations exist }
+                startAt: { type: integer }
+                intervalMinutes: { type: integer, minimum: 5 }
+                venue: { type: string }
+      responses:
+        '200': { description: '{ format, teams, fixtureCount, byes, conflicts, warnings, fixtures }' }
+        '422': { description: VALIDATION_FAILED }
+  /tournaments/{id}/fixtures/publish:
+    post:
+      summary: Generate + publish a new stage of fixtures (organiser; existing fixtures untouched)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [format]
+              properties:
+                format: { type: string, enum: [round_robin, double_round_robin, knockout, manual] }
+                name: { type: string }
+                teams: { type: array, items: { type: string } }
+                startAt: { type: integer }
+                intervalMinutes: { type: integer, minimum: 5 }
+                venue: { type: string }
+                fixtures:
+                  type: array
+                  description: Required for manual; each item { round, teamAId, teamBId, scheduledAt, venue, placeholder }
+                  items: { type: object }
+      responses:
+        '201': { description: '{ stage, fixtures }' }
+        '409': { description: SCHEDULE_CONFLICT (details.conflict { reason: team|venue, fixtureId }) }
+  /tournaments/{id}/fixtures/{fixtureId}:
+    patch:
+      summary: Update teams/round/schedule/venue (organiser; same-time clash returns 409 SCHEDULE_CONFLICT)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: fixtureId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                teamAId: { type: string }
+                teamBId: { type: ['string', 'null'] }
+                scheduledAt: { type: ['integer', 'null'] }
+                venue: { type: string }
+                round: { type: string }
+                slot: { type: integer }
+                status: { type: string, enum: [draft, scheduled] }
+      responses: { '200': { description: '{ fixture }' }, '409': { description: SCHEDULE_CONFLICT } }
+  /tournaments/{id}/fixtures/{fixtureId}/match:
+    post:
+      summary: Create or return the linked match for a fixture (organiser; both teams required)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: fixtureId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                overs: { type: integer, minimum: 1, maximum: 200, default: 20 }
+      responses:
+        '201': { description: '{ match, fixture, linked: false }' }
+        '200': { description: '{ match, fixture, linked: true } (already linked)' }
+        '409': { description: FIXTURE_INCOMPLETE }
+  /tournaments/{id}/fixtures/{fixtureId}/result:
+    post:
+      summary: Record/manual override fixture outcome (organiser)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: fixtureId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [completed, abandoned, cancelled] }
+                winnerTeamId: { type: string }
+                resultText: { type: string }
+      responses: { '200': { description: '{ fixture }' }, '422': { description: VALIDATION_FAILED } }
+  /tournaments/{id}/standings:
+    get:
+      summary: Compute standings from completed fixtures / linked matches (public; snapshots stored)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: '{ tournamentId, rules, computedAt, rows [{ position, teamId, teamName, played, won, lost, tied, noResult, points, runsFor, ballsFor, runsAgainst, ballsAgainst, nrr, nrrText }] }' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }

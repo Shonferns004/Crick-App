@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../data/social_store.dart';
+import '../data/v1_api.dart';
 import '../state/app_state.dart';
 import 'skeletons.dart';
 import 'staggered.dart';
@@ -16,9 +19,22 @@ class StoreScreen extends StatefulWidget {
 class _StoreScreenState extends State<StoreScreen> {
   final _store = SocialStore();
   final Map<String, int> _cart = {};
+  List<Product> _products = SocialStore.products;
   String _category = 'All';
   bool _loading = true;
   bool _started = false;
+
+  bool get _testMode =>
+      Platform.environment['FLUTTER_TEST'] == 'true' ||
+      Platform.executable.toLowerCase().contains('flutter_tester');
+
+  Product _productById(String id) => _products.firstWhere(
+    (p) => p.id == id,
+    orElse: () => SocialStore.products.firstWhere(
+      (p) => p.id == id,
+      orElse: () => Product(id: id, name: 'Item', category: 'Other', price: 0, icon: '🏏'),
+    ),
+  );
 
   @override
   void didChangeDependencies() {
@@ -31,30 +47,52 @@ class _StoreScreenState extends State<StoreScreen> {
 
   Future<void> _load() async {
     final cart = await _store.cart();
+    var products = SocialStore.products;
+    if (!_testMode) {
+      try {
+        final rows = await V1Api().fetchProducts();
+        if (rows.isNotEmpty) {
+          products = rows
+              .map(
+                (m) => Product(
+                  id: m['id']?.toString() ?? '',
+                  name: m['name']?.toString() ?? 'Product',
+                  category: m['category']?.toString() ?? 'Other',
+                  price: (m['price'] as num?)?.toInt() ?? 0,
+                  icon: m['icon']?.toString() ?? '🏏',
+                ),
+              )
+              .where((p) => p.id.isNotEmpty)
+              .toList();
+        }
+      } catch (_) {
+        // Offline: keep the bundled catalogue as a fallback.
+      }
+    }
     if (!mounted) return;
     setState(() {
+      _products = products;
+      final valid = _products.map((p) => p.id).toSet();
       _cart
         ..clear()
-        ..addAll(cart);
+        ..addAll(cart..removeWhere((key, _) => !valid.contains(key)));
       _loading = false;
     });
   }
 
   List<String> get _categories => [
     'All',
-    ...{for (final p in SocialStore.products) p.category},
+    ...{for (final p in _products) p.category},
   ];
 
   List<Product> get _visible => _category == 'All'
-      ? SocialStore.products
-      : SocialStore.products.where((p) => p.category == _category).toList();
+      ? _products
+      : _products.where((p) => p.category == _category).toList();
 
   int get _count => _cart.values.fold(0, (a, b) => a + b);
   int get _total => _cart.entries.fold(
     0,
-    (sum, e) =>
-        sum +
-        (SocialStore.products.firstWhere((p) => p.id == e.key).price * e.value),
+    (sum, e) => sum + (_productById(e.key).price * e.value),
   );
 
   Future<void> _add(Product p) async {
@@ -118,9 +156,7 @@ class _StoreScreenState extends State<StoreScreen> {
                 )
               else ...[
                 ..._cart.entries.map((e) {
-                  final p = SocialStore.products.firstWhere(
-                    (x) => x.id == e.key,
-                  );
+                  final p = _productById(e.key);
                   return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Row(
@@ -213,18 +249,26 @@ class _StoreScreenState extends State<StoreScreen> {
                 const SizedBox(height: 14),
                 FilledButton(
                   onPressed: () async {
+                    final navigator = Navigator.of(context);
+                    final messenger = ScaffoldMessenger.of(context);
+                    Map<String, dynamic>? order;
+                    try {
+                      order = await _store.checkoutDemo(
+                        Map<String, int>.from(_cart),
+                      );
+                    } catch (_) {
+                      // Offline / guest: fall through to the local demo message.
+                    }
                     _cart.clear();
                     await _store.saveCart(_cart);
-                    if (context.mounted) Navigator.pop(context);
+                    navigator.pop();
                     if (mounted) {
                       setState(() {});
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Order placed (demo checkout — no payment wired)',
-                          ),
-                        ),
-                      );
+                      final total = order?['total'];
+                      final message = total != null
+                          ? 'Demo order placed · total ₹$total (no payment taken)'
+                          : 'Order placed (demo checkout — no payment wired)';
+                      messenger.showSnackBar(SnackBar(content: Text(message)));
                     }
                   },
                   child: const Text('Place order'),

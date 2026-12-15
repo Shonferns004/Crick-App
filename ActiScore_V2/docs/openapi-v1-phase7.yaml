@@ -1,0 +1,98 @@
+openapi: 3.1.0
+info:
+  title: ActiScore API v1 — Phase 7 additions (authoritative scoring core)
+  version: 1.4.0-phase7
+  description: >
+    Scorer lease with fencing epoch, idempotent scoring commands with expected
+    revision, compensating undo/corrections, committed scorecard and revisioned
+    SSE. Paths relative to `/api/v1`.
+servers:
+  - url: https://ticker.acticossportsandevents.com/api/v1
+paths:
+  /matches/{id}/lease:
+    post:
+      summary: Acquire or renew the exclusive scorer lease for a match
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ttlSeconds: { type: integer, minimum: 60, maximum: 3600, default: 300 }
+      responses:
+        '200':
+          description: '{ lease: { matchId, scorerUserId, epoch, leaseExpiresAt }, revision }'
+        '404': { description: Match not found }
+        '409': { description: LEASE_HELD (details.leaseExpiresAt, details.epoch) }
+    delete:
+      summary: Release the caller's lease (platform admin may release any lease)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: '{ lease: { ..., released: true } }' }
+        '404': { description: No active lease }
+        '409': { description: LEASE_REQUIRED }
+  /matches/{id}/commands:
+    post:
+      summary: Apply one scoring command (DELIVERY | UNDO | CORRECTION)
+      description: >
+        Dedupe happens before revision/lease checks: replaying the same commandId
+        with the same type+payload returns 200 with the original result (duplicate:true).
+        Same commandId with a different payload returns 409 COMMAND_ID_REUSED.
+        One command per transaction; revision + committed score event are written atomically.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [commandId, type, expectedRevision, leaseEpoch]
+              properties:
+                commandId: { type: string, pattern: '^[A-Za-z0-9._:-]{8,100}$' }
+                type: { type: string, enum: [DELIVERY, UNDO, CORRECTION] }
+                expectedRevision: { type: integer, minimum: 0 }
+                leaseEpoch: { type: integer, minimum: 1 }
+                payload:
+                  type: object
+                  description: >
+                    DELIVERY: { strikerId, nonStrikerId?, bowlerId, batRuns?, extras?: [wide|noBall|bye|legBye|penalty | {type,runs}], extraType?, extraRuns?, dismissal?: {type, dismissedPlayerId?, fielderId?} }.
+                    UNDO: {} (voids the latest active delivery, never deletes history).
+                    CORRECTION: { targetEventId, replacement?: deliveryFields, reason? }; replacement is only allowed for the latest active delivery.
+      responses:
+        '201':
+          description: '{ duplicate:false, commandId, type, revision, result, event }'
+        '200': { description: '{ duplicate:true, commandId, type, revision, result, event:null } (replayed)' }
+        '409':
+          description: >
+            LEASE_REQUIRED | LEASE_EXPIRED | EPOCH_STALE (details.currentEpoch) |
+            REVISION_CONFLICT (details.currentRevision) | COMMAND_ID_REUSED |
+            INNINGS_REQUIRED | NOTHING_TO_UNDO | EVENT_ALREADY_VOIDED
+        '422': { description: VALIDATION_FAILED (invalid delivery/extras/dismissal/replacement) }
+  /matches/{id}/scorecard:
+    get:
+      summary: Committed scorecard (voided deliveries excluded, revision included)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200':
+          description: '{ matchId, revision, status, overs, resultText, updatedAt, innings: [{ id, number, battingTeamId, bowlingTeamId, target, score }] }'
+  /matches/{id}/stream:
+    get:
+      summary: Revisioned SSE stream (snapshot, committed score events, Last-Event-ID resume)
+      description: >
+        Frames use `id: <revision>` and `event: snapshot | score.delivery | score.undo | score.correction`.
+        Data includes schemaVersion, eventId, matchId, revision, type, commandId, result, committedAt.
+        With a Last-Event-ID header/query the server replays committed events after that revision when
+        contiguous; otherwise it sends a fresh snapshot. Heartbeat comment every 20s.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: Last-Event-ID, in: header, schema: { type: integer } }
+      responses:
+        '200': { description: text/event-stream }
+        '404': { description: Match not found }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }

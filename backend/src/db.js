@@ -1,6 +1,7 @@
 import './env.js';
 import pg from 'pg';
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -185,23 +186,71 @@ export async function initDb() {
     END $$;
   `);
 
-  // Idempotent feature migrations. Add new files to this list.
+  await runMigrations();
+}
+
+/**
+ * Single ordered migration runner with a ledger, checksums and a transaction-
+ * scoped advisory lock. Every `migrations/NNN_*.sql` file is applied exactly
+ * once; a changed checksum for an already-applied file fails fast instead of
+ * silently drifting. Existing 001–010 files are idempotent, so the first V2
+ * boot records them in the ledger safely.
+ */
+const MIGRATION_LOCK_KEY = 74319021;
+
+export async function runMigrations({ log = console } = {}) {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      filename TEXT PRIMARY KEY,
+      checksum TEXT NOT NULL,
+      applied_at BIGINT NOT NULL
+    )
+  `);
+
   const migrationsDir = join(
     dirname(fileURLToPath(import.meta.url)),
     '..',
     'migrations',
   );
-  for (const file of [
-    '001_overlays.sql',
-    '002_social_discovery.sql',
-    '003_discovery_indexes.sql',
-    '004_tournaments.sql',
-    '005_mvp_badges.sql',
-    '006_match_ticker.sql',
-    '007_whatsapp.sql',
-    '008_rebrand.sql',
-    '009_replay.sql',
-  ]) {
-    await pool.query(readFileSync(join(migrationsDir, file), 'utf8'));
+  const files = readdirSync(migrationsDir)
+    .filter((name) => /^\d+.*\.sql$/.test(name))
+    .sort();
+
+  const client = await pool.connect();
+  try {
+    for (const file of files) {
+      const sql = readFileSync(join(migrationsDir, file), 'utf8');
+      const checksum = createHash('sha256').update(sql).digest('hex');
+      await client.query('BEGIN');
+      try {
+        await client.query('SELECT pg_advisory_xact_lock($1)', [MIGRATION_LOCK_KEY]);
+        const applied = await client.query(
+          'SELECT checksum FROM schema_migrations WHERE filename = $1',
+          [file],
+        );
+        if (applied.rowCount) {
+          if (applied.rows[0].checksum !== checksum) {
+            throw new Error(
+              `Migration ${file} changed after it was applied (checksum mismatch). ` +
+                'Add a new migration instead of editing an applied file.',
+            );
+          }
+          await client.query('COMMIT');
+          continue;
+        }
+        await client.query(sql);
+        await client.query(
+          'INSERT INTO schema_migrations (filename, checksum, applied_at) VALUES ($1, $2, $3)',
+          [file, checksum, Date.now()],
+        );
+        await client.query('COMMIT');
+        log.log?.(`[db] applied migration ${file}`);
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+      }
+    }
+  } finally {
+    client.release();
   }
 }

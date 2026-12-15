@@ -1,0 +1,86 @@
+openapi: 3.1.0
+info:
+  title: ActiScore API v1 — Phase 9 additions (broadcast core)
+  version: 1.6.0-phase9
+  description: Read-only stable output links, per-match theme assignment/rollback and scoped broadcast device pairing. Paths relative to `/api/v1`.
+servers:
+  - url: https://ticker.acticossportsandevents.com/api/v1
+paths:
+  /matches/{id}/theme:
+    get: { summary: Public assigned overlay theme (slug, builtIn, packageName, version, published), parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { '200': { description: '{ theme }' } } }
+    put:
+      summary: Assign an overlay theme to a match (organiser/tournament owner/active scorer/admin). Empty slug = built-in overlay.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { slug: { type: string, example: neon-strike } } } } }
+      responses:
+        '200': { description: '{ theme }' }
+        '422': { description: Unknown package / not published / invalid slug }
+  /matches/{id}/theme/rollback:
+    post:
+      summary: Roll back to the previous distinct assigned theme (append-only history)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: '{ theme }' }, '409': { description: NO_THEME_HISTORY } }
+  /matches/{id}/outputs:
+    get:
+      summary: List read-only output links for a match (tokens never returned; prefix only)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: '{ items: [{ id, matchId, label, kind, tokenPrefix, createdAt, revokedAt, lastAccessedAt }] }' } }
+    post:
+      summary: Create a read-only output token (shown once); stable URL is `/output/match/<token>`
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '201': { description: '{ output: { id, token, url, note, ... } }' } }
+  /outputs/{id}:
+    delete:
+      summary: Revoke an output link (organiser); token resolves to 404 afterwards
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: '{ ok: true }' }, '409': { description: OUTPUT_ALREADY_REVOKED } }
+  /matches/{id}/pairing:
+    post:
+      summary: Create a 6-digit one-time pairing code valid 10 minutes (organiser/scorer)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '201': { description: '{ pairing: { code, matchId, expiresAt, ttlSeconds: 600 } }' } }
+  /broadcast/pair:
+    post:
+      summary: Pair a desktop broadcast device with a code; returns match-scoped device JWT + rotating refresh token
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, pattern: '^\d{6}$' }
+                name: { type: string }
+                platform: { type: string }
+                appVersion: { type: string }
+                capabilities: { type: object }
+      responses:
+        '201': { description: '{ device: { id, matchId, name, platform, appVersion }, tokenType: Bearer, accessToken, refreshToken }' }
+        '410': { description: INVALID_PAIRING_CODE (invalid, used or expired) }
+  /broadcast/device/refresh:
+    post:
+      summary: Rotate device refresh token; old refresh token is invalidated. Access token is a broadcast-device JWT (typ=broadcast-device, bound to device + match, default 2h) also accepted by the replay bridge WebSocket.
+      requestBody: { content: { application/json: { schema: { type: object, required: [refreshToken], properties: { refreshToken: { type: string } } } } } }
+      responses: { '200': { description: '{ tokenType, accessToken, refreshToken, device }' }, '401': { description: INVALID_DEVICE_REFRESH | DEVICE_REVOKED } }
+  /matches/{id}/devices:
+    get:
+      summary: List paired devices for a match (organiser; no tokens stored hashes exposed)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: '{ items: [{ id, matchId, name, platform, appVersion, connected, createdAt, revokedAt, lastSeenAt }] }' } }
+  /devices/{id}:
+    delete:
+      summary: Revoke a paired broadcast device (organiser); refresh + replay bridge auth fail afterwards
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: '{ ok: true }' }, '409': { description: DEVICE_ALREADY_REVOKED } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }

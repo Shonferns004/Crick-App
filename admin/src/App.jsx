@@ -3,6 +3,8 @@ import { adminLogin, api, clearSession, defaultBase, fmtDate, persist, savedKey 
 import Overlays from './Overlays.jsx';
 import Scoring from './Scoring.jsx';
 import WhatsApp from './WhatsApp.jsx';
+import WhatsAppV2 from './WhatsAppV2.jsx';
+import { EntitlementsTab, ModerationTab, StreamsTab, TournamentsTab } from './CommunityOps.jsx';
 import Officials from './Officials.jsx';
 import DiscoveryAnalytics from './DiscoveryAnalytics.jsx';
 import Badges from './Badges.jsx';
@@ -652,6 +654,10 @@ function Orders({ rows }) {
 const TABS = [
   { id: 'overview', label: 'Overview', icon: 'overview', title: 'Matchday control room.', sub: 'Community, fixtures and overlays at a glance. Every action here writes to the live app.' },
   { id: 'posts', label: 'Posts', icon: 'posts', title: 'Community posts.', sub: 'Hide a post to pull it from every feed without deleting the record.' },
+  { id: 'moderation', label: 'Moderation', icon: 'posts', title: 'Community moderation.', sub: 'Review reports from the app and hide offending posts or comments.' },
+  { id: 'streams', label: 'Streams', icon: 'overlays', title: 'Watch streams.', sub: 'Configure live playback URLs shown in the Watch tab.' },
+  { id: 'tournaments', label: 'Tournaments', icon: 'matches', title: 'Tournaments & registrations.', sub: 'Review submitted squads and approve, waitlist or reject entries.' },
+  { id: 'entitlements', label: 'Entitlements', icon: 'badges', title: 'Entitlements.', sub: 'Grant paid access manually after verifying payment outside the demo checkout.' },
   { id: 'tickers', label: 'Tickers', icon: 'tickers', title: 'Ticker queue.', sub: 'Active lines scroll in the app top strip, ordered by sort order.' },
   { id: 'overlays', label: 'Overlays', icon: 'overlays', title: 'OBS overlay desk.', sub: 'Import a package, choose a graphic and copy its browser-source URL.' },
   { id: 'scoring', label: 'Scoring', icon: 'scoring', title: 'Live scoring.', sub: 'Backend authoritative: every ball updates the app, the SSE stream and every overlay.' },
@@ -692,6 +698,10 @@ export default function App() {
       tab === 'discovery' ||
       tab === 'badges' ||
       tab === 'whatsapp' ||
+      tab === 'moderation' ||
+      tab === 'streams' ||
+      tab === 'tournaments' ||
+      tab === 'entitlements' ||
       tab === 'officials'
     ) {
       setData([]);
@@ -863,12 +873,28 @@ export default function App() {
 
             {data && tab === 'overview' && <Overview data={data} base={base} go={go} onOpenSetup={openOverlaySetup} />}
             {data && tab === 'posts' && <Posts rows={data} onChanged={load} notify={notify} />}
+        {data && tab === 'moderation' && <ModerationTab base={base} notify={notify} />}
+        {data && tab === 'streams' && <StreamsTab base={base} notify={notify} />}
+        {data && tab === 'tournaments' && <TournamentsTab base={base} notify={notify} />}
+        {data && tab === 'entitlements' && <EntitlementsTab base={base} notify={notify} />}
             {data && tab === 'tickers' && <Tickers rows={data} onChanged={load} notify={notify} base={base} />}
             {data && tab === 'overlays' && (
               <Overlays base={base} notify={notify} mode={overlayMode} onModeChange={setOverlayMode} />
             )}
             {data && tab === 'scoring' && <Scoring base={base} notify={notify} />}
-            {data && tab === 'whatsapp' && <WhatsApp base={base} notify={notify} />}
+            {data && tab === 'whatsapp' && (
+          <div className="stack">
+            <WhatsAppV2 base={base} notify={notify} />
+            <details>
+              <summary className="muted small" style={{ cursor: 'pointer', padding: '8px 2px' }}>
+                Legacy officials WhatsApp desk (old single-number session)
+              </summary>
+              <div style={{ marginTop: 12 }}>
+                <WhatsApp base={base} notify={notify} />
+              </div>
+            </details>
+          </div>
+        )}
             {data && tab === 'officials' && <Officials base={base} notify={notify} />}
             {data && tab === 'discovery' && <DiscoveryAnalytics base={base} notify={notify} />}
             {data && tab === 'badges' && <Badges base={base} notify={notify} />}

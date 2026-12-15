@@ -1,10 +1,16 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Local-only social layer: posts for Community and Looking For, plus the store
-/// cart. SharedPreferences keeps it dependency-free; swap for a server later
-/// without touching the screens.
+import 'session_store.dart';
+import 'v1_api.dart';
+
+/// Social layer for Community and Looking For plus the demo store cart.
+///
+/// Posts, likes and reports are persisted on the server via `/api/v1` when an
+/// account is signed in. A small SharedPreferences cache is kept for offline
+/// reads and as a fallback when the server is unreachable.
 enum PostKind { community, looking }
 
 enum LookingTag { players, team, umpire, scorer, ground }
@@ -19,6 +25,7 @@ class SocialPost {
     this.tag,
     this.likes = 0,
     this.createdAt,
+    this.commentCount = 0,
   });
 
   final String id;
@@ -29,6 +36,7 @@ class SocialPost {
   final LookingTag? tag;
   final int likes;
   final DateTime? createdAt;
+  final int commentCount;
 
   SocialPost copyWith({int? likes}) => SocialPost(
     id: id,
@@ -39,6 +47,7 @@ class SocialPost {
     tag: tag,
     likes: likes ?? this.likes,
     createdAt: createdAt,
+    commentCount: commentCount,
   );
 
   Map<String, Object?> toJson() => {
@@ -67,8 +76,34 @@ class SocialPost {
             (e) => e.name == m['tag'],
             orElse: () => LookingTag.players,
           ),
-    likes: m['likes'] as int? ?? 0,
-    createdAt: DateTime.fromMillisecondsSinceEpoch(m['createdAt'] as int? ?? 0),
+    likes: (m['likes'] as num?)?.toInt() ?? 0,
+    createdAt: DateTime.fromMillisecondsSinceEpoch(
+      (m['createdAt'] as num?)?.toInt() ?? 0,
+    ),
+    commentCount: (m['commentCount'] as num?)?.toInt() ?? 0,
+  );
+
+  /// Map a server post payload (camelCase) into the UI model.
+  static SocialPost fromServer(Map<String, dynamic> m) => SocialPost(
+    id: m['id']?.toString() ?? '',
+    kind: PostKind.values.firstWhere(
+      (e) => e.name == m['kind']?.toString(),
+      orElse: () => PostKind.community,
+    ),
+    author: m['author']?.toString() ?? 'Player',
+    title: m['title']?.toString() ?? '',
+    body: m['body']?.toString() ?? '',
+    tag: m['tag'] == null
+        ? null
+        : LookingTag.values.firstWhere(
+            (e) => e.name == m['tag'].toString(),
+            orElse: () => LookingTag.players,
+          ),
+    likes: (m['likes'] as num?)?.toInt() ?? 0,
+    createdAt: DateTime.fromMillisecondsSinceEpoch(
+      (m['createdAt'] as num?)?.toInt() ?? 0,
+    ),
+    commentCount: (m['commentCount'] as num?)?.toInt() ?? 0,
   );
 }
 
@@ -88,10 +123,50 @@ class Product {
 }
 
 class SocialStore {
+  SocialStore({
+    V1Api? api,
+    SessionStore? sessions,
+    this.forceRemote = false,
+    this.tokenOverride,
+  }) : _api = api ?? V1Api(),
+       _sessions = sessions ?? SessionStore();
+
+  final V1Api _api;
+  final SessionStore _sessions;
+
+  /// Bypass the flutter_tester local fallback (used by unit tests).
+  final bool forceRemote;
+  final String? tokenOverride;
+
   static const _postsKey = 'social_posts_v1';
+  static const _cacheKey = 'social_posts_cache_v2';
   static const _cartKey = 'store_cart_v1';
 
-  Future<List<SocialPost>> posts() async {
+  bool get _testMode =>
+      !forceRemote &&
+      (Platform.environment['FLUTTER_TEST'] == 'true' ||
+          Platform.executable.toLowerCase().contains('flutter_tester'));
+
+  Future<String> _token() async =>
+      tokenOverride ?? (await _sessions.read('access_token')) ?? '';
+
+  Future<List<SocialPost>> posts({String? kind}) async {
+    if (_testMode) return _localPosts();
+    try {
+      final rows = await _api.fetchPosts(kind: kind, limit: 50);
+      final mapped = rows.map(SocialPost.fromServer).toList();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _cacheKey,
+        jsonEncode(mapped.map((e) => e.toJson()).toList()),
+      );
+      return mapped;
+    } catch (_) {
+      return _cachedOrSeed();
+    }
+  }
+
+  Future<List<SocialPost>> _localPosts() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_postsKey);
     if (raw == null || raw.isEmpty) return _seed();
@@ -99,6 +174,20 @@ class SocialStore {
     return decoded
         .map((e) => SocialPost.fromJson(Map<String, Object?>.from(e as Map)))
         .toList();
+  }
+
+  Future<List<SocialPost>> _cachedOrSeed() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_cacheKey);
+    if (raw == null || raw.isEmpty) return _seed();
+    try {
+      final decoded = jsonDecode(raw) as List;
+      return decoded
+          .map((e) => SocialPost.fromJson(Map<String, Object?>.from(e as Map)))
+          .toList();
+    } catch (_) {
+      return _seed();
+    }
   }
 
   Future<void> saveAll(List<SocialPost> posts) async {
@@ -109,16 +198,88 @@ class SocialStore {
     );
   }
 
+  /// Publish a post. Uses the server when signed in, otherwise the local list.
   Future<void> add(SocialPost post) async {
-    final all = await posts();
+    if (!_testMode) {
+      final token = await _token();
+      if (token.isNotEmpty) {
+        try {
+          await _api.createPost(
+            accessToken: token,
+            kind: post.kind.name,
+            title: post.title,
+            body: post.body,
+            tag: post.tag?.name,
+          );
+          return;
+        } catch (_) {
+          // Fall through to local persistence so the composer never loses text.
+        }
+      }
+    }
+    final all = await _localPosts();
     await saveAll([post, ...all]);
   }
 
+  /// Toggle a like on the server; falls back to local increment when offline.
   Future<void> like(String id) async {
-    final all = await posts();
+    if (!_testMode) {
+      final token = await _token();
+      if (token.isNotEmpty && !id.startsWith('seed')) {
+        try {
+          await _api.togglePostLike(accessToken: token, postId: id);
+          return;
+        } catch (_) {
+          // fall through to local behaviour
+        }
+      }
+    }
+    final all = await _localPosts();
     await saveAll(
       all.map((p) => p.id == id ? p.copyWith(likes: p.likes + 1) : p).toList(),
     );
+  }
+
+  /// Create a post and return the server row (or null when stored locally).
+  Future<SocialPost?> createOnServer(SocialPost post) async {
+    final token = await _token();
+    if (token.isEmpty) {
+      await add(post);
+      return null;
+    }
+    final json = await _api.createPost(
+      accessToken: token,
+      kind: post.kind.name,
+      title: post.title,
+      body: post.body,
+      tag: post.tag?.name,
+    );
+    return SocialPost.fromServer(json);
+  }
+
+  Future<void> report({
+    required String entityType,
+    required String entityId,
+    String reason = '',
+  }) async {
+    final token = await _token();
+    if (token.isEmpty) return;
+    await _api.reportContent(
+      accessToken: token,
+      entityType: entityType,
+      entityId: entityId,
+      reason: reason,
+    );
+  }
+
+  /// Submit the local cart as a demo order (server computes totals).
+  Future<Map<String, dynamic>?> checkoutDemo(Map<String, int> cart) async {
+    final token = await _token();
+    if (token.isEmpty || cart.isEmpty) return null;
+    final items = cart.entries
+        .map((e) => <String, dynamic>{'productId': e.key, 'quantity': e.value})
+        .toList();
+    return _api.createOrder(accessToken: token, items: items);
   }
 
   Future<Map<String, int>> cart() async {
@@ -126,7 +287,7 @@ class SocialStore {
     final raw = prefs.getString(_cartKey);
     if (raw == null || raw.isEmpty) return {};
     return (jsonDecode(raw) as Map).map(
-      (k, v) => MapEntry(k as String, v as int),
+      (k, v) => MapEntry(k as String, (v as num).toInt()),
     );
   }
 
@@ -169,8 +330,7 @@ class SocialStore {
       kind: PostKind.looking,
       author: 'Green Park CC',
       title: 'Need an umpire, Sunday 10am',
-      body:
-          'Friendly 25-over game. Ground is booked, we cover travel and lunch.',
+      body: 'Friendly 25-over game. Ground is booked, we cover travel and lunch.',
       tag: LookingTag.umpire,
       likes: 3,
       createdAt: DateTime.now().subtract(const Duration(days: 2)),
@@ -178,75 +338,15 @@ class SocialStore {
   ];
 
   static const products = <Product>[
-    Product(
-      id: 'bat1',
-      name: 'English Willow Bat',
-      category: 'Bats',
-      price: 8499,
-      icon: '🏏',
-    ),
-    Product(
-      id: 'bat2',
-      name: 'Kashmir Willow Bat',
-      category: 'Bats',
-      price: 1899,
-      icon: '🏏',
-    ),
-    Product(
-      id: 'ball1',
-      name: 'Leather Match Ball',
-      category: 'Balls',
-      price: 899,
-      icon: '🔴',
-    ),
-    Product(
-      id: 'ball2',
-      name: 'Practice Ball (3 pack)',
-      category: 'Balls',
-      price: 649,
-      icon: '🟠',
-    ),
-    Product(
-      id: 'pad1',
-      name: 'Batting Pads',
-      category: 'Protection',
-      price: 2499,
-      icon: '🦵',
-    ),
-    Product(
-      id: 'glove1',
-      name: 'Batting Gloves',
-      category: 'Protection',
-      price: 1799,
-      icon: '🧤',
-    ),
-    Product(
-      id: 'helmet1',
-      name: 'Steel Grill Helmet',
-      category: 'Protection',
-      price: 3299,
-      icon: '⛑️',
-    ),
-    Product(
-      id: 'kit1',
-      name: 'Full Kit Bag',
-      category: 'Kits',
-      price: 5999,
-      icon: '🎒',
-    ),
-    Product(
-      id: 'shoe1',
-      name: 'Spike Shoes',
-      category: 'Footwear',
-      price: 2899,
-      icon: '👟',
-    ),
-    Product(
-      id: 'stump1',
-      name: 'Stump Set',
-      category: 'Ground',
-      price: 1499,
-      icon: '🏁',
-    ),
+    Product(id: 'bat1', name: 'English Willow Bat', category: 'Bats', price: 8499, icon: '🏏'),
+    Product(id: 'bat2', name: 'Kashmir Willow Bat', category: 'Bats', price: 1899, icon: '🏏'),
+    Product(id: 'ball1', name: 'Leather Match Ball', category: 'Balls', price: 899, icon: '🔴'),
+    Product(id: 'ball2', name: 'Practice Ball (3 pack)', category: 'Balls', price: 649, icon: '🟠'),
+    Product(id: 'pad1', name: 'Batting Pads', category: 'Protection', price: 2499, icon: '🦵'),
+    Product(id: 'glove1', name: 'Batting Gloves', category: 'Protection', price: 1799, icon: '🧤'),
+    Product(id: 'helmet1', name: 'Steel Grill Helmet', category: 'Protection', price: 3299, icon: '⛑️'),
+    Product(id: 'kit1', name: 'Full Kit Bag', category: 'Kits', price: 5999, icon: '🎒'),
+    Product(id: 'shoe1', name: 'Spike Shoes', category: 'Footwear', price: 2899, icon: '👟'),
+    Product(id: 'stump1', name: 'Stump Set', category: 'Ground', price: 1499, icon: '🏁'),
   ];
 }

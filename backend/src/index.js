@@ -3,21 +3,40 @@ import express from 'express';
 import cors from 'cors';
 import compression from 'compression';
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { api, startRealtime } from './routes.js';
+import jwt from 'jsonwebtoken';
+import { api, broadcastLiveMatch, startRealtime } from './routes.js';
 import { packageBySlug, packageFile, packageAsset, contentTypeFor } from './packages.js';
 import { startStreaming } from './streaming.js';
-import { initDb, pool } from './db.js';
+import { initDb, one, pool } from './db.js';
 import { startWhatsApp } from './whatsapp.js';
 import { replayEngine } from './replay/engine.js';
 import { startReplayBridge } from './replay/bridgeServer.js';
+import { allowedOrigins, validateStartupConfig } from './config.js';
+import { createV1Router } from './v1/router.js';
+import { createPgStore } from './v1/store.js';
+import { resolveOutputRedirect } from './v1/broadcastRoutes.js';
+import { packageSecurityHeaders } from './security/headers.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
 app.set('trust proxy', 1);
 
-app.use(cors());
+const origins = allowedOrigins();
+app.use(
+  cors(
+    origins
+      ? {
+          origin(origin, callback) {
+            if (!origin || origins.includes(origin)) return callback(null, true);
+            return callback(null, false);
+          },
+        }
+      : undefined,
+  ),
+);
 app.use(
   compression({
     filter: (req, res) => {
@@ -29,7 +48,64 @@ app.use(
     },
   }),
 );
-app.use(express.json({ limit: '40mb' }));
+app.use(
+  express.json({
+    limit: '40mb',
+    verify: (req, _res, buf) => {
+      // Needed for Meta webhook signature verification on /api/v1.
+      req.rawBody = buf;
+    },
+  }),
+);
+
+// V2 API (versioned, policy-enforced, safe projections). Legacy /api stays
+// mounted below as a compatibility adapter until clients migrate.
+const v1Store = createPgStore();
+app.use(
+  '/api/v1',
+  createV1Router({
+    store: v1Store,
+    // Committed v1 scoring commands also refresh the legacy OBS overlay stream
+    // and recompute MVP/badge awards from active (non-voided) deliveries.
+    onScoreCommitted: async (scoreEvent) => {
+      await broadcastLiveMatch(scoreEvent.match_id);
+      if (['score.delivery', 'score.correction', 'score.undo', 'match.final'].includes(scoreEvent.event_type)) {
+        try {
+          const { awardMatch } = await import('./badges.js');
+          await awardMatch(scoreEvent.match_id);
+        } catch (err) {
+          console.error('[awards] recompute failed:', err.message);
+        }
+      }
+    },
+  }),
+);
+
+// Legacy /api/admin/* endpoints accept either the shared admin key or a valid
+// individual admin access token (verified against a live admin session).
+app.use('/api/admin', async (req, _res, next) => {
+  if (req.headers['x-admin-key'] || req.query.key) return next();
+  const header = String(req.headers.authorization || '');
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!token) return next();
+  try {
+    const payload = jwt.verify(token, process.env.JWT_SECRET || 'dev-secret-change-me');
+    if (payload?.typ === 'admin_access' && payload.sub && payload.sid) {
+      const hash = createHash('sha256').update(token).digest('hex');
+      const session = await one(
+        'SELECT id, revoked_at, expires_at FROM admin_sessions WHERE token_hash = $1',
+        [hash],
+      );
+      if (session && !session.revoked_at && Number(session.expires_at) > Date.now()) {
+        req.headers['x-admin-key'] = process.env.ADMIN_KEY || 'admin123';
+        req.admin = { id: payload.sub, username: payload.username, role: payload.role, sid: payload.sid };
+      }
+    }
+  } catch {
+    // fall through: legacy middleware will reject the request
+  }
+  return next();
+});
 
 app.use('/api', api);
 
@@ -49,6 +125,7 @@ app.get('/package-files/:slug/*', async (req, res, next) => {
     if (!pkg) return res.status(404).send('package not found');
     const path = req.params[0];
     res.set('Cache-Control', 'no-store');
+    for (const [name, value] of Object.entries(packageSecurityHeaders())) res.set(name, value);
 
     const file = await packageFile(pkg.id, path);
     if (file) {
@@ -128,6 +205,19 @@ app.use(
   }),
 );
 
+// Stable read-only per-match graphics output link (/output/match/<token>).
+// Resolves the match's currently assigned theme on every load so the URL never
+// changes when the broadcaster switches themes. Revocable, never exposes controls.
+app.get('/output/match/:token', async (req, res, next) => {
+  try {
+    const target = await resolveOutputRedirect(v1Store, String(req.params.token));
+    if (!target) return res.status(404).type('text/plain').send('Output link not found or revoked');
+    return res.redirect(302, target);
+  } catch (err) {
+    return next(err);
+  }
+});
+
 // Dedicated broadcast outputs. Both use the same renderer and broadcast state.
 app.get('/output/:mode/:matchId', (req, res, next) => {
   const { mode, matchId } = req.params;
@@ -136,9 +226,38 @@ app.get('/output/:mode/:matchId', (req, res, next) => {
   res.redirect(302, `/overlay/?${query}`);
 });
 
-// Share links copied from the app: /invite/<x>, /p/<handle>, /t/<id>.
+// Android App Links verification (set ANDROID_ASSETLINKS_SHA256 to one or more
+// comma-separated release signing certificate fingerprints).
+app.get('/.well-known/assetlinks.json', (_req, res) => {
+  const fingerprints = String(process.env.ANDROID_ASSETLINKS_SHA256 || '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+  if (!fingerprints.length) return res.status(404).end();
+  res.type('application/json').send(
+    JSON.stringify(
+      fingerprints.map((fingerprint) => ({
+        relation: ['delegate_permission/common.handle_all_urls'],
+        target: {
+          namespace: 'android_app',
+          package_name: 'com.actiscore.acticos',
+          sha256_cert_fingerprints: [fingerprint],
+        },
+      })),
+      null,
+      2,
+    ),
+  );
+});
+
+// Public tournament page with web registration fallback (/t/<id>).
+app.get('/t/:id', (_req, res) => {
+  res.sendFile(join(__dirname, '..', 'public', 'tournament.html'));
+});
+
+// Other share links copied from the app: /invite/<x>, /p/<handle>.
 // The app owns the data, so these just explain how to open it.
-app.get(['/invite/:id', '/p/:handle', '/t/:id'], (_req, res) => {
+app.get(['/invite/:id', '/p/:handle'], (_req, res) => {
   res.sendFile(join(__dirname, '..', 'public', 'share.html'));
 });
 
@@ -177,6 +296,7 @@ app.use((err, _req, res, _next) => {
 const port = Number(process.env.PORT || 4000);
 
 try {
+  validateStartupConfig(process.env, console);
   await initDb();
   await replayEngine.init();
 } catch (err) {

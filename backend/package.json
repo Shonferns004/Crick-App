@@ -8,7 +8,8 @@
     "start": "node --no-warnings src/seed.js && node --no-warnings src/index.js",
     "dev": "node --no-warnings --watch src/index.js",
     "seed": "node --no-warnings src/seed.js",
-    "test": "node --test test/*.test.js"
+    "admin:create": "node --no-warnings src/v1/admin_bootstrap.js",
+    "test": "node --test \"test/**/*.test.js\""
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

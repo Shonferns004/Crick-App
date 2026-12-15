@@ -1,0 +1,12 @@
+PS C:\Users\Shon\Desktop\pro\cricket_app> cd .\backend\
+PS C:\Users\Shon\Desktop\pro\cricket_app\backend> npm run admin:create -- admin "Shawnferns2004@@0301" admin 
+
+> crikapp-backend@1.0.0 admin:create
+> node --no-warnings src/v1/admin_bootstrap.js admin Shawnferns2004@@0301 admin
+
+Admin created: admin (admin)
+TOTP secret: QHWTQT7F3PWONRNJ3N5VFUDUW55SJF33
+otpauth URI: otpauth://totp/ActiScore:admin?secret=QHWTQT7F3PWONRNJ3N5VFUDUW55SJF33&issuer=ActiScore&algorithm=SHA1&digits=6&period=30
+Add this secret to an authenticator app now. It will not be shown again.
+PS C:\Users\Shon\Desktop\pro\cricket_app\backend> 
+

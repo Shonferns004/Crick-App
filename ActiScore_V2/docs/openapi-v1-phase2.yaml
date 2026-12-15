@@ -1,0 +1,311 @@
+openapi: 3.1.0
+info:
+  title: ActiScore API v1 — Phase 2/3 additions
+  version: 1.1.0-phase2
+  description: >
+    OTP auth, onboarding, individual admin auth with TOTP MFA/step-up, WhatsApp
+    provider administration, queue and Meta webhook. Extends `openapi-v1.yaml`.
+    All paths relative to `/api/v1`. Errors use `{ error: { code, message, requestId, details } }`.
+servers:
+  - url: https://ticker.acticossportsandevents.com/api/v1
+
+paths:
+  /auth/otp/send:
+    post:
+      summary: Request a 6-digit WhatsApp OTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone: { type: string, description: E.164 or local number (default country from WHATSAPP_COUNTRY_CODE) }
+      responses:
+        '202':
+          description: Challenge created and submitted to the routed provider (generic; never reveals whether an account exists)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OtpChallenge' }
+        '422': { description: Invalid phone number }
+        '429': { description: RATE_LIMITED or OTP_COOLDOWN (details.retryAfterSeconds) }
+        '503': { description: Provider unavailable; undelivered challenge is expired }
+  /auth/otp/resend:
+    post:
+      summary: Resend the code for a challenge (60 s cooldown, supersedes old challenge)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challengeId]
+              properties:
+                challengeId: { type: string }
+      responses:
+        '202': { $ref: '#/components/responses/OtpChallengeResponse' }
+        '400': { description: OTP_INVALID (challenge consumed/superseded) }
+        '429': { description: OTP_COOLDOWN }
+  /auth/otp/verify:
+    post:
+      summary: Verify an OTP (atomic, constant-time, max attempts) and issue a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                challengeId: { type: string }
+                phone: { type: string, description: Alternative to challengeId (latest active challenge) }
+                code: { type: string, pattern: '^\d{6}$' }
+      responses:
+        '200':
+          description: Session issued; creates a verified account on first login
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './openapi-v1.yaml#/components/schemas/TokenResponse'
+                  - type: object
+                    properties:
+                      newUser: { type: boolean }
+                      onboardingRequired: { type: boolean }
+        '400': { description: OTP_INVALID (generic message for wrong/expired/consumed/limit) }
+  /auth/onboarding:
+    post:
+      summary: Complete required onboarding (full name, unique username, terms acceptance)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, termsVersion]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 80 }
+                username: { type: string, pattern: '^[a-z0-9_]{3,24}$' }
+                termsVersion: { type: string, example: v1 }
+      responses:
+        '200':
+          description: Onboarding completed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: './openapi-v1.yaml#/components/schemas/SelfUser' }
+        '401': { description: Unauthenticated }
+        '409': { description: USERNAME_TAKEN }
+        '422': { description: VALIDATION_FAILED }
+
+  /admin/auth/login:
+    post:
+      summary: Individual admin login (password + TOTP MFA)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string }
+                totp: { type: string, pattern: '^\d{6}$' }
+      responses:
+        '200':
+          description: Admin access token (typ=admin_access, default 30 min, bound to admin_sessions row)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tokenType: { type: string, const: Bearer }
+                  accessToken: { type: string }
+                  expiresIn: { type: integer }
+                  admin: { type: object, properties: { id: { type: string }, username: { type: string }, role: { type: string } } }
+        '401': { description: Invalid credentials / TOTP_REQUIRED / invalid TOTP }
+  /admin/auth/me:
+    get:
+      summary: Current admin
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { description: Admin profile }, '401': { description: Unauthenticated } }
+  /admin/auth/logout:
+    post:
+      summary: Revoke the current admin session
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { description: Logged out } }
+
+  /admin/whatsapp/overview:
+    get:
+      summary: Queue counts, provider accounts, routing rules and OTP policy
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { description: Overview } }
+  /admin/whatsapp/accounts:
+    get:
+      summary: List provider accounts (secrets never returned; hasConfig flag only)
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { description: Accounts } }
+    post:
+      summary: Create a provider account (requires step-up header x-admin-totp)
+      description: >
+        Providers: meta (config {wabaId, phoneNumberId, accessToken, appSecret,
+        webhookVerifyToken, graphVersion, otpTemplateName, templateLanguage}),
+        baileys (dev only by policy), mock (non-production only). Config is
+        stored AES-256-GCM encrypted.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/AdminTotp' }]
+      responses:
+        '201': { description: Created (masked) }
+        '401': { description: STEP_UP_REQUIRED }
+        '422': { description: VALIDATION_FAILED }
+  /admin/whatsapp/accounts/{id}:
+    patch:
+      summary: Update account name/status/config (step-up)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/AdminTotp' }, { name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Updated }, '401': { description: STEP_UP_REQUIRED }, '404': { description: Not found } }
+    delete:
+      summary: Delete account (step-up)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/AdminTotp' }, { name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Deleted } }
+  /admin/whatsapp/accounts/{id}/status:
+    get:
+      summary: Provider connection status (phone masked)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Status } }
+  /admin/whatsapp/accounts/{id}/{action}:
+    post:
+      summary: Account action — connect | restart | disconnect | test (step-up)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/AdminTotp' }, { name: id, in: path, required: true, schema: { type: string } }, { name: action, in: path, required: true, schema: { type: string, enum: [connect, restart, disconnect, test] } }]
+      responses: { '200': { description: Action result }, '401': { description: STEP_UP_REQUIRED }, '503': { description: Provider error } }
+  /admin/whatsapp/mock-outbox:
+    get:
+      summary: Development-only delivered mock messages (404 in production)
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { description: Mock outbox }, '404': { description: Not available in production } }
+  /admin/whatsapp/routing:
+    get:
+      summary: List category routing rules
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { description: Rules } }
+  /admin/whatsapp/routing/{category}:
+    patch:
+      summary: Update routing for a category (step-up; bumps version atomically)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/AdminTotp' }, { name: category, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Updated rule }, '422': { description: Unknown category/account } }
+  /admin/whatsapp/otp-settings:
+    get:
+      summary: Get OTP policy (ttlSeconds, resendSeconds, maxAttempts, perPhonePerHour, perIpHour)
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { description: Policy } }
+    patch:
+      summary: Update OTP policy (step-up; values clamped to safe bounds)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/AdminTotp' }]
+      responses: { '200': { description: Updated policy } }
+  /admin/whatsapp/templates:
+    get:
+      summary: List message templates + provider mappings
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { description: Templates and mappings } }
+    post:
+      summary: Create/update a template (step-up; version increments)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/AdminTotp' }]
+      responses: { '201': { description: Saved template } }
+  /admin/whatsapp/templates/{key}:
+    patch:
+      summary: Update template (step-up)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/AdminTotp' }, { name: key, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Updated }, '404': { description: Not found } }
+    delete:
+      summary: Delete template (step-up)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/AdminTotp' }, { name: key, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Deleted } }
+  /admin/whatsapp/templates/{key}/mappings/{provider}:
+    put:
+      summary: Map a logical template to a provider template (step-up)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/AdminTotp' }, { name: key, in: path, required: true, schema: { type: string } }, { name: provider, in: path, required: true, schema: { type: string, enum: [meta, baileys, mock] } }]
+      responses: { '200': { description: Saved mapping } }
+  /admin/whatsapp/mappings/{id}:
+    delete:
+      summary: Delete a template mapping (step-up)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/AdminTotp' }, { name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Deleted } }
+  /admin/whatsapp/messages:
+    get:
+      summary: Queue log (recipients masked; payloads never returned)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, maximum: 200 } }
+      responses: { '200': { description: Jobs } }
+  /admin/whatsapp/messages/{id}/retry:
+    post:
+      summary: Retry a failed non-OTP job (step-up). OTP jobs return 409 OTP_NO_RETRY.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/AdminTotp' }, { name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Requeued }, '409': { description: OTP_NO_RETRY / NOT_RETRYABLE } }
+  /admin/whatsapp/analytics:
+    get:
+      summary: Job counts by status/category + recent delivery events
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { description: Analytics } }
+  /admin/audit-logs:
+    get:
+      summary: Recent audit trail
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { description: Audit rows } }
+
+  /webhooks/whatsapp/meta:
+    get:
+      summary: Meta webhook verification handshake (hub.mode=subscribe)
+      parameters:
+        - { name: 'hub.mode', in: query, schema: { type: string } }
+        - { name: 'hub.verify_token', in: query, schema: { type: string } }
+        - { name: 'hub.challenge', in: query, schema: { type: string } }
+      responses: { '200': { description: Challenge echoed as text/plain }, '403': { description: Verification failed } }
+    post:
+      summary: Meta delivery receipts (raw-body HMAC-SHA256 signature required)
+      parameters:
+        - { name: x-hub-signature-256, in: header, required: true, schema: { type: string } }
+      responses:
+        '200': { description: '{ received, stored, duplicates }' }
+        '401': { description: Invalid signature }
+
+components:
+  parameters:
+    AdminTotp:
+      name: x-admin-totp
+      in: header
+      required: true
+      schema: { type: string, pattern: '^\d{6}$' }
+      description: Fresh TOTP confirmation (step-up) for sensitive admin operations.
+  responses:
+    OtpChallengeResponse:
+      description: Challenge accepted
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/OtpChallenge' }
+  schemas:
+    OtpChallenge:
+      type: object
+      properties:
+        ok: { type: boolean, const: true }
+        challengeId: { type: string }
+        phoneMasked: { type: string }
+        expiresAt: { type: integer, description: Epoch ms }
+        resendAt: { type: integer, description: Epoch ms }

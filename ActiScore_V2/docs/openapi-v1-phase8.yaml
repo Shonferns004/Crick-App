@@ -1,0 +1,73 @@
+openapi: 3.1.0
+info:
+  title: ActiScore API v1 — Phase 8 additions
+  version: 1.5.0-phase8
+  description: Officials assignment lifecycle, notification preferences/inbox, transactional outbox and revision-aware stats. Paths relative to `/api/v1`.
+servers:
+  - url: https://ticker.acticossportsandevents.com/api/v1
+paths:
+  /officials:
+    get:
+      summary: Active officials directory (safe projection; no phone)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: role, in: query, schema: { type: string, enum: [scorer, umpire, referee, commentator, stream_operator] } }]
+      responses: { '200': { description: '{ items: [{ id, name, role, active }] }' } }
+    post:
+      summary: Create an official (phone normalised to E.164, returned masked)
+      security: [{ bearerAuth: [] }]
+      responses: { '201': { description: '{ official: { id, name, role, phoneMasked } }' } }
+  /matches/{id}/officials:
+    get:
+      summary: Public match officials (no phone numbers)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: '{ items: [{ id, role, name, status, assignedAt, respondedAt, isReplacementOf }] }' } }
+    post:
+      summary: Assign an official (match organiser/admin). Conflicts → 409; replace=true revokes current holder and links replacement.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { type: string, enum: [scorer, umpire, referee, commentator, stream_operator] }
+                officialId: { type: string }
+                name: { type: string }
+                phone: { type: string }
+                replace: { type: boolean }
+      responses:
+        '201': { description: '{ assignment }' }
+        '409': { description: OFFICIAL_ALREADY_ASSIGNED | ROLE_TAKEN (details.assignmentId, details.name) }
+  /assignments/{id}/accept:
+    post: { summary: Accept own assignment (idempotent) — notifies match creator via outbox, security: [{ bearerAuth: [] }], responses: { '200': { description: '{ assignment }' }, '403': { description: FORBIDDEN }, '409': { description: ASSIGNMENT_NOT_PENDING } } }
+  /assignments/{id}/decline:
+    post: { summary: Decline own assignment (idempotent) — notifies match creator, security: [{ bearerAuth: [] }], responses: { '200': { description: '{ assignment }' }, '403': { description: FORBIDDEN }, '409': { description: ASSIGNMENT_NOT_PENDING } } }
+  /assignments/{id}/revoke:
+    post: { summary: Revoke an active assignment (organiser/admin), security: [{ bearerAuth: [] }], responses: { '200': { description: '{ assignment }' }, '409': { description: ASSIGNMENT_NOT_ACTIVE } } }
+  /me/notifications:
+    get:
+      summary: In-app notification inbox
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { description: '{ items: [{ id, type, entityId, actorId, isRead, createdAt }], unreadCount }' } }
+  /me/notifications/read:
+    post:
+      summary: Mark notifications read (all or ids[])
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { description: '{ ok, updated }' } }
+  /me/notification-preferences:
+    get: { summary: Get notification preferences, security: [{ bearerAuth: [] }], responses: { '200': { description: '{ preferences: { inApp, whatsapp, push, categories } }' } } }
+    patch: { summary: Update preferences (outbox respects inApp + categories at delivery time), security: [{ bearerAuth: [] }], responses: { '200': { description: '{ preferences }' }, '422': { description: VALIDATION_FAILED } } }
+  /matches/{id}/stats:
+    get:
+      summary: Revision-aware player match stats (computed from active deliveries; cached per match revision)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: '{ matchId, revision, computedAt, players: [{ playerId, batting, bowling, fielding }], totals }' } }
+  /players/{id}/career:
+    get:
+      summary: Career aggregate across matches from active deliveries
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: '{ player, career }' }, '404': { description: Not found } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }

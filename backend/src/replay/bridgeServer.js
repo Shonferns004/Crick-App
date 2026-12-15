@@ -1,5 +1,6 @@
 import { WebSocketServer } from 'ws';
-import { newId, now } from '../db.js';
+import { newId, now, one } from '../db.js';
+import { verifyDeviceToken } from '../auth.js';
 import { replayEngine } from './engine.js';
 
 /**
@@ -42,12 +43,40 @@ export function startReplayBridge(httpServer) {
       return;
     }
     if (pathname !== PATH) return; // leave other upgrade listeners alone
-    if (tokenFrom(req) !== TOKEN()) {
+    const reject = () => {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
+    };
+    // Retirement switch: set RETIRE_STATIC_BRIDGE_TOKEN=1 once every venue runs
+    // a paired device (POST /api/v1/broadcast/pair) instead of the shared token.
+    const staticRetired = String(process.env.RETIRE_STATIC_BRIDGE_TOKEN || '') === '1';
+    if (!staticRetired && tokenFrom(req) === TOKEN()) {
+      wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
       return;
     }
-    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+    // Scoped paired-device tokens (from /api/v1/broadcast/pair) are also accepted.
+    const authHeader = String(req.headers.authorization || '');
+    const deviceToken = String(
+      req.headers['x-device-token'] || (authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''),
+    );
+    if (!deviceToken) return reject();
+    (async () => {
+      try {
+        const payload = verifyDeviceToken(deviceToken);
+        const device = await one(
+          'SELECT id, revoked_at, match_id FROM broadcast_devices WHERE id = $1',
+          [payload.sub],
+        );
+        if (!device || device.revoked_at) throw new Error('device revoked');
+        wss.handleUpgrade(req, socket, head, (ws) => {
+          req.deviceId = device.id;
+          req.deviceMatchId = device.match_id;
+          wss.emit('connection', ws, req);
+        });
+      } catch {
+        reject();
+      }
+    })();
   };
   httpServer.on('upgrade', upgradeHandler);
 

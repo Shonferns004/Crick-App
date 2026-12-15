@@ -125,7 +125,7 @@ export async function awardMatch(matchId, options = {}) {
   if (!innings.length) return { awards: 0, badges: 0 };
   const ids = innings.map((inn) => inn.id);
   const events = await many(
-    'SELECT * FROM ball_events WHERE innings_id = ANY($1::text[]) ORDER BY innings_id, seq',
+    'SELECT * FROM ball_events WHERE innings_id = ANY($1::text[]) AND voided_at IS NULL ORDER BY innings_id, seq',
     [ids],
   );
   const matchPlayers = await many(
@@ -516,7 +516,7 @@ async function awardMatchStats(matchId, config) {
   if (!innings.length) return [];
   const ids = innings.map((inn) => inn.id);
   const events = await many(
-    'SELECT * FROM ball_events WHERE innings_id = ANY($1::text[]) ORDER BY innings_id, seq',
+    'SELECT * FROM ball_events WHERE innings_id = ANY($1::text[]) AND voided_at IS NULL ORDER BY innings_id, seq',
     [ids],
   );
   const matchPlayers = await many(

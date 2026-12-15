@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tournament — ActiScore</title>
+<meta name="description" content="View tournament details and register your team on ActiScore." />
+<style>
+  :root { color-scheme: dark; --bg:#0b0b0d; --card:#17181b; --line:#2a2c31; --text:#f4f5f0; --muted:#9aa0a6; --accent:#c8f92e; --accent-ink:#161f00; --danger:#ff6b61; --ok:#30d158; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); line-height:1.45; }
+  header { padding:16px 20px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  header strong { font-size:18px; letter-spacing:-0.2px; }
+  main { max-width:920px; margin:0 auto; padding:20px 16px 60px; display:grid; gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px; }
+  h1 { margin:0 0 6px; font-size:26px; letter-spacing:-0.5px; }
+  h2 { margin:0 0 10px; font-size:17px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .small { font-size:12px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .grow { flex:1 1 180px; }
+  label.field { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted); margin-bottom:10px; }
+  input, select, textarea { width:100%; padding:11px 12px; border-radius:10px; border:1px solid var(--line); background:#101114; color:var(--text); font-size:14px; }
+  input:focus, select:focus { outline:2px solid rgba(200,249,46,0.35); border-color:var(--accent); }
+  button { cursor:pointer; border:0; border-radius:10px; padding:11px 16px; font-size:14px; font-weight:700; background:#23252a; color:var(--text); }
+  button.primary { background:var(--accent); color:var(--accent-ink); }
+  button:disabled { opacity:0.5; cursor:not-allowed; }
+  .pill { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; font-size:12px; border:1px solid var(--line); color:var(--muted); }
+  .pill.open { color:var(--ok); border-color:rgba(48,209,88,0.4); }
+  .error { color:var(--danger); font-size:13px; margin-top:8px; }
+  .ok { color:var(--ok); font-size:13px; margin-top:8px; }
+  .facts { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-top:12px; }
+  .fact { border:1px solid var(--line); border-radius:12px; padding:10px 12px; }
+  .fact b { display:block; font-size:14px; margin-top:2px; }
+  .player { display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--line); font-size:14px; }
+  .player:last-child { border-bottom:0; }
+  a { color:var(--accent); }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <strong>ActiScore</strong>
+  <div id="auth-status" class="row"></div>
+</header>
+<main>
+  <section id="tournament-card" class="card">
+    <div id="tournament-body" class="muted">Loading tournament…</div>
+  </section>
+
+  <section id="auth-card" class="card" hidden>
+    <div id="auth-body"></div>
+  </section>
+
+  <section id="register-card" class="card" hidden>
+    <div id="register-body"></div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const TOKEN_KEY = 'as_v1_token';
+  const REFRESH_KEY = 'as_v1_refresh';
+  const USER_KEY = 'as_v1_user';
+  const params = new URLSearchParams(location.search);
+  const parts = location.pathname.split('/').filter(Boolean);
+  const tournamentId = params.get('id') || (parts[0] === 't' ? parts[1] : '');
+  const state = { tournament: null, token: localStorage.getItem(TOKEN_KEY) || '', refresh: localStorage.getItem(REFRESH_KEY) || '', user: null, challenge: null, teams: [], selectedTeamId: '', teamDetail: null, resendTimer: null };
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function saveSession(payload) {
+    state.token = payload.accessToken || state.token;
+    state.refresh = payload.refreshToken || state.refresh;
+    state.user = payload.user || state.user;
+    if (state.token) localStorage.setItem(TOKEN_KEY, state.token);
+    if (state.refresh) localStorage.setItem(REFRESH_KEY, state.refresh);
+    if (state.user) localStorage.setItem(USER_KEY, JSON.stringify(state.user));
+  }
+
+  function clearSession() {
+    state.token = '';
+    state.refresh = '';
+    state.user = null;
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(REFRESH_KEY);
+    localStorage.removeItem(USER_KEY);
+  }
+
+  async function rawApi(method, path, { body, token } = {}) {
+    const headers = { accept: 'application/json' };
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    const authToken = token !== undefined ? token : state.token;
+    if (authToken) headers.authorization = `Bearer ${authToken}`;
+    const res = await fetch(`/api/v1${path}`, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(payload?.error?.message || `Request failed (${res.status})`);
+      err.code = payload?.error?.code || 'ERROR';
+      err.status = res.status;
+      err.retryAfterSeconds = payload?.error?.details?.retryAfterSeconds;
+      throw err;
+    }
+    return payload;
+  }
+
+  async function api(method, path, options = {}) {
+    try {
+      return await rawApi(method, path, options);
+    } catch (err) {
+      if (err.status === 401 && err.code === 'UNAUTHENTICATED' && state.refresh && !options._retried) {
+        try {
+          const next = await rawApi('POST', '/auth/refresh', { body: { refreshToken: state.refresh }, token: '' });
+          saveSession(next);
+          return await rawApi(method, path, { ...options, _retried: true });
+        } catch {
+          clearSession();
+        }
+      }
+      throw err;
+    }
+  }
+
+  function dateText(ms) {
+    if (!ms) return '—';
+    return new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  function renderHeader() {
+    const el = $('auth-status');
+    if (state.user) {
+      el.innerHTML = `<span class="muted small">${esc(state.user.name || state.user.phoneE164 || 'Signed in')}</span><button id="signout-btn" class="small">Sign out</button>`;
+      const btn = $('signout-btn');
+      if (btn) btn.onclick = async () => {
+        try { await api('POST', '/auth/logout', { body: { refreshToken: state.refresh } }); } catch {}
+        clearSession();
+        state.teams = [];
+        state.selectedTeamId = '';
+        renderAuth();
+      };
+    } else {
+      el.innerHTML = '<span class="pill">Not signed in</span>';
+    }
+  }
+
+  async function loadTournament() {
+    try {
+      const data = await rawApi('GET', `/tournaments/${encodeURIComponent(tournamentId)}`, { token: '' });
+      state.tournament = data.tournament;
+      renderTournament();
+    } catch (err) {
+      $('tournament-body').innerHTML = `<p class="error">${esc(err.code === 'NOT_FOUND' ? 'This tournament is not available.' : err.message)}</p>`;
+      state.tournament = null;
+    }
+  }
+
+  function renderTournament() {
+    const t = state.tournament;
+    if (!t) return;
+    const cap = Number(t.capacity || 0) || Number(t.teamTarget || 0) || 0;
+    const slots = t.slotsLeft != null ? `${t.slotsLeft}${cap ? ` of ${cap}` : ''}` : 'Open';
+    const regPill = t.registrationOpen
+      ? '<span class="pill open">Registration open</span>'
+      : `<span class="pill">${t.registrationState === 'open' ? 'Registration not open yet' : 'Registration closed'}</span>`;
+    const dates = t.startDate || t.endDate
+      ? `${dateText(t.startDate)}${t.endDate && t.endDate !== t.startDate ? ` – ${dateText(t.endDate)}` : ''}`
+      : 'Dates to be announced';
+    $('tournament-body').innerHTML = `
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <h1>${esc(t.name)}</h1>
+          <div class="muted">${esc([t.city, t.ground].filter(Boolean).join(' · ') || 'Venue to be announced')}</div>
+        </div>
+        ${regPill}
+      </div>
+      <div class="facts">
+        <div class="fact"><span class="muted small">Dates</span><b>${esc(dates)}</b></div>
+        <div class="fact"><span class="muted small">Format</span><b>${esc(t.category || 'OPEN')} · ${esc(t.ballType || '')}</b></div>
+        <div class="fact"><span class="muted small">Pitch</span><b>${esc(t.pitchType || '—')}</b></div>
+        <div class="fact"><span class="muted small">Approved / slots</span><b>${esc(String(t.approvedCount ?? 0))} approved · ${esc(slots)}</b></div>
+      </div>
+      <p class="muted small" style="margin-top:14px">Organiser contact is shared with registered teams. Team registration uses WhatsApp verification — no password needed.</p>`;
+  }
+
+  /* ---------------------------------------------------------------- auth */
+
+  function renderAuth(message = '') {
+    renderHeader();
+    const card = $('auth-card');
+    const body = $('auth-body');
+    const registerCard = $('register-card');
+    if (state.user) {
+      card.hidden = true;
+      if (!state.user.onboardingCompleted) renderOnboarding();
+      else renderRegister();
+      return;
+    }
+    card.hidden = false;
+    registerCard.hidden = true;
+    if (!state.challenge) {
+      body.innerHTML = `
+        <h2>Sign in with WhatsApp</h2>
+        <p class="muted small">Verify your number to register a team for this tournament.</p>
+        <form id="phone-form">
+          <label class="field">Phone number (with country code, e.g. +91 98765 43210)
+            <input id="phone-input" inputmode="tel" autocomplete="tel" placeholder="+91 98765 43210" required />
+          </label>
+          <button class="primary" type="submit" id="send-code-btn">Send code</button>
+          <div id="auth-error" class="error">${esc(message)}</div>
+        </form>`;
+      $('phone-form').onsubmit = async (e) => {
+        e.preventDefault();
+        const phone = $('phone-input').value.trim();
+        const btn = $('send-code-btn');
+        const errEl = $('auth-error');
+        errEl.textContent = '';
+        btn.disabled = true;
+        btn.textContent = 'Sending…';
+        try {
+          const payload = await rawApi('POST', '/auth/otp/send', { body: { phone }, token: '' });
+          state.challenge = payload;
+          renderAuth();
+        } catch (err) {
+          errEl.textContent = err.retryAfterSeconds
+            ? `Please wait ${err.retryAfterSeconds}s before requesting another code.`
+            : err.message;
+          btn.disabled = false;
+          btn.textContent = 'Send code';
+        }
+      };
+    } else {
+      body.innerHTML = `
+        <h2>Enter the code</h2>
+        <p class="muted small">Sent on WhatsApp to ${esc(state.challenge.phoneMasked)}.</p>
+        <form id="otp-form">
+          <label class="field">6-digit code
+            <input id="otp-input" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="123456" required />
+          </label>
+          <div class="row">
+            <button class="primary" type="submit" id="verify-btn">Verify</button>
+            <button type="button" id="resend-btn">Resend code</button>
+            <button type="button" id="change-btn">Change number</button>
+          </div>
+          <div id="auth-error" class="error"></div>
+        </form>`;
+      $('otp-form').onsubmit = async (e) => {
+        e.preventDefault();
+        const code = $('otp-input').value.replace(/\D/g, '');
+        const errEl = $('auth-error');
+        errEl.textContent = '';
+        const btn = $('verify-btn');
+        btn.disabled = true;
+        btn.textContent = 'Verifying…';
+        try {
+          const payload = await rawApi('POST', '/auth/otp/verify', { body: { challengeId: state.challenge.challengeId, code }, token: '' });
+          state.challenge = null;
+          saveSession(payload);
+          renderAuth();
+        } catch (err) {
+          errEl.textContent = err.code === 'OTP_INVALID' ? 'Invalid or expired code. Try again or resend a new code.' : err.message;
+          btn.disabled = false;
+          btn.textContent = 'Verify';
+        }
+      };
+      $('change-btn').onclick = () => { state.challenge = null; renderAuth(); };
+      const resendBtn = $('resend-btn');
+      const tick = () => {
+        const seconds = Math.max(0, Math.ceil((Number(state.challenge?.resendAt || 0) - Date.now()) / 1000));
+        resendBtn.disabled = seconds > 0;
+        resendBtn.textContent = seconds > 0 ? `Resend in ${seconds}s` : 'Resend code';
+        if (seconds > 0) state.resendTimer = setTimeout(tick, 1000);
+      };
+      tick();
+      resendBtn.onclick = async () => {
+        const errEl = $('auth-error');
+        errEl.textContent = '';
+        try {
+          state.challenge = await rawApi('POST', '/auth/otp/resend', { body: { challengeId: state.challenge.challengeId }, token: '' });
+          renderAuth();
+        } catch (err) {
+          errEl.textContent = err.message;
+        }
+      };
+    }
+  }
+
+  function suggestUsername(name) {
+    const base = String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'player';
+    const digits = String(state.user?.phoneE164 || '').replace(/\D/g, '');
+    let out = digits.length >= 4 ? `${base}_${digits.slice(-4)}` : base;
+    if (out.length > 24) out = out.slice(0, 24);
+    while (out.length < 3) out += '1';
+    return out;
+  }
+
+  function renderOnboarding() {
+    const card = $('auth-card');
+    card.hidden = false;
+    $('register-card').hidden = true;
+    const body = $('auth-body');
+    const suggested = state.user.username || suggestUsername(state.user.name === 'Player' ? '' : state.user.name);
+    body.innerHTML = `
+      <h2>Complete your profile</h2>
+      <p class="muted small">Required once before you can register teams.</p>
+      <form id="onboard-form">
+        <label class="field">Full name <input id="ob-name" maxlength="80" required value="${esc(state.user.name && state.user.name !== 'Player' ? state.user.name : '')}" /></label>
+        <label class="field">Username <input id="ob-username" maxlength="24" required value="${esc(suggested)}" /></label>
+        <label class="row small" style="margin:8px 0 12px"><input type="checkbox" id="ob-terms" style="width:auto" required /> I agree to the Terms of use and Privacy policy (v1).</label>
+        <button class="primary" type="submit" id="ob-btn">Save and continue</button>
+        <div id="auth-error" class="error"></div>
+      </form>`;
+    $('onboard-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const errEl = $('auth-error');
+      errEl.textContent = '';
+      const btn = $('ob-btn');
+      btn.disabled = true;
+      try {
+        const payload = await api('POST', '/auth/onboarding', { body: { name: $('ob-name').value.trim(), username: $('ob-username').value.trim().toLowerCase(), termsVersion: 'v1' } });
+        state.user = payload.user;
+        localStorage.setItem(USER_KEY, JSON.stringify(state.user));
+        renderAuth();
+      } catch (err) {
+        errEl.textContent = err.code === 'USERNAME_TAKEN' ? 'That username is already taken. Try another one.' : err.message;
+        btn.disabled = false;
+      }
+    };
+  }
+
+  /* ------------------------------------------------------------ register */
+
+  async function loadTeams() {
+    try {
+      const data = await api('GET', '/me/teams');
+      state.teams = data.items || [];
+    } catch {
+      state.teams = [];
+    }
+  }
+
+  async function renderRegister(message = '') {
+    const t = state.tournament;
+    const card = $('register-card');
+    card.hidden = false;
+    $('auth-card').hidden = true;
+    const body = $('register-body');
+    if (!t) { card.hidden = true; return; }
+    if (!t.registrationOpen) {
+      body.innerHTML = `<h2>Registration</h2><p class="muted small">Registration is not open for this tournament right now. Sign in to follow updates, or come back when the organiser opens entries.</p><div id="reg-error" class="error">${esc(message)}</div>`;
+      return;
+    }
+    await loadTeams();
+    const options = state.teams.map((team) => `<option value="${esc(team.id)}" ${team.id === state.selectedTeamId ? 'selected' : ''}>${esc(team.name)} (${esc(team.shortName)})</option>`).join('');
+    let teamHtml = '';
+    if (state.selectedTeamId) {
+      const detail = state.teamDetail;
+      const players = detail?.team?.players || [];
+      teamHtml = `
+        <div style="margin-top:14px">
+          <div class="row" style="justify-content:space-between">
+            <strong>${esc(detail?.team?.name || 'Team')} squad</strong>
+            <span class="muted small">${players.length} player${players.length === 1 ? '' : 's'}</span>
+          </div>
+          <div style="margin:8px 0 12px">
+            ${players.length ? players.map((p) => `<div class="player"><span>${esc(p.name)}</span><span class="muted small">${esc(p.role)}</span></div>`).join('') : '<p class="muted small">No players yet. Add at least 2 players to register.</p>'}
+          </div>
+          <form id="player-form" class="row" style="align-items:flex-end">
+            <label class="field grow">Add player name <input id="player-name" maxlength="80" placeholder="Player name" /></label>
+            <label class="field">Role
+              <select id="player-role"><option value="batter">Batter</option><option value="bowler">Bowler</option><option value="allRounder">All-rounder</option><option value="wicketKeeper">Wicket-keeper</option></select>
+            </label>
+            <button type="submit" id="add-player-btn" style="margin-bottom:10px">Add player</button>
+          </form>
+          <div id="reg-error" class="error"></div>
+          <div style="margin-top:14px">
+            <button class="primary" id="register-team-btn" ${players.length < 2 ? 'disabled' : ''}>Submit registration</button>
+            <span class="muted small">${players.length < 2 ? 'Add at least 2 players first.' : 'The organiser reviews and approves your squad.'}</span>
+          </div>
+        </div>`;
+    }
+    body.innerHTML = `
+      <h2>Register your team</h2>
+      <p class="muted small">Signed in as ${esc(state.user.name || state.user.phoneE164)}.</p>
+      <div class="row" style="align-items:flex-end">
+        <label class="field grow">Choose a team you manage
+          <select id="team-select"><option value="">— select team —</option>${options}</select>
+        </label>
+        <button type="button" id="toggle-new-team" style="margin-bottom:10px">New team</button>
+      </div>
+      <form id="new-team-form" class="row" style="align-items:flex-end" hidden>
+        <label class="field grow">Team name <input id="new-team-name" maxlength="60" placeholder="e.g. Pune Panthers" /></label>
+        <label class="field">Short name <input id="new-team-short" maxlength="6" placeholder="PP" /></label>
+        <button type="submit" style="margin-bottom:10px">Create team</button>
+      </form>
+      ${teamHtml}
+      <div id="reg-success"></div>
+      <div id="reg-error" class="error">${esc(message)}</div>`;
+
+    $('team-select').onchange = async (e) => {
+      state.selectedTeamId = e.target.value;
+      state.teamDetail = null;
+      if (state.selectedTeamId) {
+        try {
+          const data = await api('GET', `/teams/${encodeURIComponent(state.selectedTeamId)}`);
+          state.teamDetail = data;
+        } catch (err) {
+          state.selectedTeamId = '';
+        }
+      }
+      renderRegister();
+    };
+    $('toggle-new-team').onclick = () => {
+      const form = $('new-team-form');
+      form.hidden = !form.hidden;
+    };
+    $('new-team-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const errEl = $('reg-error');
+      errEl.textContent = '';
+      try {
+        const payload = await api('POST', '/teams', { body: { name: $('new-team-name').value.trim(), shortName: $('new-team-short').value.trim().toUpperCase() || undefined } });
+        state.selectedTeamId = payload.team.id;
+        state.teamDetail = { team: { ...payload.team, players: [] } };
+        renderRegister();
+      } catch (err) {
+        errEl.textContent = err.message;
+      }
+    };
+    if (state.selectedTeamId) {
+      const playerForm = $('player-form');
+      if (playerForm) {
+        playerForm.onsubmit = async (e) => {
+          e.preventDefault();
+          const errEl = $('reg-error');
+          errEl.textContent = '';
+          const name = $('player-name').value.trim();
+          if (!name) return;
+          try {
+            await api('POST', `/teams/${encodeURIComponent(state.selectedTeamId)}/players`, { body: { name, role: $('player-role').value } });
+            const data = await api('GET', `/teams/${encodeURIComponent(state.selectedTeamId)}`);
+            state.teamDetail = data;
+            renderRegister();
+          } catch (err) {
+            errEl.textContent = err.message;
+          }
+        };
+      }
+      const registerBtn = $('register-team-btn');
+      if (registerBtn) {
+        registerBtn.onclick = async () => {
+          const errEl = $('reg-error');
+          errEl.textContent = '';
+          registerBtn.disabled = true;
+          registerBtn.textContent = 'Submitting…';
+          try {
+            const payload = await api('POST', `/tournaments/${encodeURIComponent(t.id)}/registrations`, { body: { teamId: state.selectedTeamId } });
+            $('reg-success').innerHTML = `<div class="ok" style="margin-top:14px"><strong>Registration submitted.</strong> Status: ${esc(payload.registration.status)}. The organiser will review your squad.</div>`;
+            registerBtn.textContent = 'Submitted';
+          } catch (err) {
+            errEl.textContent = err.code === 'ALREADY_REGISTERED' ? 'This team already has an active registration.' : err.message;
+            registerBtn.disabled = false;
+            registerBtn.textContent = 'Submit registration';
+          }
+        };
+      }
+    }
+  }
+
+  /* ----------------------------------------------------------------- init */
+
+  async function boot() {
+    renderHeader();
+    await loadTournament();
+    if (state.token) {
+      try {
+        const me = await api('GET', '/me');
+        state.user = me.user;
+        localStorage.setItem(USER_KEY, JSON.stringify(state.user));
+      } catch {
+        clearSession();
+      }
+    }
+    if (state.user) renderAuth();
+    else if (state.tournament) renderAuth();
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

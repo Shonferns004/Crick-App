@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/api_client.dart';
 import '../state/app_state.dart';
+import 'onboarding_screens.dart';
 import 'theme.dart';
 
 const _obsUsername = 'obs_123';
@@ -252,6 +253,16 @@ class _LoginScreenState extends State<LoginScreen> {
                         TextButton(
                           onPressed: _loading ? null : _useDemo,
                           child: const Text('Use demo account'),
+                        ),
+                        TextButton(
+                          onPressed: _loading
+                              ? null
+                              : () => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => const WelcomeScreen(),
+                                  ),
+                                ),
+                          child: const Text('New? Continue with WhatsApp'),
                         ),
                       ],
                     ),

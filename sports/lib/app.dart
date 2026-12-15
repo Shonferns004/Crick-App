@@ -5,8 +5,51 @@ import 'state/app_state.dart';
 import 'ui/auth_gate.dart';
 import 'ui/theme.dart';
 
-class CricketApp extends StatelessWidget {
+class CricketApp extends StatefulWidget {
   const CricketApp({super.key});
+
+  @override
+  State<CricketApp> createState() => _CricketAppState();
+}
+
+class _CricketAppState extends State<CricketApp> with WidgetsBindingObserver {
+  AppState? _state;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // Cold-start deep link (Android App Links / initial route).
+    final initial = WidgetsBinding.instance.platformDispatcher.defaultRouteName;
+    if (initial.isNotEmpty && initial != '/' && initial.startsWith('/')) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _state?.setPendingRoute(Uri.parse(initial).path);
+      });
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _state = AppScope.of(context);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Warm-start deep link. The destination is stored as a validated pending
+  /// route so login/onboarding can complete before navigating.
+  @override
+  Future<bool> didPushRouteInformation(RouteInformation routeInformation) async {
+    final path = routeInformation.uri.path;
+    if (path.isNotEmpty && path.startsWith('/')) {
+      await _state?.setPendingRoute(path);
+    }
+    return true;
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -10,7 +10,13 @@ DROP TABLE IF EXISTS broadcast_state CASCADE;
 DROP TABLE IF EXISTS graphics CASCADE;
 
 -- Remove the old built-in starter package; overlays now come from ZIP imports.
-DELETE FROM graphics_packages WHERE slug = 'premium-cricket-starter';
+-- Guarded so a fresh database (where graphics_packages does not exist yet) can run this migration.
+DO $$
+BEGIN
+  IF to_regclass('public.graphics_packages') IS NOT NULL THEN
+    DELETE FROM graphics_packages WHERE slug = 'premium-cricket-starter';
+  END IF;
+END $$;
 
 -- Imported ZIP overlays (HTML/CSS/JS, or Cricket Motion Studio exports).
 CREATE TABLE IF NOT EXISTS graphics_packages (

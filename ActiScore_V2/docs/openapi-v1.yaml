@@ -1,0 +1,599 @@
+openapi: 3.1.0
+info:
+  title: ActiScore API v1
+  version: 1.0.0-phase1
+  description: >
+    Implemented subset of the ActiScore V2 API (Phase 1 foundation).
+    Base path `/api/v1`. Every response carries `x-request-id`; errors use
+    `{ error: { code, message, requestId, details } }`.
+servers:
+  - url: https://ticker.acticossportsandevents.com/api/v1
+    description: Hosted
+  - url: http://localhost:5000/api/v1
+    description: Local backend
+tags:
+  - name: Health
+  - name: Auth
+  - name: Me
+  - name: Teams
+  - name: Tournaments
+  - name: Matches
+  - name: Players
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Liveness check (no database access)
+      responses:
+        '200':
+          description: Service is alive
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, const: true }
+                  version: { type: string, const: v1 }
+                  time: { type: integer }
+                  requestId: { type: string }
+  /ready:
+    get:
+      tags: [Health]
+      summary: Readiness check (verifies database)
+      responses:
+        '200':
+          description: Ready
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  version: { type: string }
+                  db: { type: boolean }
+        '503': { $ref: '#/components/responses/Error' }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Legacy email/password login adapter issuing a v1 session
+      description: Kept for existing accounts until WhatsApp OTP lands in Phase 2.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Session issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate refresh token (reuse revokes the session family)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '200':
+          description: New token pair
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the session for a refresh token (idempotent)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '200':
+          description: Logged out
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Ok' }
+  /auth/logout-all:
+    post:
+      tags: [Auth]
+      summary: Revoke every active session of the current user
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Revoked count
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  revoked: { type: integer }
+        '401': { $ref: '#/components/responses/Error' }
+  /auth/sessions:
+    get:
+      tags: [Auth]
+      summary: List the current user's sessions
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Sessions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Error' }
+  /auth/sessions/{id}:
+    delete:
+      tags: [Auth]
+      summary: Revoke one of the current user's sessions
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Revoked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Ok' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /me:
+    get:
+      tags: [Me]
+      summary: Current account (self projection)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/SelfUser' }
+        '401': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [Me]
+      summary: Update own profile fields
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 2, maxLength: 80 }
+                username: { type: string, pattern: '^[a-z0-9_]{3,24}$' }
+                bio: { type: string, maxLength: 300 }
+                city: { type: string, maxLength: 80 }
+                avatarUrl: { type: string, format: uri }
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/SelfUser' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /me/teams:
+    get:
+      tags: [Me]
+      summary: Teams owned by the current user
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Owned teams
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/ManagerTeam' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /players/{id}:
+    get:
+      tags: [Players]
+      summary: Public player projection
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Player
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  player: { $ref: '#/components/schemas/Player' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /teams:
+    get:
+      tags: [Teams]
+      summary: Public team list
+      responses:
+        '200':
+          description: Teams
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Team' }
+    post:
+      tags: [Teams]
+      summary: Create a team (caller becomes owner)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 60 }
+                shortName: { type: string, minLength: 2, maxLength: 6 }
+                color: { type: integer, minimum: 0, maximum: 4294967295 }
+      responses:
+        '201':
+          description: Created team (manager view)
+          headers:
+            Idempotency-Replayed:
+              schema: { type: string, enum: ['true', 'false'] }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  team: { $ref: '#/components/schemas/ManagerTeam' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /teams/{id}:
+    get:
+      tags: [Teams]
+      summary: Public team detail with players (no owner)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Team
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  team:
+                    allOf:
+                      - $ref: '#/components/schemas/Team'
+                      - type: object
+                        properties:
+                          players:
+                            type: array
+                            items: { $ref: '#/components/schemas/Player' }
+        '404': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [Teams]
+      summary: Update team (owner or platform admin only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 2, maxLength: 60 }
+                shortName: { type: string, minLength: 2, maxLength: 6 }
+                color: { type: integer }
+      responses:
+        '200':
+          description: Updated team
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  team: { $ref: '#/components/schemas/ManagerTeam' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Teams]
+      summary: Delete team (owner or platform admin only); players are detached
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Ok' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /tournaments:
+    get:
+      tags: [Tournaments]
+      summary: Public tournament list (organiser contact fields omitted)
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 30 } }
+      responses:
+        '200':
+          description: Tournaments
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/PublicTournament' }
+  /tournaments/{id}:
+    get:
+      tags: [Tournaments]
+      summary: Public tournament detail (organiser contact fields omitted)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Tournament
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tournament: { $ref: '#/components/schemas/PublicTournament' }
+        '404': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [Tournaments]
+      summary: Update tournament (organiser or platform admin only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 3, maxLength: 80 }
+                city: { type: string }
+                ground: { type: string }
+                category: { type: string }
+                ballType: { type: string }
+                pitchType: { type: string }
+      responses:
+        '200':
+          description: Updated tournament (manager view with organiser fields)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tournament: { $ref: '#/components/schemas/ManagerTournament' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Tournaments]
+      summary: Delete tournament (organiser or platform admin only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Ok' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /matches/{id}:
+    get:
+      tags: [Matches]
+      summary: Public match summary projection
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Match
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  match: { $ref: '#/components/schemas/PublicMatch' }
+        '404': { $ref: '#/components/responses/Error' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string, pattern: '^[A-Za-z0-9._:-]{8,128}$' }
+      description: Replays the original response for 24h; a different body with the same key returns 409 IDEMPOTENCY_MISMATCH.
+  responses:
+    Error:
+      description: Structured error envelope
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message, requestId, details]
+                properties:
+                  code: { type: string }
+                  message: { type: string }
+                  requestId: { type: ['string', 'null'] }
+                  details: { type: ['object', 'null'] }
+  schemas:
+    Ok:
+      type: object
+      properties:
+        ok: { type: boolean, const: true }
+    TokenResponse:
+      type: object
+      properties:
+        tokenType: { type: string, const: Bearer }
+        accessToken: { type: string, description: JWT typ=access, 15 min default }
+        refreshToken: { type: string, description: Opaque rotating token, 30 day default }
+        expiresIn: { type: integer, description: Access token lifetime in seconds }
+        refreshExpiresAt: { type: integer, description: Epoch ms }
+        session: { $ref: '#/components/schemas/Session' }
+        user: { $ref: '#/components/schemas/SelfUser' }
+    Session:
+      type: object
+      properties:
+        id: { type: string }
+        createdAt: { type: integer }
+        lastUsedAt: { type: integer }
+        expiresAt: { type: integer }
+        revokedAt: { type: ['integer', 'null'] }
+        userAgent: { type: string }
+        current: { type: boolean }
+    PublicUser:
+      type: object
+      properties:
+        id: { type: string }
+        username: { type: string }
+        name: { type: string }
+        avatarUrl: { type: string }
+        bio: { type: string }
+        city: { type: string }
+        accountType: { type: string }
+        createdAt: { type: integer }
+    SelfUser:
+      allOf:
+        - $ref: '#/components/schemas/PublicUser'
+        - type: object
+          properties:
+            email: { type: string }
+            phoneE164: { type: string }
+            role: { type: string }
+            onboardingCompleted: { type: boolean }
+            termsVersion: { type: ['string', 'null'] }
+    Player:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        role: { type: string }
+        teamId: { type: ['string', 'null'] }
+    Team:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        shortName: { type: string }
+        color: { type: integer }
+        createdAt: { type: integer }
+    ManagerTeam:
+      allOf:
+        - $ref: '#/components/schemas/Team'
+        - type: object
+          properties:
+            ownerUserId: { type: ['string', 'null'] }
+    PublicTournament:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        city: { type: string }
+        ground: { type: string }
+        category: { type: string }
+        ballType: { type: string }
+        pitchType: { type: string }
+        startDate: { type: ['integer', 'null'] }
+        endDate: { type: ['integer', 'null'] }
+        bannerUrl: { type: string }
+        logoUrl: { type: string }
+        teamTarget: { type: integer }
+        needsOfficials: { type: boolean }
+        matchTypes: { type: array }
+        rounds: { type: array }
+        groups: { type: array }
+        heroes: { type: object }
+        sponsors: { type: array }
+        createdAt: { type: integer }
+        matchCount: { type: integer }
+    ManagerTournament:
+      allOf:
+        - $ref: '#/components/schemas/PublicTournament'
+        - type: object
+          properties:
+            organiserName: { type: string }
+            organiserNumber: { type: string }
+            organiserEmail: { type: string }
+            createdBy: { type: ['string', 'null'] }
+    PublicMatch:
+      type: object
+      properties:
+        matchId: { type: string }
+        status: { type: string }
+        overs: { type: integer }
+        venue: { type: string }
+        tournament: { type: string }
+        overlaySlug: { type: string }
+        overlayName: { type: string }
+        resultText: { type: string }
+        teamA: { $ref: '#/components/schemas/Team' }
+        teamB: { $ref: '#/components/schemas/Team' }
+        createdAt: { type: integer }
+        updatedAt: { type: ['integer', 'null'] }
