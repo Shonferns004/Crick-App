@@ -11,7 +11,11 @@ import QRCode from 'qrcode';
 
 import { newId, now, one, q } from './db.js';
 
-const SESSION_ID = process.env.WHATSAPP_SESSION || 'crikapp';
+// Hosted (Render/Linux) keeps the existing 'crikapp' session; a Windows local
+// dev backend gets its own session id so it can never clash with production
+// even if someone connects it manually.
+const SESSION_ID =
+  process.env.WHATSAPP_SESSION || (process.platform === 'win32' ? 'local-dev' : 'crikapp');
 const ENABLED = String(process.env.WHATSAPP_ENABLED ?? '1') !== '0';
 const COUNTRY_CODE = String(process.env.WHATSAPP_COUNTRY_CODE || '91');
 const SEND_DELAY_MS = Math.max(
@@ -185,6 +189,7 @@ async function handleConnectionUpdate(update, generation) {
     status.connectedAt = now();
     const jid = socket?.user?.id || '';
     status.phone = jid ? String(jid).split(':')[0].split('@')[0] : null;
+    console.log(`[whatsapp] connected${status.phone ? ` (+${status.phone})` : ''}`);
     processQueue().catch(() => {});
   }
 
@@ -203,6 +208,9 @@ async function handleConnectionUpdate(update, generation) {
       status.state = 'disconnected';
       status.error =
         update.lastDisconnect?.error?.message || 'WhatsApp connection closed';
+      console.error(
+        `[whatsapp] connection closed (code ${code ?? 'unknown'}): ${status.error}; reconnecting in 5s`,
+      );
       scheduleReconnect();
     }
   }

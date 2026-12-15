@@ -336,18 +336,20 @@ try {
   console.log('[boot] server ready');
   startRealtime();
   startStreaming(console.log);
-  // Auto-connect the stored WhatsApp session on hosted instances only. Running
-  // a local backend against the same DATABASE_URL would otherwise open a second
-  // socket with the same creds and Baileys closes both with "conflict".
+  // Auto-connect the stored WhatsApp session on hosted (Linux/Render)
+  // instances. A Windows dev backend shares the same DATABASE_URL and would
+  // open a second socket with the same creds ("Stream Errored (conflict)"), so
+  // it is off locally unless WHATSAPP_AUTO_START=1 is explicitly set.
   const autoStartWhatsApp =
-    String(process.env.WHATSAPP_AUTO_START ?? (process.env.RENDER ? '1' : '0')) === '1';
+    String(process.env.WHATSAPP_AUTO_START ?? (process.platform === 'win32' ? '0' : '1')) === '1';
   if (autoStartWhatsApp) {
+    console.log('[whatsapp] auto-connecting stored WhatsApp session...');
     legacyWhatsApp.startWhatsApp().catch((error) => {
       console.error('WhatsApp start failed:', error.message);
     });
   } else {
     console.log(
-      '[whatsapp] auto-connect off on this host (avoid session conflict); use admin Connect or set WHATSAPP_AUTO_START=1',
+      '[whatsapp] auto-connect off on this local host to avoid session conflict; use admin Connect or set WHATSAPP_AUTO_START=1',
     );
   }
 } catch (err) {

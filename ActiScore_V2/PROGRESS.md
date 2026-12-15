@@ -496,3 +496,9 @@ ode --no-warnings src/index.js).
 - dmin/src/App.jsx + rebuilt dmin/dist: QR scan WhatsApp desk shown first on the WhatsApp tab; advanced provider console (routing/Meta/queue) moved into a collapsed section.
 - ackend/src/whatsapp.js: fixed markMatchOfficial SQL (column "sent_at" is of type bigint but expression is of type text) by binding a bigint-cast parameter instead of a CASE mixing parameter text/null.
 - Tests updated for Baileys production policy + fallback. Backend: 95 pass / 0 fail; admin build OK.
+
+### Thirtieth pass (2026-12-15): Hosted WhatsApp auto-connect no longer env-dependent; conflict-proof local session
+- ackend/src/index.js: auto-connect default is now platform-based: on Linux/Render always auto-connect the stored WhatsApp session (WHATSAPP_AUTO_START=0 to opt out); on Windows local dev it is off unless WHATSAPP_AUTO_START=1. Logs [whatsapp] auto-connecting... on boot.
+- ackend/src/whatsapp.js: Windows local dev uses a separate local-dev WhatsApp session id so it can never clash/conflict with production's crikapp session; added [whatsapp] connected and connection-closed/reconnect logs with status code.
+- ackend/src/v1/queue.js: OTP send failures now log [queue] OTP job <id> failed: <reason> for hosting logs.
+- Backend tests: 96 pass / 0 fail.

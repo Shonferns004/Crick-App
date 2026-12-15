@@ -150,6 +150,7 @@ export function createJobQueue({
           if (job.challenge_id && ambiguous) {
             await store.setOtpDeliveryStatus(job.challenge_id, 'unknown').catch(() => {});
           }
+          logger.warn?.(`[queue] OTP job ${job.id} failed: ${message}`);
           summary.failed += 1;
         } else if (retryable && Number(job.attempts) < Number(job.max_attempts)) {
           const backoffMs = Math.min(15 * 60_000, 5000 * Number(job.attempts) ** 2);
