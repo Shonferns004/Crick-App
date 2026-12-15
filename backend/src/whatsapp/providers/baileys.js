@@ -52,8 +52,14 @@ export function createBaileysProvider({ id = 'baileys', legacy } = {}) {
       return { state: result?.state || 'starting' };
     },
     disconnect: async () => {
-      const result = await requireLegacy().logoutWhatsApp();
-      return { state: result?.state || 'logged_out' };
+      const mod = requireLegacy();
+      // Stop the socket only — do NOT log out/unlink the number. Rescanning QR
+      // is only for explicit legacy "logout".
+      const result =
+        typeof mod.stopWhatsApp === 'function'
+          ? await mod.stopWhatsApp()
+          : await mod.logoutWhatsApp();
+      return { state: result?.state || 'offline' };
     },
     getStatus: async () => {
       const status = requireLegacy().getWhatsAppStatus();

@@ -381,3 +381,25 @@ test('durable queue encrypts payloads, clears them after acceptance and never re
   assert.equal(retried.ok, true);
   assert.equal((await store.getJob(failedJob.job.id)).status, 'queued');
 });
+
+test('Baileys provider disconnect stops the socket without unlinking (no logout)', async () => {
+  let stopped = 0;
+  let loggedOut = 0;
+  const provider = createBaileysProvider({
+    id: 'baileys_stop',
+    legacy: {
+      getWhatsAppStatus: () => ({ state: 'connected', phone: '+919876543210' }),
+      stopWhatsApp: async () => {
+        stopped += 1;
+        return { state: 'offline' };
+      },
+      logoutWhatsApp: async () => {
+        loggedOut += 1;
+        return { state: 'logged_out' };
+      },
+    },
+  });
+  const result = await provider.disconnect();
+  if (result.state !== 'offline') throw new Error('disconnect should report offline');
+  if (stopped !== 1 || loggedOut !== 0) throw new Error('disconnect must stop, not logout/unlink');
+});

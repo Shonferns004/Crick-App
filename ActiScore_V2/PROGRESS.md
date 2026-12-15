@@ -484,3 +484,9 @@ ode --watch (npm run dev) is configured as the Render start command; that keeps 
 pm start (
 ode --no-warnings src/index.js).
 - Backend suite: 94 pass / 0 fail; syntax clean.
+
+### Twenty-eighth pass (2026-12-15): WhatsApp OTP delivery + Baileys conflict fixes
+- Root cause 1 (OTP 'Could not send verification code'): ackend/src/index.js built createV1Router without legacyBaileys, so the v1 Baileys adapter always threw BAILEYS_UNAVAILABLE even when the legacy WhatsApp desk was connected. Now passes the whole whatsapp.js module namespace (legacyBaileys: legacyWhatsApp).
+- Root cause 2 ('Stream Errored (conflict)'): every instance sharing DATABASE_URL auto-started the same stored WhatsApp session on boot (e.g. local backend + Render), so Baileys replaced both sockets. Auto-connect on boot is now enabled only on hosted instances (RENDER env) or when WHATSAPP_AUTO_START=1; locally the admin Connect button still works. Log line explains when auto-connect is off.
+- Baileys provider disconnect no longer calls logoutWhatsApp() (which unlinked the device and cleared auth); added stopWhatsApp() and use it so disconnect/restart only ends the socket. Explicit legacy logout still unlinks.
+- Backend suite: 95 pass / 0 fail.

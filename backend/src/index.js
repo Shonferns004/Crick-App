@@ -11,7 +11,7 @@ import { api, broadcastLiveMatch, startRealtime } from './routes.js';
 import { packageBySlug, packageFile, packageAsset, contentTypeFor } from './packages.js';
 import { startStreaming } from './streaming.js';
 import { initDb, one, pool } from './db.js';
-import { startWhatsApp } from './whatsapp.js';
+import * as legacyWhatsApp from './whatsapp.js';
 import { replayEngine } from './replay/engine.js';
 import { startReplayBridge } from './replay/bridgeServer.js';
 import { allowedOrigins, validateStartupConfig } from './config.js';
@@ -76,6 +76,9 @@ app.use(
   '/api/v1',
   createV1Router({
     store: v1Store,
+    // Baileys accounts in the v1 provider console use the legacy WhatsApp
+    // socket/QR session (same whatsapp_auth table).
+    legacyBaileys: legacyWhatsApp,
     // Committed v1 scoring commands also refresh the legacy OBS overlay stream
     // and recompute MVP/badge awards from active (non-voided) deliveries.
     onScoreCommitted: async (scoreEvent) => {
@@ -333,9 +336,20 @@ try {
   console.log('[boot] server ready');
   startRealtime();
   startStreaming(console.log);
-  startWhatsApp().catch((error) => {
-    console.error('WhatsApp start failed:', error.message);
-  });
+  // Auto-connect the stored WhatsApp session on hosted instances only. Running
+  // a local backend against the same DATABASE_URL would otherwise open a second
+  // socket with the same creds and Baileys closes both with "conflict".
+  const autoStartWhatsApp =
+    String(process.env.WHATSAPP_AUTO_START ?? (process.env.RENDER ? '1' : '0')) === '1';
+  if (autoStartWhatsApp) {
+    legacyWhatsApp.startWhatsApp().catch((error) => {
+      console.error('WhatsApp start failed:', error.message);
+    });
+  } else {
+    console.log(
+      '[whatsapp] auto-connect off on this host (avoid session conflict); use admin Connect or set WHATSAPP_AUTO_START=1',
+    );
+  }
 } catch (err) {
   console.error('[boot] startup failed:', err.message);
   console.error(err.stack);

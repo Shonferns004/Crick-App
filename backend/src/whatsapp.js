@@ -296,6 +296,26 @@ export async function logoutWhatsApp() {
   return getWhatsAppStatus();
 }
 
+/** Stop the socket without unlinking the WhatsApp device or clearing auth. */
+export async function stopWhatsApp() {
+  manualClose = true;
+  clearTimeout(reconnectTimer);
+  const current = socket;
+  socket = null;
+  if (current) {
+    try {
+      current.end(new Error('manual stop'));
+    } catch {
+      /* ignore */
+    }
+  }
+  qr = null;
+  status.qrDataUrl = null;
+  status.state = 'offline';
+  status.error = null;
+  return getWhatsAppStatus();
+}
+
 export async function restartWhatsApp() {
   manualClose = true;
   clearTimeout(reconnectTimer);
