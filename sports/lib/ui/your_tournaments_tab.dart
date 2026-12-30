@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/tournament_api.dart';
 import '../data/v1_auth_retry.dart';
 import '../state/app_state.dart';
+import 'ball_icon.dart';
 import 'city_picker_screen.dart';
 import 'go_live_chooser.dart';
 import 'open_link_dialog.dart';
@@ -303,8 +304,9 @@ class _YourTournamentsTabState extends State<YourTournamentsTab>
             String title,
             List<(String, String)> options,
             String value,
-            void Function(String) onPick,
-          ) {
+            void Function(String) onPick, {
+            Widget Function(String key)? icon,
+          }) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -321,6 +323,7 @@ class _YourTournamentsTabState extends State<YourTournamentsTab>
                   children: [
                     for (final (key, label) in options)
                       ChoiceChip(
+                        avatar: key.isEmpty ? null : icon?.call(key),
                         label: Text(label),
                         selected: value == key,
                         onSelected: (_) => setSheet(() => onPick(key)),
@@ -354,6 +357,7 @@ class _YourTournamentsTabState extends State<YourTournamentsTab>
                     [('', 'Any'), for (final b in _ballTypes) (b, b)],
                     ballType,
                     (v) => ballType = v,
+                    icon: BallIcon.new,
                   ),
                   group(
                     'Category',

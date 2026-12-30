@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../data/community_api.dart';
 import '../data/friendly_error.dart';
+import '../data/v1_api.dart';
+import '../state/app_state.dart';
 import 'city_picker_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -256,6 +258,17 @@ class _Label extends StatelessWidget {
   );
 }
 
+final _rupeeInput = [
+  FilteringTextInputFormatter.digitsOnly,
+  LengthLimitingTextInputFormatter(6),
+];
+
+/// Nothing, or 0, is "did not say".
+int? _rupees(TextEditingController field) => switch (int.tryParse(field.text)) {
+  0 => null,
+  final amount => amount,
+};
+
 /// Opens the list of cities.
 class _CityField extends StatelessWidget {
   const _CityField({required this.city, required this.onChanged});
@@ -359,6 +372,8 @@ class PersonForm extends StatefulWidget {
 
 class _PersonFormState extends State<PersonForm> {
   final _years = TextEditingController();
+  final _rateMatch = TextEditingController();
+  final _rateDay = TextEditingController();
   final _about = TextEditingController();
   final Set<CommunityRole> _roles = {};
   final Set<int> _days = {};
@@ -381,8 +396,9 @@ class _PersonFormState extends State<PersonForm> {
 
   @override
   void dispose() {
-    _years.dispose();
-    _about.dispose();
+    for (final field in [_years, _rateMatch, _rateDay, _about]) {
+      field.dispose();
+    }
     super.dispose();
   }
 
@@ -411,6 +427,8 @@ class _PersonFormState extends State<PersonForm> {
         _visible = person.visible;
         _suspended = person.suspended;
         _years.text = person.experienceYears?.toString() ?? '';
+        _rateMatch.text = person.rateMatch?.toString() ?? '';
+        _rateDay.text = person.rateDay?.toString() ?? '';
         _about.text = person.about;
       });
     } catch (error) {
@@ -441,6 +459,8 @@ class _PersonFormState extends State<PersonForm> {
         days: _days.toList()..sort(),
         times: _times.toList(),
         experienceYears: int.tryParse(_years.text),
+        rateMatch: _rupees(_rateMatch),
+        rateDay: _rupees(_rateDay),
         about: _about.text.trim(),
         visible: _visible,
       );
@@ -519,6 +539,27 @@ class _PersonFormState extends State<PersonForm> {
         _CityField(
           city: _city,
           onChanged: (city) => setState(() => _city = city),
+        ),
+        const _Label('Fee (optional)'),
+        Row(
+          spacing: 10,
+          children: [
+            for (final (field, label) in [
+              (_rateMatch, 'Per match'),
+              (_rateDay, 'Per day'),
+            ])
+              Expanded(
+                child: TextField(
+                  controller: field,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: _rupeeInput,
+                  decoration: InputDecoration(
+                    labelText: label,
+                    prefixText: '₹ ',
+                  ),
+                ),
+              ),
+          ],
         ),
         const _Label('Days I am free'),
         Wrap(
@@ -613,6 +654,9 @@ class _PlaceFormState extends State<PlaceForm> {
   late final _name = TextEditingController(text: widget.place?.name);
   late final _address = TextEditingController(text: widget.place?.address);
   late final _phone = TextEditingController(text: widget.place?.phone);
+  late final _price = TextEditingController(
+    text: widget.place?.price?.toString(),
+  );
   late final _about = TextEditingController(text: widget.place?.about);
   late String _city = widget.place?.city ?? '';
   bool _saving = false;
@@ -620,7 +664,7 @@ class _PlaceFormState extends State<PlaceForm> {
 
   @override
   void dispose() {
-    for (final field in [_name, _address, _phone, _about]) {
+    for (final field in [_name, _address, _phone, _price, _about]) {
       field.dispose();
     }
     super.dispose();
@@ -645,6 +689,7 @@ class _PlaceFormState extends State<PlaceForm> {
         city: _city,
         address: _address.text.trim(),
         phone: _phone.text.trim(),
+        price: _rupees(_price),
         about: _about.text.trim(),
       );
       if (!mounted) return;
@@ -704,15 +749,102 @@ class _PlaceFormState extends State<PlaceForm> {
       ),
       const SizedBox(height: 14),
       TextField(
+        controller: _price,
+        keyboardType: TextInputType.number,
+        inputFormatters: _rupeeInput,
+        decoration: InputDecoration(
+          labelText: 'Fee per ${widget.kind.per} (optional)',
+          prefixText: '₹ ',
+        ),
+      ),
+      const SizedBox(height: 14),
+      TextField(
         controller: _about,
         minLines: 3,
         maxLines: 6,
         maxLength: 500,
         textCapitalization: TextCapitalization.sentences,
         decoration: const InputDecoration(
-          labelText: 'Timings, fees, facilities (optional)',
+          labelText: 'Timings, facilities (optional)',
           alignLabelWithHint: true,
         ),
+      ),
+    ],
+  );
+}
+
+/// Adds a ground to the list everybody chooses from.
+class GroundForm extends StatefulWidget {
+  const GroundForm({super.key});
+
+  @override
+  State<GroundForm> createState() => _GroundFormState();
+}
+
+class _GroundFormState extends State<GroundForm> {
+  final _name = TextEditingController();
+  String _city = '';
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final name = _name.text.trim();
+    final missing = name.length < 3
+        ? 'Enter the name.'
+        : _city.isEmpty
+        ? 'Choose the city.'
+        : null;
+    setState(() {
+      _error = missing;
+      _saving = missing == null;
+    });
+    if (missing != null) return;
+    try {
+      await V1Api().addGround(
+        accessToken: AppScope.of(context).accessToken,
+        name: name,
+        city: _city,
+      );
+      if (!mounted) return;
+      _say(context, '$name is in the list now.');
+      Navigator.pop(context);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = friendlyError(error, 'Could not save. Please try again.');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _FormPage(
+    title: 'Add a ground',
+    saving: _saving,
+    error: _error,
+    button: 'Save',
+    onSave: _save,
+    children: [
+      const SizedBox(height: 12),
+      TextField(
+        controller: _name,
+        maxLength: 80,
+        textCapitalization: TextCapitalization.words,
+        decoration: const InputDecoration(
+          labelText: 'Name of the ground',
+          counterText: '',
+        ),
+      ),
+      const _Label('City'),
+      _CityField(
+        city: _city,
+        onChanged: (city) => setState(() => _city = city),
       ),
     ],
   );

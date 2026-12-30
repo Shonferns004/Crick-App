@@ -726,18 +726,18 @@ export function createPgStore(db = { q, one, many }) {
       ),
     findGround: (cityKey, nameKey) =>
       one('SELECT * FROM grounds WHERE city_key = $1 AND name_key = $2', [cityKey, nameKey]),
-    /** Without words: the city's grounds. With words: every city, this one first. */
-    searchGrounds: ({ cityKey = '', words = [], limit = 60 }) =>
+    /** Without words: the cities' grounds. With words: every city, these first. */
+    searchGrounds: ({ cityKeys = [], words = [], limit = 60 }) =>
       many(
         `SELECT g.*, (SELECT COUNT(*)::int FROM matches m
                        WHERE lower(m.venue) IN (lower(g.name), lower(g.name || ', ' || g.city))) AS match_count
            FROM grounds g
           WHERE NOT g.hidden
             AND g.name_key LIKE ALL($2::text[])
-            AND ($1 = '' OR g.city_key = $1 OR cardinality($2::text[]) > 0)
-          ORDER BY (g.city_key = $1) DESC, match_count DESC, g.name ASC
+            AND (cardinality($1::text[]) = 0 OR g.city_key = ANY($1) OR cardinality($2::text[]) > 0)
+          ORDER BY (g.city_key = ANY($1)) DESC, match_count DESC, g.name ASC
           LIMIT $3`,
-        [cityKey, words.map((word) => `%${word}%`), limit],
+        [cityKeys, words.map((word) => `%${word}%`), limit],
       ),
 
     /** Matches played (live or finished) per venue text, e.g. "Sector 9 Charkop, Mumbai". */

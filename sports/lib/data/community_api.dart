@@ -1,3 +1,5 @@
+import 'package:intl/intl.dart';
+
 import 'api_client.dart';
 import 'message_api.dart';
 import 'organiser_api.dart' show readAsViewer;
@@ -14,6 +16,12 @@ List<Map<String, dynamic>> _maps(Object? raw) => [
     for (final item in raw)
       if (item is Map) Map<String, dynamic>.from(item),
 ];
+
+/// "New Delhi" and "Delhi" are one city, as on the server.
+String _cityKey(Object? city) => switch (_text(city).trim().toLowerCase()) {
+  'new delhi' => 'delhi',
+  final key => key,
+};
 
 /// A job people list themselves for. The names are the server's.
 enum CommunityRole {
@@ -40,15 +48,35 @@ enum CommunityRole {
 }
 
 enum PlaceKind {
-  academy('academy', 'Academy'),
-  boxCricket('box_cricket', 'Box cricket / nets');
+  academy('academy', 'Academy', 'month'),
+  boxCricket('box_cricket', 'Box cricket / nets', 'hour');
 
-  const PlaceKind(this.id, this.label);
+  const PlaceKind(this.id, this.label, this.per);
 
   /// The server's name.
   final String id;
   final String label;
+
+  /// What the price is for.
+  final String per;
 }
+
+/// The order of a list. The names are the server's.
+enum CommunitySort {
+  /// Most matches or tournaments first: what the server does by itself.
+  most(''),
+  rating('rating'),
+  name('name'),
+  nameDown('name_desc');
+
+  const CommunitySort(this.id);
+
+  final String id;
+}
+
+/// "₹1,600".
+String rupees(int amount) =>
+    '₹${NumberFormat.decimalPattern('en_IN').format(amount)}';
 
 /// The parts of a day somebody is free. The names are the server's.
 enum DayTime {
@@ -77,6 +105,8 @@ class CommunityPerson {
     this.days = const [],
     this.times = const [],
     this.experienceYears,
+    this.rateMatch,
+    this.rateDay,
     this.about = '',
     this.matches = const {},
     this.visible = true,
@@ -105,6 +135,8 @@ class CommunityPerson {
             time,
       ],
       experienceYears: (json['experienceYears'] as num?)?.toInt(),
+      rateMatch: (json['rateMatch'] as num?)?.toInt(),
+      rateDay: (json['rateDay'] as num?)?.toInt(),
       about: _text(json['about']),
       matches: {
         for (final role in CommunityRole.values)
@@ -131,10 +163,20 @@ class CommunityPerson {
 
   /// What they say themselves.
   final int? experienceYears;
+
+  /// What they ask for, in rupees.
+  final int? rateMatch;
+  final int? rateDay;
   final String about;
 
   /// Finished matches in the app, counted by the server.
   final Map<CommunityRole, int> matches;
+
+  /// "₹1,600/day · ₹1,000/match", or nothing.
+  String get fee => [
+    if (rateDay case final rate?) '${rupees(rate)}/day',
+    if (rateMatch case final rate?) '${rupees(rate)}/match',
+  ].join(' · ');
 
   /// Only told to the person themselves.
   final bool visible;
@@ -184,6 +226,7 @@ class CommunityPlace {
     this.address = '',
     this.phone = '',
     this.about = '',
+    this.price,
     this.ownerId = '',
     this.ownerName = '',
     this.status = PlaceStatus.approved,
@@ -200,6 +243,7 @@ class CommunityPlace {
     address: _text(json['address']),
     phone: _text(json['phone']),
     about: _text(json['about']),
+    price: (json['price'] as num?)?.toInt(),
     ownerId: _text(_map(json['owner'])['id']),
     ownerName: _text(_map(json['owner'])['name']),
     status:
@@ -213,11 +257,17 @@ class CommunityPlace {
   final String address;
   final String phone;
   final String about;
+
+  /// In rupees, for a month or an hour ([PlaceKind.per]).
+  final int? price;
   final String ownerId;
   final String ownerName;
 
   /// Only told to the owner; everybody else sees approved places only.
   final PlaceStatus status;
+
+  /// "₹2,500/month", or nothing.
+  String get fee => price == null ? '' : '${rupees(price!)}/${kind.per}';
 
   /// "Station Road, Pune".
   String get where =>
@@ -248,16 +298,18 @@ bool communityMissing(Object error) => switch (error) {
 class CommunityApi {
   const CommunityApi();
 
-  static String _query(Map<String, String?> values) => Uri(
+  /// A value is a text, or a list of texts.
+  static String _query(Map<String, Object> values) => Uri(
     queryParameters: {
       for (final MapEntry(:key, :value) in values.entries)
-        if (value != null && value.isNotEmpty) key: value,
+        if (value case String(isNotEmpty: true) || List(isNotEmpty: true))
+          key: value,
     },
   ).query;
 
   static Future<CommunityPage<T>> _page<T>(
     String path,
-    Map<String, String?> query,
+    Map<String, Object> query,
     T Function(Map<String, dynamic>) read,
   ) async {
     final json = await readAsViewer('$path?${_query(query)}');
@@ -272,49 +324,60 @@ class CommunityApi {
   static String _place(String id) =>
       '/community/places/${Uri.encodeComponent(id)}';
 
-  /// [day] 1 to 7: people who are free then, or have not said.
   Future<CommunityPage<CommunityPerson>> people(
     CommunityRole role, {
-    String city = '',
+    List<String> cities = const [],
     String query = '',
-    int? day,
+    CommunitySort sort = CommunitySort.most,
     int offset = 0,
   }) => _page('/community/people', {
     'role': role.name,
-    'city': city,
+    'city': cities,
     'q': query,
-    'day': day?.toString(),
+    'sort': sort.id,
     'offset': '$offset',
   }, CommunityPerson.fromJson);
 
   Future<CommunityPage<CommunityOrganiser>> organisers({
-    String city = '',
+    List<String> cities = const [],
     String query = '',
+    CommunitySort sort = CommunitySort.most,
     int offset = 0,
   }) => _page('/community/organisers', {
-    'city': city,
+    'city': cities,
     'q': query,
+    'sort': sort.id,
     'offset': '$offset',
   }, CommunityOrganiser.fromJson);
 
   Future<CommunityPage<CommunityPlace>> places(
     PlaceKind kind, {
-    String city = '',
+    List<String> cities = const [],
     String query = '',
+    CommunitySort sort = CommunitySort.most,
     int offset = 0,
   }) => _page('/community/places', {
     'kind': kind.id,
-    'city': city,
+    'city': cities,
     'q': query,
+    'sort': sort.id,
     'offset': '$offset',
   }, CommunityPlace.fromJson);
 
+  /// Up to 100 at once, the most used first.
   Future<CommunityPage<CommunityGround>> grounds({
-    String city = '',
+    List<String> cities = const [],
     String query = '',
   }) async => (
     items: [
-      for (final json in await V1Api().searchGrounds(city: city, query: query))
+      for (final json in _maps(
+        (await readAsViewer(
+          '/grounds?${_query({'city': cities, 'q': query, 'limit': '100'})}',
+        ))['items'],
+      ))
+        // A search by name also finds grounds of other cities.
+        if (cities.isEmpty ||
+            cities.any((city) => _cityKey(city) == _cityKey(json['city'])))
         (
           name: _text(json['name']),
           city: _text(json['city']),
@@ -391,6 +454,8 @@ class CommunityApi {
     required List<int> days,
     required List<DayTime> times,
     required int? experienceYears,
+    required int? rateMatch,
+    required int? rateDay,
     required String about,
     required bool visible,
   }) => ApiClient().v1('PUT', '/me/community', {
@@ -399,6 +464,8 @@ class CommunityApi {
     'days': days,
     'times': [for (final time in times) time.name],
     'experienceYears': experienceYears,
+    'rateMatch': rateMatch,
+    'rateDay': rateDay,
     'about': about,
     'visible': visible,
   });
@@ -411,6 +478,7 @@ class CommunityApi {
     required String city,
     required String address,
     required String phone,
+    required int? price,
     required String about,
   }) => ApiClient().v1(
     id == null ? 'POST' : 'PUT',
@@ -421,6 +489,7 @@ class CommunityApi {
       'city': city,
       'address': address,
       'phone': phone,
+      'price': price,
       'about': about,
     },
   );

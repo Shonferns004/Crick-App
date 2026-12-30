@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import rateLimit from 'express-rate-limit';
-import { cityKey } from './grounds.js';
+import { cityKey, cityKeys } from './grounds.js';
 import { ApiError, asyncRoute, parseLimit, validateInt, validateString } from './http.js';
 import { LINK } from './messageRoutes.js';
 import { normalizePhoneE164 } from './otp.js';
@@ -13,6 +13,8 @@ const MAX_PLACES = 10;
 /** New people and places one account may write to in 24 hours. */
 const REQUESTS_PER_DAY = 20;
 const PAGE = { fallback: 20, max: 50 };
+/** Besides each list's own order. */
+const SORTS = ['rating', 'name', 'name_desc'];
 
 const newId = (prefix) => `${prefix}_${randomBytes(10).toString('hex')}`;
 const time = (value) => (value == null ? null : Number(value));
@@ -35,6 +37,9 @@ function oneOf(value, allowed, field) {
   return value;
 }
 
+/** Whole rupees; empty: they did not say. */
+const rupees = (value, field) => validateInt(value, field, { min: 1, max: 1_000_000, optional: true }) ?? null;
+
 function listOf(value, allowed, field, { min = 0 } = {}) {
   const list = Array.isArray(value) ? [...new Set(value)] : [];
   if (list.length < min || list.some((item) => !allowed.includes(item))) {
@@ -54,6 +59,8 @@ export const publicPerson = (row) => ({
   days: row.days,
   times: row.times,
   experienceYears: row.experience_years ?? null,
+  rateMatch: row.rate_match ?? null,
+  rateDay: row.rate_day ?? null,
   about: row.about || '',
   // Counted from finished matches in the app, by role.
   matches: row.matches || {},
@@ -68,6 +75,8 @@ export const publicPlace = (row) => ({
   address: row.address || '',
   phone: row.phone || '',
   about: row.about || '',
+  // For a month in an academy, for an hour of box cricket or nets.
+  price: row.price ?? null,
   owner: { id: row.owner_user_id, name: row.owner_name || '', avatarUrl: row.owner_avatar || '' },
 });
 
@@ -95,7 +104,8 @@ export function registerDirectoryRoutes(router, { store, ask, requireAuth, optio
     asyncRoute(async (req, res) => {
       const filters = {
         ...readFilters(req.query),
-        cityKey: cityKey(String(req.query.city || '').slice(0, 80)),
+        cityKeys: cityKeys(req.query.city),
+        sort: req.query.sort ? oneOf(String(req.query.sort), SORTS, 'sort') : '',
         words: searchWords(req.query.q),
         offset: Math.max(0, Math.min(10_000, Math.floor(Number(req.query.offset) || 0))),
       };
@@ -205,6 +215,8 @@ export function registerDirectoryRoutes(router, { store, ask, requireAuth, optio
         days: listOf(body.days, [1, 2, 3, 4, 5, 6, 7], 'days'),
         times: listOf(body.times, TIMES, 'times'),
         experienceYears: validateInt(body.experienceYears, 'experienceYears', { min: 0, max: 70, optional: true }) ?? null,
+        rateMatch: rupees(body.rateMatch, 'rateMatch'),
+        rateDay: rupees(body.rateDay, 'rateDay'),
         about: publicText(body.about, 'about', 500),
         visible: body.visible !== false,
         at: now(),
@@ -303,6 +315,7 @@ export function registerDirectoryRoutes(router, { store, ask, requireAuth, optio
       address: publicText(body.address, 'address', 200),
       phone,
       about: publicText(body.about, 'about', 500),
+      price: rupees(body.price, 'price'),
       at: now(),
     };
   };

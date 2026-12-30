@@ -37,6 +37,9 @@ test('a ground added by one player is found by everyone, once', async (t) => {
   assert.deepEqual(await search({ city: 'Mumbai', q: 'sec 9' }), ['Sector 9 Charkop']);
   assert.deepEqual(await search({ city: 'Mumbai', q: 'sec' }), ['Sector 9 Charkop', 'Sector 16 Ground']);
   assert.deepEqual(await search({ city: 'Mumbai', q: '%' }), ['Sector 9 Charkop']);
+  assert.deepEqual((await search([['city', 'mumbai'], ['city', 'Chandigarh']])).sort(), ['Sector 16 Ground', 'Sector 9 Charkop']);
+  const many = [...Array.from({ length: 60 }, (_, i) => ['city', `Town ${i}`]), ['city', 'Mumbai']];
+  assert.deepEqual(await search(many), ['Sector 9 Charkop']);
 
   for (const name of ['ab', 'Call 98765 43210', 'www.example.com', '---']) {
     assert.equal((await add({ name, city: 'Mumbai' })).status, 422, name);

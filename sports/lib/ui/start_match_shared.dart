@@ -32,13 +32,12 @@ enum MatchFormat {
 }
 
 enum BallType {
-  tennis('Tennis', Color(0xFF35C759)),
-  leather('Leather', Color(0xFFE15454)),
-  other('Other', Color(0xFFE8A317));
+  tennis('Tennis'),
+  leather('Leather'),
+  other('Other');
 
-  const BallType(this.label, this.color);
+  const BallType(this.label);
   final String label;
-  final Color color;
 }
 
 /// Everything the flow collects before a match row is created.

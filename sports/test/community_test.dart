@@ -38,6 +38,8 @@ Map<String, Object?> _person(
   'days': [1, 6, 7],
   'times': ['morning', 'evening'],
   'experienceYears': 12,
+  'rateMatch': 125000,
+  'rateDay': 160000,
   'about': _long,
   'matches': {'scorer': matches},
 };
@@ -49,6 +51,7 @@ Map<String, Object?> _place(String id, {String? status}) => {
   'city': _city,
   'address': 'Near the old bus stand, opposite the municipal swimming pool',
   'phone': '+919999999999',
+  'price': 250000,
   'about': _long,
   'owner': {'id': 'u9', 'name': _name},
   'status': ?status,
@@ -88,7 +91,7 @@ FakeServer _server({bool listed = false}) => FakeServer({
   '$_api/me/unread': {'messages': 128, 'requests': 0, 'notifications': 0},
   '$_api/community/people': (http.Request request) {
     final query = request.url.queryParameters;
-    if (query['city'] == 'Pune' || query['q'] == 'nobody') {
+    if (request.url.queryParametersAll['city']?.join() == 'Pune' || query['q'] == 'nobody') {
       return {'items': <Object?>[], 'nextOffset': null};
     }
     final from = int.parse(query['offset']!);
@@ -238,6 +241,25 @@ void main() {
           category.title,
         ),
       (
+        'Filters',
+        () => const CommunityListScreen(category: CommunityCategory.umpires),
+        'Filters',
+        'Location',
+      ),
+      (
+        'Sort',
+        () => const CommunityListScreen(category: CommunityCategory.organisers),
+        'Sort by',
+        'Ratings: high to low',
+      ),
+      (
+        'Search',
+        () => const CommunityListScreen(category: CommunityCategory.grounds),
+        'Search',
+        'Search by name',
+      ),
+      ('Ground form', () => const GroundForm(), null, 'Name of the ground'),
+      (
         'Person',
         () => PersonListingScreen(
           person: CommunityPerson.fromJson(_person('p0')),
@@ -361,14 +383,14 @@ void main() {
     });
   });
 
-  testWidgets('search, city, day and the next page', (tester) async {
+  testWidgets('search, cities, order and the next page', (tester) async {
     final server = _server();
     await server.run(() async {
       final state = await startApp();
-      final asked = <Map<String, String>>[];
+      final asked = <Map<String, List<String>>>[];
       final people = server.routes['$_api/community/people']! as Function;
       server.routes['$_api/community/people'] = (http.Request request) {
-        asked.add(request.url.queryParameters);
+        asked.add(request.url.queryParametersAll);
         return people(request);
       };
       await _pump(
@@ -376,40 +398,159 @@ void main() {
         state,
         const CommunityListScreen(category: CommunityCategory.umpires),
       );
-      expect(asked.single, {'role': 'umpire', 'offset': '0'});
+      expect(asked.single, {
+        'role': ['umpire'],
+        'offset': ['0'],
+      });
       expect(find.text(_name), findsWidgets);
+      expect(find.text('Mon'), findsNothing);
 
       for (var i = 0; i < 8; i++) {
         await tester.drag(find.byType(ListView), const Offset(0, -700));
         await _settle(tester);
       }
-      expect(asked.map((q) => q['offset']), ['0', '20']);
+      expect(asked.map((q) => q['offset']!.single), ['0', '20']);
 
-      await _tap(tester, find.text('Sat'));
-      expect(asked.last['day'], '6');
-      await _tap(tester, find.text('Sat'));
-      expect(asked.last['day'], isNull);
+      await _tap(tester, find.text('Sort by'));
+      await _tap(tester, find.text('Name: Z to A'));
+      expect(asked.last['sort'], ['name_desc']);
+      await _tap(tester, find.text('Name: Z to A'));
+      await _tap(tester, find.text('Most matches'));
+      expect(asked.last['sort'], isNull);
 
+      await tester.tap(find.byTooltip('Search'));
+      await _settle(tester);
       await tester.enterText(find.byType(TextField), 'nobody');
       await _settle(tester);
-      expect(asked.last['q'], 'nobody');
+      expect(asked.last['q'], ['nobody']);
       expect(find.text('Nobody found'), findsOneWidget);
       await _tap(tester, find.text('Show all'));
       expect(find.text(_name), findsWidgets);
 
-      await _tap(tester, find.text('All cities'));
-      await tester.enterText(find.byType(TextField), 'pune');
-      await tester.pump();
-      await _tap(tester, find.text('Pune'));
-      expect(asked.last['city'], 'Pune');
+      Future<void> choose(String city) async {
+        await tester.enterText(find.byType(TextField), city);
+        await tester.pump();
+        await _tap(tester, find.widgetWithText(CheckboxListTile, city));
+      }
+
+      await _tap(tester, find.text('Filters'));
+      await choose('Pune');
+      await _tap(tester, find.text('Apply'));
+      expect(asked.last['city'], ['Pune']);
       expect(find.text('Nobody found'), findsOneWidget);
-      await tester.tap(find.byTooltip('All cities'));
-      await _settle(tester);
+      await _tap(tester, find.text('Filters (1)'));
+      await choose('Nagpur');
+      await _tap(tester, find.text('Apply'));
+      expect(asked.last['city'], ['Pune', 'Nagpur']);
+      expect(find.text('Filters (2)'), findsOneWidget);
+      await _tap(tester, find.byTooltip('Remove Nagpur'));
+      expect(asked.last['city'], ['Pune']);
+
+      // Closed without "Apply": nothing changes.
+      final before = asked.length;
+      await _tap(tester, find.text('Filters (1)'));
+      await _tap(tester, find.text('Clear all'));
+      await _tap(tester, find.byTooltip('Close'));
+      expect(asked, hasLength(before));
+      await _tap(tester, find.byTooltip('Remove Pune'));
       expect(asked.last['city'], isNull);
 
       // Reading needs no account, writing does.
-      await _tap(tester, find.text('List yourself as an umpire'));
+      await _tap(tester, find.text('Register'));
       expect(find.text('Log in to add a listing.'), findsOneWidget);
+      await _tap(tester, find.text('Message').hitTestable().first);
+      expect(find.text('Log in to send a message.'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a card has the place, the matches, the fee and a chat', (
+    tester,
+  ) async {
+    final server = _server(listed: true);
+    server.routes['$_api/community/people'] = {
+      'items': [
+        for (var i = 0; i < 3; i++) _person('p$i', matches: 1200 - i * 1200),
+      ],
+      'nextOffset': null,
+    };
+    await server.run(() async {
+      final state = await startApp(signedIn: true);
+      await _pump(
+        tester,
+        state,
+        const CommunityListScreen(category: CommunityCategory.scorers),
+        height: 1000,
+      );
+      expect(find.text('Matches scored: 1,200'), findsOneWidget);
+      expect(find.text('₹1,60,000/day · ₹1,25,000/match'), findsNWidgets(3));
+      expect(find.text('1'), findsOneWidget);
+      expect(find.text('2'), findsNothing, reason: 'no matches, no place');
+
+      await _tap(tester, find.text('Message').first);
+      expect(find.text('Request $_name'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await _settle(tester);
+      await _tap(tester, find.text('Your profile'));
+      expect(find.byType(PersonListingScreen), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  testWidgets('a short list is put in order on the phone', (tester) async {
+    final server = _server();
+    server.routes['$_api/grounds'] = {
+      'items': [
+        for (final (name, city, matches) in [
+          ('Oval', 'Mumbai', 9),
+          ('azad Maidan', 'Mumbai', 4),
+          ('Shivaji Park', 'Pune', 0),
+        ])
+          {'name': name, 'city': city, 'pitch': 'Turf', 'matches': matches},
+      ],
+    };
+    await server.run(() async {
+      final state = await startApp(signedIn: true);
+      List<String> shown() => [
+        for (final name in ['azad Maidan', 'Oval', 'Shivaji Park'])
+          if (find.text(name).evaluate().isNotEmpty) name,
+      ]..sort(
+        (a, b) => tester
+            .getTopLeft(find.text(a))
+            .dy
+            .compareTo(tester.getTopLeft(find.text(b)).dy),
+      );
+      await _pump(
+        tester,
+        state,
+        const CommunityListScreen(category: CommunityCategory.grounds),
+      );
+      expect(shown(), ['Oval', 'azad Maidan', 'Shivaji Park']);
+      await _tap(tester, find.text('Sort by'));
+      await _tap(tester, find.text('Name: Z to A'));
+      expect(shown(), ['Shivaji Park', 'Oval', 'azad Maidan']);
+
+      // The server also names grounds of other cities; the filter does not.
+      await _tap(tester, find.text('Filters'));
+      await tester.enterText(find.byType(TextField), 'mumbai');
+      await tester.pump();
+      await _tap(tester, find.widgetWithText(CheckboxListTile, 'Mumbai'));
+      await _tap(tester, find.text('Apply'));
+      expect(shown(), ['Oval', 'azad Maidan']);
+
+      Object? added;
+      server.routes['POST $_api/grounds'] = (http.Request request) {
+        added = server.bodies.last;
+        return {'ground': <String, Object?>{}};
+      };
+      await _tap(tester, find.text('Register'));
+      await tester.enterText(find.byType(TextField), 'Cross Maidan');
+      await _tap(tester, find.text('Choose your city'));
+      await tester.enterText(find.byType(TextField).last, 'mumbai');
+      await tester.pump();
+      await _tap(tester, find.text('Mumbai').hitTestable().last);
+      await _tap(tester, find.text('Save'));
+      expect(added, {'name': 'Cross Maidan', 'city': 'Mumbai'});
+      await tester.pumpWidget(const SizedBox());
     });
   });
 
@@ -503,6 +644,11 @@ void main() {
       await _tap(tester, find.text('Sun'));
       await _tap(tester, find.text('Sat'));
       await _tap(tester, find.text('Evening'));
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Per match'),
+        '1000',
+      );
+      await _settle(tester);
       await _tap(tester, find.text('Save'));
       expect(saved, {
         'roles': ['scorer'],
@@ -510,6 +656,8 @@ void main() {
         'days': [6, 7],
         'times': ['evening'],
         'experienceYears': null,
+        'rateMatch': 1000,
+        'rateDay': null,
         'about': '',
         'visible': true,
       });

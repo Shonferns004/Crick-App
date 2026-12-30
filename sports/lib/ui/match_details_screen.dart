@@ -10,6 +10,7 @@ import '../data/models.dart';
 import '../data/scoring_lock.dart';
 import '../data/scoring_results.dart';
 import '../state/app_state.dart';
+import 'ball_icon.dart';
 import 'city_picker_screen.dart';
 import 'ground_picker_screen.dart';
 import 'scoring_screen.dart';
@@ -1046,14 +1047,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
                       label: ball.label,
                       selected: _draft.ballType == ball,
                       onTap: () => setState(() => _draft.ballType = ball),
-                      leading: Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          color: ball.color,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
+                      leading: BallIcon(ball.label, size: 24),
                     ),
                 ],
               ),

@@ -28,6 +28,9 @@ const WORK = `
           SELECT created_by, 'streamer', match_id FROM live_streams) w
     JOIN matches m ON m.id = w.match_id AND m.status = 'completed'`;
 
+/** The orders a list can have; [own] is the one it has by itself. */
+const order = (sort, own, name) => ({ name: `lower(${name})`, name_desc: `lower(${name}) DESC` })[sort] || own;
+
 const like = (words) => words.map((word) => `%${word}%`);
 
 export function createCommunityStore(db) {
@@ -38,34 +41,40 @@ export function createCommunityStore(db) {
 
     getCommunityPerson: (userId) => one(`${PERSON} WHERE p.user_id = $1`, [userId]),
 
-    /** People listed for [role]: verified ones first, then by matches in that role. */
-    listCommunityPeople: ({ role, cityKey = '', words = [], day = null, offset, limit }) =>
+    /** People listed for [role], by matches in that role. */
+    listCommunityPeople: ({ role, cityKeys = [], words = [], day = null, sort = '', offset, limit }) =>
       many(
         `${PERSON}
           WHERE p.roles @> ARRAY[$1::text] AND p.visible AND p.status = 'listed' AND ${ACTIVE}
-            AND ($2 = '' OR p.city_key = $2)
+            AND (cardinality($2::text[]) = 0 OR p.city_key = ANY($2))
             AND lower(u.name) LIKE ALL($3::text[])
             AND ($4::int IS NULL OR cardinality(p.days) = 0 OR $4 = ANY(p.days))
-          ORDER BY (p.verified_at IS NOT NULL) DESC,
-                   COALESCE((SELECT s.matches FROM community_role_stats s WHERE s.user_id = p.user_id AND s.role = $1), 0) DESC,
-                   p.user_id
+          ORDER BY ${order(
+            sort,
+            `COALESCE((SELECT s.matches FROM community_role_stats s WHERE s.user_id = p.user_id AND s.role = $1), 0) DESC,
+             (p.verified_at IS NOT NULL) DESC`,
+            'u.name',
+          )}, p.user_id
           OFFSET $5 LIMIT $6`,
-        [role, cityKey, like(words), day, offset, limit],
+        [role, cityKeys, like(words), day, offset, limit],
       ),
 
     /** A new role has not been checked by an admin, so it takes the tick away. */
     saveCommunityPerson: (r) =>
       one(
         `INSERT INTO community_profiles AS p
-           (user_id, roles, city, city_key, days, times, experience_years, about, visible, created_at, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10)
+           (user_id, roles, city, city_key, days, times, experience_years, about, visible, created_at, updated_at,
+            rate_match, rate_day)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12)
          ON CONFLICT (user_id) DO UPDATE SET
            verified_at = CASE WHEN EXCLUDED.roles <@ p.roles THEN p.verified_at END,
            roles = EXCLUDED.roles, city = EXCLUDED.city, city_key = EXCLUDED.city_key, days = EXCLUDED.days,
            times = EXCLUDED.times, experience_years = EXCLUDED.experience_years, about = EXCLUDED.about,
-           visible = EXCLUDED.visible, updated_at = EXCLUDED.updated_at
+           visible = EXCLUDED.visible, updated_at = EXCLUDED.updated_at, rate_match = EXCLUDED.rate_match,
+           rate_day = EXCLUDED.rate_day
          RETURNING user_id`,
-        [r.userId, r.roles, r.city, r.cityKey, r.days, r.times, r.experienceYears, r.about, r.visible, r.at],
+        [r.userId, r.roles, r.city, r.cityKey, r.days, r.times, r.experienceYears, r.about, r.visible, r.at,
+         r.rateMatch, r.rateDay],
       ),
 
     /** The jobs this person has done in finished matches. */
@@ -104,29 +113,29 @@ export function createCommunityStore(db) {
     /* ------------------------------------------------------ organisers */
 
     /** Everybody who has published a tournament, the most active first. */
-    listCommunityOrganisers: ({ cityKey = '', words = [], offset, limit }) =>
+    listCommunityOrganisers: ({ cityKeys = [], words = [], sort = '', offset, limit }) =>
       many(
         `SELECT u.id, u.name, u.username, u.avatar_url, u.city, o.tournaments, r.reviews, r.rating
            FROM (SELECT ${OWNER} AS id, count(*)::int AS tournaments,
-                        bool_or(CASE WHEN lower(btrim(t.city)) = 'new delhi' THEN 'delhi' ELSE lower(btrim(t.city)) END = $1) AS here
+                        bool_or(CASE WHEN lower(btrim(t.city)) = 'new delhi' THEN 'delhi' ELSE lower(btrim(t.city)) END = ANY($1::text[])) AS here
                    FROM tournaments t WHERE t.state <> 'draft' AND ${OWNER} IS NOT NULL GROUP BY 1) o
            JOIN users u ON u.id = o.id
            LEFT JOIN LATERAL (SELECT count(*)::int AS reviews, round(avg(rating), 1)::float8 AS rating
                                 FROM organiser_reviews x WHERE x.organiser_user_id = u.id AND x.hidden_at IS NULL) r ON TRUE
-          WHERE ${ACTIVE} AND ($1 = '' OR o.here) AND lower(u.name) LIKE ALL($2::text[])
-          ORDER BY o.tournaments DESC, u.id OFFSET $3 LIMIT $4`,
-        [cityKey, like(words), offset, limit],
+          WHERE ${ACTIVE} AND (cardinality($1::text[]) = 0 OR o.here) AND lower(u.name) LIKE ALL($2::text[])
+          ORDER BY ${sort === 'rating' ? 'r.rating DESC NULLS LAST, r.reviews DESC' : order(sort, 'o.tournaments DESC', 'u.name')}, u.id OFFSET $3 LIMIT $4`,
+        [cityKeys, like(words), offset, limit],
       ),
 
     /* ---------------------------------------------------------- places */
 
-    listCommunityPlaces: ({ kind, cityKey = '', words = [], offset, limit }) =>
+    listCommunityPlaces: ({ kind, cityKeys = [], words = [], sort = '', offset, limit }) =>
       many(
         `${PLACE}
           WHERE c.kind = $1 AND c.status = 'approved' AND ${ACTIVE}
-            AND ($2 = '' OR c.city_key = $2) AND lower(c.name || ' ' || c.address) LIKE ALL($3::text[])
-          ORDER BY lower(c.name), c.id OFFSET $4 LIMIT $5`,
-        [kind, cityKey, like(words), offset, limit],
+            AND (cardinality($2::text[]) = 0 OR c.city_key = ANY($2)) AND lower(c.name || ' ' || c.address) LIKE ALL($3::text[])
+          ORDER BY ${order(sort, 'lower(c.name)', 'c.name')}, c.id OFFSET $4 LIMIT $5`,
+        [kind, cityKeys, like(words), offset, limit],
       ),
 
     getCommunityPlace: (id) => one(`${PLACE} WHERE c.id = $1`, [id]),
@@ -135,18 +144,18 @@ export function createCommunityStore(db) {
 
     insertCommunityPlace: (r) =>
       one(
-        `INSERT INTO community_places (id, kind, name, city, city_key, address, phone, about, owner_user_id, created_at, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10) RETURNING *`,
-        [r.id, r.kind, r.name, r.city, r.cityKey, r.address, r.phone, r.about, r.ownerId, r.at],
+        `INSERT INTO community_places (id, kind, name, city, city_key, address, phone, about, owner_user_id, created_at, updated_at, price)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11) RETURNING *`,
+        [r.id, r.kind, r.name, r.city, r.cityKey, r.address, r.phone, r.about, r.ownerId, r.at, r.price],
       ),
 
     /** [again]: an admin has to look at it once more. */
     updateCommunityPlace: (id, r, again) =>
       one(
         `UPDATE community_places SET kind = $2, name = $3, city = $4, city_key = $5, address = $6, phone = $7, about = $8,
-                status = CASE WHEN $9 THEN 'pending' ELSE status END, updated_at = $10
+                status = CASE WHEN $9 THEN 'pending' ELSE status END, updated_at = $10, price = $11
           WHERE id = $1 RETURNING *`,
-        [id, r.kind, r.name, r.city, r.cityKey, r.address, r.phone, r.about, again, r.at],
+        [id, r.kind, r.name, r.city, r.cityKey, r.address, r.phone, r.about, again, r.at, r.price],
       ),
 
     deleteCommunityPlace: (id) => q('DELETE FROM community_places WHERE id = $1', [id]),

@@ -155,14 +155,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 AppLayout.navClearance,
               ),
               children: [
-                if (_suggested case final work?) ...[
-                  _SuggestionCard(
-                    work: work,
-                    onList: () => _openMine(role: work.role),
-                    onNotNow: _notNow,
-                  ),
-                  const SizedBox(height: 12),
-                ],
                 for (var i = 0; i < CommunityCategory.values.length; i += 2)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
@@ -188,6 +180,14 @@ class _CommunityScreenState extends State<CommunityScreen> {
                       ),
                     ),
                   ),
+                if (_suggested case final work?) ...[
+                  _SuggestionCard(
+                    work: work,
+                    onList: () => _openMine(role: work.role),
+                    onNotNow: _notNow,
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 const SizedBox(height: 4),
                 _more(),
               ],
@@ -251,7 +251,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
               const SizedBox(height: 12),
               Text(
                 'Community',
-                style: AppText.displayLgMobile.copyWith(color: AppColors.red),
+                style: AppText.displayLgMobile,
               ),
             ],
           ),
@@ -335,18 +335,21 @@ class _Tile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     color: AppColors.iosCard,
-    borderRadius: BorderRadius.circular(20),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: const BorderSide(color: AppColors.iosHairline),
+    ),
+    clipBehavior: Clip.antiAlias,
     child: InkWell(
-      borderRadius: BorderRadius.circular(20),
       onTap: onTap,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 104),
+        constraints: const BoxConstraints(minHeight: 96),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(category.icon, size: 32, color: AppColors.textPrimary),
+              Icon(category.icon, size: 30, color: AppColors.textPrimary),
               const SizedBox(height: 10),
               Text(
                 category.title,

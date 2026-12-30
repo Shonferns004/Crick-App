@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../data/tournament_api.dart';
 import '../data/v1_auth_retry.dart';
 import '../state/app_state.dart';
+import 'ball_icon.dart';
 import 'city_picker_screen.dart';
 import 'ground_picker_screen.dart';
 import 'theme.dart';
@@ -879,37 +880,48 @@ class _TournamentFormScreenState extends State<TournamentFormScreen> {
     required VoidCallback onTap,
   }) {
     final scheme = Theme.of(context).colorScheme;
-    final color = switch (type) {
-      'Tennis' => const Color(0xFF1DB37E),
-      'Leather' => const Color(0xFFB4202A),
-      _ => const Color(0xFFE0A32E),
-    };
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Column(
         children: [
-          Container(
-            width: 54,
-            height: 54,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: selected ? scheme.onSurface : Colors.transparent,
-                width: 2,
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: selected ? scheme.primary : Colors.transparent,
+                    width: 2.5,
+                  ),
+                ),
+                child: BallIcon(type, size: 54),
               ),
-            ),
-            child: selected
-                ? const Icon(Icons.check_rounded, color: Colors.white, size: 26)
-                : null,
+              if (selected)
+                Positioned(
+                  right: -2,
+                  bottom: -2,
+                  child: CircleAvatar(
+                    radius: 11,
+                    backgroundColor: scheme.primary,
+                    child: Icon(
+                      Icons.check_rounded,
+                      size: 16,
+                      color: scheme.onPrimary,
+                    ),
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 6),
           Text(
             type,
             style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurfaceVariant,
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+              color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
             ),
           ),
         ],

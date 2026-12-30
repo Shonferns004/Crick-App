@@ -33,6 +33,13 @@ export function memoryCommunity(state) {
       };
     }).sort((a, b) => b.matches - a.matches || (a.role < b.role ? -1 : 1));
   };
+  const inCity = (keys, key) => !keys.length || keys.includes(key);
+  /** By name when asked for, else in the list's [own] order. */
+  const order = (sort, own, name) => (a, b) => {
+    const [x, y] = [name(a).toLowerCase(), name(b).toLowerCase()];
+    if (sort === 'name') return x.localeCompare(y);
+    return sort === 'name_desc' ? y.localeCompare(x) : own(a, b);
+  };
   const find = (id) => state.communityPlaces.find((c) => c.id === id);
 
   return {
@@ -40,13 +47,17 @@ export function memoryCommunity(state) {
       const p = state.communityPeople.find((x) => x.user_id === id);
       return p ? person(p) : null;
     },
-    listCommunityPeople: async ({ role, cityKey = '', words = [], day = null, offset, limit }) =>
+    listCommunityPeople: async ({ role, cityKeys = [], words = [], day = null, sort = '', offset, limit }) =>
       state.communityPeople
         .filter((p) => p.roles.includes(role) && p.visible && p.status === 'listed' && active(p.user_id) &&
-          (!cityKey || p.city_key === cityKey) && has(user(p.user_id).name, words) &&
+          inCity(cityKeys, p.city_key) && has(user(p.user_id).name, words) &&
           (day == null || !p.days.length || p.days.includes(day)))
-        .sort((a, b) => Number(b.verified_at != null) - Number(a.verified_at != null) ||
-          stats(b.user_id, role) - stats(a.user_id, role) || (a.user_id < b.user_id ? -1 : 1))
+        .sort(order(
+          sort,
+          (a, b) => stats(b.user_id, role) - stats(a.user_id, role) ||
+            Number(b.verified_at != null) - Number(a.verified_at != null) || (a.user_id < b.user_id ? -1 : 1),
+          (p) => user(p.user_id).name,
+        ))
         .slice(offset, offset + limit).map(person),
     async saveCommunityPerson(r) {
       let p = state.communityPeople.find((x) => x.user_id === r.userId);
@@ -55,6 +66,7 @@ export function memoryCommunity(state) {
       Object.assign(p, {
         roles: r.roles, city: r.city, city_key: r.cityKey, days: r.days, times: r.times,
         experience_years: r.experienceYears, about: r.about, visible: r.visible, updated_at: r.at,
+        rate_match: r.rateMatch, rate_day: r.rateDay,
       });
       return { user_id: r.userId };
     },
@@ -69,12 +81,12 @@ export function memoryCommunity(state) {
     conversationAbout: async (key, me, other) =>
       state.conversations.find((c) => c.about_key === key && c.requester_id === me && c.organiser_id === other)?.id || null,
 
-    async listCommunityOrganisers({ cityKey = '', words = [], offset, limit }) {
+    async listCommunityOrganisers({ cityKeys = [], words = [], sort = '', offset, limit }) {
       const key = (city) => { const k = String(city || '').trim().toLowerCase(); return k === 'new delhi' ? 'delhi' : k; };
       const cups = state.tournaments.filter((t) => t.state !== 'draft');
       const owner = (t) => t.owner_user_id || t.created_by;
       return clone([...new Set(cups.map(owner))]
-        .filter((id) => active(id) && has(user(id).name, words) && (!cityKey || cups.some((t) => owner(t) === id && key(t.city) === cityKey)))
+        .filter((id) => active(id) && has(user(id).name, words) && cups.some((t) => owner(t) === id && inCity(cityKeys, key(t.city))))
         .map((id) => {
           const ratings = state.reviews.filter((r) => r.organiser_user_id === id && !r.hidden_at).map((r) => r.rating);
           return {
@@ -82,15 +94,19 @@ export function memoryCommunity(state) {
             rating: ratings.length ? Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) / 10 : null,
           };
         })
-        .sort((a, b) => b.tournaments - a.tournaments || (a.id < b.id ? -1 : 1))
+        .sort(order(
+          sort,
+          (a, b) => (sort === 'rating' ? (b.rating ?? 0) - (a.rating ?? 0) : b.tournaments - a.tournaments) || (a.id < b.id ? -1 : 1),
+          (o) => o.name,
+        ))
         .slice(offset, offset + limit));
     },
 
-    listCommunityPlaces: async ({ kind, cityKey = '', words = [], offset, limit }) =>
+    listCommunityPlaces: async ({ kind, cityKeys = [], words = [], sort = '', offset, limit }) =>
       state.communityPlaces
         .filter((c) => c.kind === kind && c.status === 'approved' && active(c.owner_user_id) &&
-          (!cityKey || c.city_key === cityKey) && has(`${c.name} ${c.address}`, words))
-        .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || (a.id < b.id ? -1 : 1))
+          inCity(cityKeys, c.city_key) && has(`${c.name} ${c.address}`, words))
+        .sort(order(sort || 'name', null, (c) => c.name))
         .slice(offset, offset + limit).map(place),
     getCommunityPlace: async (id) => (find(id) ? place(find(id)) : null),
     listPlacesOf: async (id) => state.communityPlaces.filter((c) => c.owner_user_id === id).map(place),

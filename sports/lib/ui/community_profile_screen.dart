@@ -78,6 +78,46 @@ Future<void> _openOrAsk(
   );
 }
 
+/// The Message button of a list: [find] tells the chat there already is.
+Future<void> _message(
+  BuildContext context,
+  Future<String?> Function() find,
+  Future<Conversation?> Function() ask,
+) async {
+  if (!mayWrite(context, 'send a message')) return;
+  final String? id;
+  try {
+    id = await find();
+  } catch (error) {
+    if (context.mounted) {
+      _say(context, friendlyError(error, 'Could not open the chat.'));
+    }
+    return;
+  }
+  if (context.mounted) await _openOrAsk(context, id, ask);
+}
+
+Future<void> messagePerson(
+  BuildContext context,
+  CommunityPerson person, {
+  required CommunityRole role,
+  required CommunityApi api,
+}) => _message(
+  context,
+  () async => (await api.person(person.id)).chatId,
+  () => askPersonFor(context, person, role: role, api: api),
+);
+
+Future<void> messagePlace(
+  BuildContext context,
+  CommunityPlace place, {
+  required CommunityApi api,
+}) => _message(
+  context,
+  () async => (await api.place(place.id)).chatId,
+  () => askPlace(context, place, api: api),
+);
+
 Future<void> _report(BuildContext context, String userId, String name) async {
   if (!mayWrite(context, 'report')) return;
   final answer = await askReportReason(
@@ -238,6 +278,13 @@ class _PersonListingScreenState extends State<PersonListingScreen> {
                       ),
                   ],
                 ),
+                if (_person.fee.isNotEmpty)
+                  _Section(
+                    title: 'Fee',
+                    children: [
+                      _Line(icon: Icons.payments_outlined, text: _person.fee),
+                    ],
+                  ),
                 _Section(
                   title: 'Free on',
                   children: [
@@ -436,6 +483,13 @@ class _PlaceListingScreenState extends State<PlaceListingScreen> {
                       ),
                   ],
                 ),
+                if (_place.fee.isNotEmpty)
+                  _Section(
+                    title: 'Fee',
+                    children: [
+                      _Line(icon: Icons.payments_outlined, text: _place.fee),
+                    ],
+                  ),
                 if (_place.about.isNotEmpty)
                   _Section(title: 'About', children: [_Prose(_place.about)]),
                 if (_place.ownerName.isNotEmpty)

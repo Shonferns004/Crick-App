@@ -136,10 +136,22 @@ for (const [name, make, options] of [['memory', memory, {}], ['Postgres', postgr
     const second = await call('GET', `${umpires}&limit=1&offset=1`);
     assert.deepEqual([names(second), second.body.nextOffset], [['Sana Khan'], null]);
 
+    assert.deepEqual(names(await call('GET', `${umpires}&sort=name`)), ['Sana Khan', 'Umar Shaikh']);
+    assert.deepEqual(names(await call('GET', `${umpires}&sort=name_desc`)), ['Umar Shaikh', 'Sana Khan']);
+    assert.equal((await call('GET', `${umpires}&sort=price`)).status, 422);
+    assert.deepEqual(names(await call('GET', `${umpires}&city=Nowhere`)), ['Umar Shaikh', 'Sana Khan'], 'one of several cities');
+
+    // What they ask for, in rupees.
+    assert.equal((await call('PUT', '/me/community', 'sana', { ...listing, rateMatch: 0 })).status, 422);
+    const priced = (await call('PUT', '/me/community', 'sana', { ...listing, rateMatch: 1000, rateDay: '1600' })).body.person;
+    assert.deepEqual([priced.rateMatch, priced.rateDay], [1000, 1600]);
+    assert.deepEqual([saved.rateMatch, saved.rateDay], [null, null]);
+    assert.equal((await call('PUT', '/me/community', 'sana', listing)).body.person.rateDay, null, 'and take back');
+
     // An admin's tick and a suspension show at once.
     assert.equal((await call('PATCH', `/admin/community/people/${id('sana')}`, 'raj', { verified: true })).status, 401);
     assert.equal((await admin('PATCH', `/community/people/${id('sana')}`, { verified: true })).body.person.verified, true);
-    assert.deepEqual(names(await call('GET', umpires)), ['Sana Khan', 'Umar Shaikh'], 'verified first');
+    assert.deepEqual(names(await call('GET', umpires)), ['Umar Shaikh', 'Sana Khan'], 'a tick does not change the rank');
     assert.equal((await call('PUT', '/me/community', 'sana', { ...listing, about: 'New text' })).body.person.verified, true);
     assert.equal((await call('PUT', '/me/community', 'sana', { ...listing, roles: ['scorer', 'streamer'] })).body.person.verified, false, 'a new job is not checked yet');
     assert.equal((await admin('GET', `/community/people?q=${encodeURIComponent(`sana ${city}`)}`)).body.items.length, 1);
@@ -225,6 +237,9 @@ for (const [name, make, options] of [['memory', memory, {}], ['Postgres', postgr
 
     assert.equal((await call('PUT', `/community/places/${placeId}`, 'umar', place)).status, 403);
     assert.equal((await call('PUT', `/community/places/${placeId}`, 'raj', { ...place, about: 'All ages.' })).body.place.status, 'approved');
+    const fee = (await call('PUT', `/community/places/${placeId}`, 'raj', { ...place, price: 2500 })).body.place;
+    assert.deepEqual([fee.price, fee.status, added.body.place.price], [2500, 'approved', null], 'a new fee needs no second check');
+    assert.equal((await call('GET', `${list}&sort=name_desc`)).body.items[0].price, 2500);
     assert.equal((await call('PUT', `/community/places/${placeId}`, 'raj', { ...place, name: 'Other Academy' })).body.place.status, 'pending', 'a new name is checked again');
     assert.equal((await call('DELETE', `/community/places/${placeId}`, 'raj')).status, 200);
     assert.deepEqual((await call('GET', '/me/community', 'raj')).body.places, []);
@@ -237,6 +252,9 @@ for (const [name, make, options] of [['memory', memory, {}], ['Postgres', postgr
       'drafts do not count',
     );
     assert.deepEqual(names(await call('GET', `/community/organisers?${inCity}&q=raj`)), []);
+    for (const sort of ['rating', 'name', 'name_desc']) {
+      assert.deepEqual(names(await call('GET', `/community/organisers?${inCity}&city=Nowhere&sort=${sort}`)), ['Omkar Desai'], sort);
+    }
   });
 
   test(`${name}: the daily count reaches everybody who is listed`, options, async (t) => {

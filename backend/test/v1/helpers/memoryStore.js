@@ -782,12 +782,12 @@ export function createMemoryStore() {
     async findGround(cityKey, nameKey) {
       return clone(state.grounds.find((g) => g.city_key === cityKey && g.name_key === nameKey)) || null;
     },
-    async searchGrounds({ cityKey = '', words = [], limit = 60 }) {
-      const here = (g) => (g.city_key === cityKey ? 1 : 0);
+    async searchGrounds({ cityKeys = [], words = [], limit = 60 }) {
+      const here = (g) => (cityKeys.includes(g.city_key) ? 1 : 0);
       return clone(
         state.grounds
           .filter((g) => !g.hidden && words.every((w) => g.name_key.includes(w)))
-          .filter((g) => !cityKey || here(g) || words.length)
+          .filter((g) => !cityKeys.length || here(g) || words.length)
           .sort((a, b) => here(b) - here(a) || a.name.localeCompare(b.name))
           .slice(0, limit),
       );

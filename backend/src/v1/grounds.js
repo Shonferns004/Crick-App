@@ -8,6 +8,12 @@ export function cityKey(city) {
   return key === 'new delhi' ? 'delhi' : key;
 }
 
+/** The keys of `?city=`, which may be there several times (an object, when there are many). */
+export function cityKeys(value) {
+  const cities = value && typeof value === 'object' ? Object.values(value) : [value];
+  return [...new Set(cities.slice(0, 100).map((city) => cityKey(String(city || '').slice(0, 80))))].filter(Boolean).sort();
+}
+
 /** Same key for "Sec 9", "Sector-9" and "sector 09", so a ground is listed once. */
 export function groundKey(name) {
   return String(name || '')
@@ -112,11 +118,11 @@ export function registerGroundRoutes(router, { store, requireAuth, audit, now })
   router.get(
     '/grounds',
     asyncRoute(async (req, res) => {
-      const city = cityKey(String(req.query.city || '').slice(0, 80));
+      const cities = cityKeys(req.query.city);
       const words = groundKey(String(req.query.q || '').slice(0, 80)).split(' ').filter(Boolean).slice(0, 8);
       const limit = parseLimit(req.query.limit, { fallback: 60, max: 100 });
       const [rows, counts, hidden] = await Promise.all([
-        store.searchGrounds({ cityKey: city, words, limit }),
+        store.searchGrounds({ cityKeys: cities, words, limit }),
         playedCounts(),
         store.hiddenGroundKeys ? store.hiddenGroundKeys() : [],
       ]);
@@ -125,7 +131,7 @@ export function registerGroundRoutes(router, { store, requireAuth, audit, now })
       const items = rows.map((row) => {
         const key = `${row.city_key}|${row.name_key}`;
         listed.add(key);
-        return { ...publicGround(row), matches: counts.get(key)?.count ?? 0, here: row.city_key === city };
+        return { ...publicGround(row), matches: counts.get(key)?.count ?? 0, here: cities.includes(row.city_key) };
       });
       // Grounds that matches were played at but nobody added to the list yet
       // (a well-known ground, or one typed while offline).
@@ -136,17 +142,17 @@ export function registerGroundRoutes(router, { store, requireAuth, audit, now })
         const nameKey = key.slice(split + 1);
         if (!groundCity || !ground.count || !cleanGroundName(ground.name)) continue;
         if (!words.every((word) => nameKey.includes(word))) continue;
-        if (city && groundCity !== city && !words.length) continue;
+        if (cities.length && !cities.includes(groundCity) && !words.length) continue;
         items.push({
           id: `venue_${Buffer.from(key).toString('base64url').slice(0, 40)}`,
           name: ground.name,
           city: ground.city,
           pitch: '',
           matches: ground.count,
-          here: groundCity === city,
+          here: cities.includes(groundCity),
         });
       }
-      // The asked city first, then the grounds with the most matches.
+      // The asked cities first, then the grounds with the most matches.
       items.sort(
         (a, b) =>
           Number(b.here) - Number(a.here) || b.matches - a.matches || a.name.localeCompare(b.name),
