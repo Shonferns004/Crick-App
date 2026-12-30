@@ -5,6 +5,7 @@ import Scoring from './Scoring.jsx';
 import WhatsApp from './WhatsApp.jsx';
 import WhatsAppV2 from './WhatsAppV2.jsx';
 import { EntitlementsTab, ModerationTab, StreamsTab, TournamentsTab } from './CommunityOps.jsx';
+import CommunityLists from './CommunityLists.jsx';
 import Officials from './Officials.jsx';
 import DiscoveryAnalytics from './DiscoveryAnalytics.jsx';
 import Badges from './Badges.jsx';
@@ -655,6 +656,7 @@ const TABS = [
   { id: 'overview', label: 'Overview', icon: 'overview', title: 'Matchday control room.', sub: 'Community, fixtures and overlays at a glance. Every action here writes to the live app.' },
   { id: 'posts', label: 'Posts', icon: 'posts', title: 'Community posts.', sub: 'Hide a post to pull it from every feed without deleting the record.' },
   { id: 'moderation', label: 'Moderation', icon: 'posts', title: 'Community moderation.', sub: 'Review reports from the app and hide offending posts or comments.' },
+  { id: 'community', label: 'Community', icon: 'users', title: 'Community lists.', sub: 'Approve academies and box cricket, verify scorers and umpires.' },
   { id: 'streams', label: 'Streams', icon: 'overlays', title: 'Watch streams.', sub: 'Configure live playback URLs shown in the Watch tab.' },
   { id: 'tournaments', label: 'Tournaments', icon: 'matches', title: 'Tournaments & registrations.', sub: 'Review submitted squads and approve, waitlist or reject entries.' },
   { id: 'entitlements', label: 'Entitlements', icon: 'badges', title: 'Entitlements.', sub: 'Grant paid access manually after verifying payment outside the demo checkout.' },
@@ -699,6 +701,7 @@ export default function App() {
       tab === 'badges' ||
       tab === 'whatsapp' ||
       tab === 'moderation' ||
+      tab === 'community' ||
       tab === 'streams' ||
       tab === 'tournaments' ||
       tab === 'entitlements' ||
@@ -874,6 +877,7 @@ export default function App() {
             {data && tab === 'overview' && <Overview data={data} base={base} go={go} onOpenSetup={openOverlaySetup} />}
             {data && tab === 'posts' && <Posts rows={data} onChanged={load} notify={notify} />}
         {data && tab === 'moderation' && <ModerationTab base={base} notify={notify} />}
+        {data && tab === 'community' && <CommunityLists base={base} notify={notify} />}
         {data && tab === 'streams' && <StreamsTab base={base} notify={notify} />}
         {data && tab === 'tournaments' && <TournamentsTab base={base} notify={notify} />}
         {data && tab === 'entitlements' && <EntitlementsTab base={base} notify={notify} />}

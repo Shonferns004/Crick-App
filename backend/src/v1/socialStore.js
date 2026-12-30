@@ -49,7 +49,7 @@ export function createSocialStore(db) {
     },
 
     /**
-     * Saves a request to an organiser. Answers what stopped it instead when
+     * Saves a request to an organiser, or to somebody in the Community lists. Answers what stopped it instead when
      * one is waiting already, was turned down lately, or the day's limit is
      * reached. The lock makes two quick taps one request.
      */
@@ -59,8 +59,9 @@ export function createSocialStore(db) {
         const known = (
           await run(
             `SELECT c.*, EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.client_id = $4) AS sent
-               FROM conversations c WHERE tournament_id = $1 AND requester_id = $2 AND organiser_id = $3 FOR UPDATE`,
-            [r.tournamentId, r.requesterId, r.organiserId, r.clientId],
+               FROM conversations c
+              WHERE requester_id = $2 AND organiser_id = $3 AND (tournament_id = $1 OR about_key = $5) FOR UPDATE`,
+            [r.tournamentId, r.requesterId, r.organiserId, r.clientId, r.aboutKey ?? null],
           )
         ).rows[0];
         if (known?.sent) return { id: known.id, duplicate: true };
@@ -80,16 +81,17 @@ export function createSocialStore(db) {
         if (known) {
           await run(
             `UPDATE conversations SET status = 'pending', message_seq = $2, requester_read = $2, last_message = $3,
-                    last_sender_id = requester_id, last_message_at = $4, requested_at = $4, responded_at = NULL
+                    last_sender_id = requester_id, last_message_at = $4, requested_at = $4, responded_at = NULL,
+                    tournament_name = $5
               WHERE id = $1`,
-            [id, seq, r.body, r.at],
+            [id, seq, r.body, r.at, r.tournamentName],
           );
         } else {
           await run(
             `INSERT INTO conversations (id, tournament_id, tournament_name, requester_id, organiser_id, message_seq,
-                    requester_read, last_message, last_sender_id, last_message_at, requested_at, created_at)
-             VALUES ($1,$2,$3,$4,$5,1,1,$6,$4,$7,$7,$7)`,
-            [id, r.tournamentId, r.tournamentName, r.requesterId, r.organiserId, r.body, r.at],
+                    requester_read, last_message, last_sender_id, last_message_at, requested_at, created_at, about_key)
+             VALUES ($1,$2,$3,$4,$5,1,1,$6,$4,$7,$7,$7,$8)`,
+            [id, r.tournamentId, r.tournamentName, r.requesterId, r.organiserId, r.body, r.at, r.aboutKey ?? null],
           );
         }
         await insertMessage(run, { ...r, id: r.messageId, conversationId: id, seq, senderId: r.requesterId });

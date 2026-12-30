@@ -9,7 +9,7 @@ export const REQUESTS_PER_DAY = 10;
 /** After a "no", the same person can ask the same organiser again after this long. */
 export const ASK_AGAIN_MS = 7 * DAY;
 const MAX_TEXT = 1000;
-const LINK = /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|net|org|in|io|me|co|app|link|live|online|shop|site|xyz|ly)\b/i;
+export const LINK = /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|net|org|in|io|me|co|app|link|live|online|shop|site|xyz|ly)\b/i;
 
 const newId = (prefix) => `${prefix}_${randomBytes(10).toString('hex')}`;
 const numberOrNull = (value) => (value == null ? null : Number(value));
@@ -24,6 +24,8 @@ function publicConversation(row, userId) {
     status: row.status,
     role: organiser ? 'organiser' : 'requester',
     tournament: { id: row.tournament_id || null, name: row.tournament_name || '' },
+    // Started from a Community listing: 'person' or 'place:<id>'.
+    about: row.about_key || null,
     other: {
       id: row.other_id,
       name: row.other_name || '',
@@ -69,8 +71,8 @@ const readClientId = (value) => {
 };
 
 /**
- * Messages to a tournament's organiser. Somebody asks first; the two can chat
- * once the organiser accepts. Phone numbers stay hidden until their owner
+ * Messages to a tournament's organiser or to somebody in the Community lists.
+ * Somebody asks first; the two can chat once the other one accepts. Phone numbers stay hidden until their owner
  * chooses to share one in the chat.
  */
 export function registerMessageRoutes(router, { store, requireAuth, audit, now, logger = console }) {
@@ -139,67 +141,79 @@ export function registerMessageRoutes(router, { store, requireAuth, audit, now, 
     }),
   );
 
-  /** The first message to an organiser. */
+  /**
+   * The first message to [toId], about a tournament or a Community listing
+   * ([aboutKey]). [about] is what both see it is about.
+   */
+  const send = async (req, res, { toId, about, tournamentId = null, aboutKey = null, dayLimit = REQUESTS_PER_DAY }) => {
+    const text = readText(req.body?.text);
+    const clientId = readClientId(req.body?.clientId);
+    const me = req.user.sub;
+    const them = tournamentId ? 'the organiser' : 'this person';
+    if (toId === me) {
+      throw tournamentId
+        ? ApiError.conflict('OWN_TOURNAMENT', 'You are the organiser of this tournament.')
+        : ApiError.conflict('OWN_LISTING', 'This is your own listing.');
+    }
+    if (LINK.test(text)) {
+      throw ApiError.validation(`Links can be sent after ${them} accepts your request.`, { field: 'text' });
+    }
+    if (await store.isBlockedBetween(me, toId)) {
+      throw ApiError.forbidden(`You cannot send a message to ${tournamentId ? 'this organiser' : them}.`);
+    }
+    const result = await store.requestConversation({
+      id: newId('cnv'),
+      messageId: newId('msg'),
+      tournamentId,
+      aboutKey,
+      tournamentName: about,
+      requesterId: me,
+      organiserId: toId,
+      body: text,
+      clientId,
+      at: now(),
+      dayLimit,
+      askAgainMs: ASK_AGAIN_MS,
+    });
+    if (result.stopped === 'limit') {
+      throw ApiError.tooMany('You have sent many requests today. Please try again tomorrow.');
+    }
+    if (result.stopped) {
+      const messages = {
+        pending: `Your request is waiting for ${them}.`,
+        accepted: `You can already chat with ${tournamentId ? 'this organiser' : them}.`,
+        rejected: `${them[0].toUpperCase()}${them.slice(1)} did not accept your request. You can ask again after 7 days.`,
+      };
+      throw ApiError.conflict(`REQUEST_${result.stopped.toUpperCase()}`, messages[result.stopped], {
+        conversationId: result.id,
+        askAgainAt: result.askAgainAt ?? null,
+      });
+    }
+    if (!result.duplicate) {
+      nameOf(me).then((name) =>
+        notify('message.request', {
+          userId: toId,
+          actorId: me,
+          conversationId: result.id,
+          title: `${name} wants to message you`,
+          message: `${about}: ${text}`.slice(0, 140),
+        }),
+      ).catch(() => {});
+      await audit(req, 'message.requested', 'conversation', result.id, tournamentId ? { tournamentId } : { about: aboutKey });
+    }
+    res.status(result.duplicate ? 200 : 201).json({ conversation: await show(result.id, me) });
+  };
+
   router.post(
     '/tournaments/:id/messages',
     requireAuth,
     requestLimiter,
     asyncRoute(async (req, res) => {
-      const text = readText(req.body?.text);
-      const clientId = readClientId(req.body?.clientId);
-      const me = req.user.sub;
       const tournament = await store.getTournament(String(req.params.id));
       if (!tournament || (tournament.state || 'published') === 'draft') throw ApiError.notFound('Tournament not found');
-      const organiserId = tournament.owner_user_id || tournament.created_by;
-      if (!organiserId) throw ApiError.conflict('NO_ORGANISER', 'This tournament has no organiser to write to.');
-      if (organiserId === me) throw ApiError.conflict('OWN_TOURNAMENT', 'You are the organiser of this tournament.');
-      if (LINK.test(text)) {
-        throw ApiError.validation('Links can be sent after the organiser accepts your request.', { field: 'text' });
-      }
-      if (await store.isBlockedBetween(me, organiserId)) {
-        throw ApiError.forbidden('You cannot send a message to this organiser.');
-      }
-      const at = now();
-      const result = await store.requestConversation({
-        id: newId('cnv'),
-        messageId: newId('msg'),
-        tournamentId: tournament.id,
-        tournamentName: tournament.name || '',
-        requesterId: me,
-        organiserId,
-        body: text,
-        clientId,
-        at,
-        dayLimit: REQUESTS_PER_DAY,
-        askAgainMs: ASK_AGAIN_MS,
-      });
-      if (result.stopped === 'limit') {
-        throw ApiError.tooMany('You have written to many organisers today. Please try again tomorrow.');
-      }
-      if (result.stopped) {
-        const messages = {
-          pending: 'Your request is waiting for the organiser.',
-          accepted: 'You can already chat with this organiser.',
-          rejected: 'The organiser did not accept your request. You can ask again after 7 days.',
-        };
-        throw ApiError.conflict(`REQUEST_${result.stopped.toUpperCase()}`, messages[result.stopped], {
-          conversationId: result.id,
-          askAgainAt: result.askAgainAt ?? null,
-        });
-      }
-      if (!result.duplicate) {
-        nameOf(me).then((name) =>
-          notify('message.request', {
-            userId: organiserId,
-            actorId: me,
-            conversationId: result.id,
-            title: `${name} wants to message you`,
-            message: `${tournament.name}: ${text}`.slice(0, 140),
-          }),
-        ).catch(() => {});
-        await audit(req, 'message.requested', 'conversation', result.id, { tournamentId: tournament.id });
-      }
-      res.status(result.duplicate ? 200 : 201).json({ conversation: await show(result.id, me) });
+      const toId = tournament.owner_user_id || tournament.created_by;
+      if (!toId) throw ApiError.conflict('NO_ORGANISER', 'This tournament has no organiser to write to.');
+      await send(req, res, { toId, tournamentId: tournament.id, about: tournament.name || '' });
     }),
   );
 
@@ -232,7 +246,7 @@ export function registerMessageRoutes(router, { store, requireAuth, audit, now, 
     if (row.status === 'pending') {
       throw ApiError.conflict(
         'REQUEST_PENDING',
-        row.organiser_id === req.user.sub ? 'Accept the request to reply.' : 'Your request is waiting for the organiser.',
+        row.organiser_id === req.user.sub ? 'Accept the request to reply.' : 'Your request is waiting for an answer.',
       );
     }
     throw ApiError.forbidden('You cannot send messages in this chat.');
@@ -288,7 +302,7 @@ export function registerMessageRoutes(router, { store, requireAuth, audit, now, 
       actionLimiter,
       asyncRoute(async (req, res) => {
         const row = await load(req);
-        if (row.organiser_id !== req.user.sub) throw ApiError.forbidden('Only the organiser can answer this request.');
+        if (row.organiser_id !== req.user.sub) throw ApiError.forbidden('Only the person who was asked can answer this request.');
         // Answered already, for example by a second tap or on another phone.
         if (row.status !== status) {
           const updated = await store.answerConversation(row.id, req.user.sub, status, now());
@@ -299,7 +313,7 @@ export function registerMessageRoutes(router, { store, requireAuth, audit, now, 
               actorId: req.user.sub,
               conversationId: row.id,
               title: 'Your message request is accepted',
-              message: `You can now chat about ${row.tournament_name || 'the tournament'}.`,
+              message: row.about_key ? 'Tap to open the chat.' : `You can now chat about ${row.tournament_name || 'the tournament'}.`,
             });
           }
           await audit(req, `message.request_${status}`, 'conversation', row.id);
@@ -387,4 +401,6 @@ export function registerMessageRoutes(router, { store, requireAuth, audit, now, 
       res.json({ conversation: await show(row.id, req.user.sub) });
     }),
   );
+
+  return { send, limiter: requestLimiter };
 }

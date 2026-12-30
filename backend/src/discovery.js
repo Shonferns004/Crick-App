@@ -609,6 +609,54 @@ async function suggestionsFor(viewer, { category, limit, cursor }) {
   return { items: page, nextCursor, category };
 }
 
+/** Somebody found by name or by phone number, without a reason to suggest them. */
+const userCard = (profile) =>
+  publicUser(profile, {
+    username: profile.username,
+    name: profile.name,
+    avatarUrl: profile.avatarUrl,
+    bio: profile.bio,
+    city: profile.city,
+    accountType: profile.accountType,
+    role: profile.role,
+    playerId: profile.playerId,
+    teamId: profile.teamId,
+    teamName: profile.teamName,
+    followerCount: profile.followerCount,
+    followingCount: profile.followingCount,
+    isFollowing: profile.isFollowing,
+    isFollowedBy: profile.isFollowedBy,
+    similarity: null,
+    similarityReliable: false,
+    reasons: [],
+    reason: '',
+    favouriteTeams: [...profile.teamIds].map((id) => ({
+      id,
+      name: profile.teamNames.get(id) || '',
+    })),
+    interests: [...profile.interests],
+    tournaments: [...profile.tournaments],
+    groups: [...profile.groupIds].map((id) => ({
+      id,
+      name: profile.groupNames.get(id) || '',
+    })),
+  });
+
+/** People in [phones] who can be found. The numbers are not saved or logged. */
+async function usersByPhone(viewer, phones) {
+  if (!phones.length) return [];
+  const rows = await many(
+    `SELECT u.id FROM users u
+      WHERE u.phone_e164 = ANY($1::text[]) AND u.id <> $2
+        AND NOT EXISTS (SELECT 1 FROM user_blocks b
+                         WHERE (b.blocker_id = $2 AND b.blocked_id = u.id)
+                            OR (b.blocker_id = u.id AND b.blocked_id = $2))`,
+    [phones, viewer.id],
+  );
+  const profiles = await loadCandidateProfiles(rows.map((row) => row.id), viewer.id);
+  return profiles.map(userCard).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 async function searchUsers(viewer, query, limit, cursor) {
   const pattern = `%${String(query || '').trim()}%`;
   if (!String(query || '').trim()) return { items: [], nextCursor: null, query: '' };
@@ -624,9 +672,6 @@ async function searchUsers(viewer, query, limit, cursor) {
        AND COALESCE(ds.discoverable, 1) = 1
        AND COALESCE(u.is_private, 0) = 0
        AND NOT EXISTS (
-         SELECT 1 FROM follows f WHERE f.follower_id = $1 AND f.following_id = u.id
-       )
-       AND NOT EXISTS (
          SELECT 1 FROM user_blocks b
          WHERE (b.blocker_id = $1 AND b.blocked_id = u.id)
             OR (b.blocker_id = u.id AND b.blocked_id = $1)
@@ -635,33 +680,27 @@ async function searchUsers(viewer, query, limit, cursor) {
          SELECT 1 FROM user_mutes m
          WHERE m.muter_id = $1 AND m.muted_id = u.id
        )
-       AND NOT EXISTS (
-         SELECT 1 FROM dismissed_suggestions d
-         WHERE d.user_id = $1 AND d.dismissed_user_id = u.id
-           AND d.created_at >= $2
-       )
        AND (
-         u.name ILIKE $3 OR u.username ILIKE $3 OR u.city ILIKE $3
-         OR cp.playing_role ILIKE $3
+         u.name ILIKE $2 OR u.username ILIKE $2 OR u.city ILIKE $2
+         OR cp.playing_role ILIKE $2
          OR EXISTS (
            SELECT 1 FROM user_favourite_teams uft
            JOIN teams t ON t.id = uft.team_id
-           WHERE uft.user_id = u.id AND t.name ILIKE $3
+           WHERE uft.user_id = u.id AND t.name ILIKE $2
          )
          OR EXISTS (
            SELECT 1 FROM user_cricket_interests i
-           WHERE i.user_id = u.id AND i.interest ILIKE $3
+           WHERE i.user_id = u.id AND i.interest ILIKE $2
          )
        )
        AND (
-         $4::text IS NULL
-         OR (lower(u.name), u.id) > ($4::text, $5::text)
+         $3::text IS NULL
+         OR (lower(u.name), u.id) > ($3::text, $4::text)
        )
      ORDER BY lower(u.name), u.id
-     LIMIT $6`,
+     LIMIT $5`,
     [
       viewer.id,
-      now() - 30 * 86_400_000,
       pattern,
       stored?.n ?? null,
       stored?.i ?? null,
@@ -676,39 +715,7 @@ async function searchUsers(viewer, query, limit, cursor) {
     viewer.id,
   );
   const byId = new Map(profiles.map((profile) => [profile.id, profile]));
-  const items = pageRows
-    .map((row) => byId.get(row.id))
-    .filter(Boolean)
-    .map((profile) => publicUser(profile, {
-      username: profile.username,
-      name: profile.name,
-      avatarUrl: profile.avatarUrl,
-      bio: profile.bio,
-      city: profile.city,
-      accountType: profile.accountType,
-      role: profile.role,
-      playerId: profile.playerId,
-      teamId: profile.teamId,
-      teamName: profile.teamName,
-      followerCount: profile.followerCount,
-      followingCount: profile.followingCount,
-      isFollowing: profile.isFollowing,
-      isFollowedBy: profile.isFollowedBy,
-      similarity: null,
-      similarityReliable: false,
-      reasons: [],
-      reason: '',
-      favouriteTeams: [...profile.teamIds].map((id) => ({
-        id,
-        name: profile.teamNames.get(id) || '',
-      })),
-      interests: [...profile.interests],
-      tournaments: [...profile.tournaments],
-      groups: [...profile.groupIds].map((id) => ({
-        id,
-        name: profile.groupNames.get(id) || '',
-      })),
-    }));
+  const items = pageRows.map((row) => byId.get(row.id)).filter(Boolean).map(userCard);
   const nextCursor = hasMore
     ? encodeCursor({
         n: pageRows[pageRows.length - 1].sort_name,
@@ -889,6 +896,28 @@ discoveryApi.get(
     const result = await searchUsers(viewer, qtext, limit, cursor);
     cacheSet(key, result);
     res.json(result);
+  }),
+);
+
+// A person looks up their own contacts now and then; anything faster is
+// somebody trying numbers.
+const contactLimiter = rateLimit({
+  windowMs: 24 * 60 * 60_000,
+  limit: 10,
+  keyGenerator: (req) => req.user.sub,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'You have checked your contacts many times today. Please try again tomorrow.', code: 'RATE_LIMITED' },
+});
+
+discoveryApi.post(
+  '/discovery/contacts',
+  contactLimiter,
+  h(async (req, res) => {
+    const sent = Array.isArray(req.body?.phones) ? req.body.phones : [];
+    const phones = [...new Set(sent.filter((p) => typeof p === 'string' && /^\+\d{8,15}$/.test(p)))].slice(0, 3000);
+    res.set('Cache-Control', 'no-store');
+    res.json({ items: await usersByPhone({ id: req.user.sub }, phones), checked: phones.length });
   }),
 );
 

@@ -124,17 +124,20 @@ class GalleryModel extends ChangeNotifier {
   }
 }
 
-/// The newest photos on the tournament page. Nothing at all when there are
-/// none and this person cannot add any.
+/// The newest photos on the tournament page.
 class GallerySection extends StatefulWidget {
   const GallerySection({
     super.key,
     required this.tournamentId,
     required this.tournamentName,
+    this.organiser = false,
   });
 
   final String tournamentId;
   final String tournamentName;
+
+  /// Runs the tournament, so is told why no photo can be added.
+  final bool organiser;
 
   @override
   State<GallerySection> createState() => _GallerySectionState();
@@ -164,9 +167,8 @@ class _GallerySectionState extends State<GallerySection> {
     builder: (context, _) {
       final waiting = _model.waiting;
       final photos = _model.photos;
-      if (photos.isEmpty && waiting.isEmpty && !_model.canEdit) {
-        return const SizedBox.shrink();
-      }
+      final empty = photos.isEmpty && waiting.isEmpty;
+      if (empty && _model.loading) return const SizedBox.shrink();
       final tiles = [
         for (final upload in waiting) _WaitingTile(model: _model, item: upload),
         for (final photo in photos) _PhotoTile(model: _model, photo: photo),
@@ -177,7 +179,7 @@ class _GallerySectionState extends State<GallerySection> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SectionHeader(
-              title: 'Photos',
+              title: 'Gallery',
               action: tiles.isEmpty
                   ? null
                   : TextButton(onPressed: _openAll, child: const Text('See all')),
@@ -191,6 +193,33 @@ class _GallerySectionState extends State<GallerySection> {
                 padding: EdgeInsets.zero,
                 physics: const NeverScrollableScrollPhysics(),
                 children: tiles.take(_shown).toList(),
+              ),
+            if (empty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainer,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.image_outlined,
+                      size: 32,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      _model.error ??
+                          (widget.organiser && !_model.canEdit
+                              ? 'Photos are not switched on for this server yet.'
+                              : 'No photos yet.'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ],
+                ),
               ),
             if (_model.canEdit) ...[
               const SizedBox(height: 10),

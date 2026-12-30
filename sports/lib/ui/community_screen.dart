@@ -1,609 +1,421 @@
-import 'package:flutter/material.dart';
-import 'package:uuid/uuid.dart';
+import 'dart:async';
 
-import '../data/models.dart';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../data/community_api.dart';
 import '../data/social_store.dart';
 import '../state/app_state.dart';
+import 'community_forms.dart';
+import 'community_list_screen.dart';
+import 'community_posts_screen.dart';
+import 'community_profile_screen.dart';
+import 'discover_screen.dart';
+import 'groups_screen.dart';
+import 'profile_screen.dart';
+import 'round_header_button.dart';
 import 'search_screen.dart';
-import 'skeletons.dart';
-import 'staggered.dart';
 import 'teams_screen.dart';
 import 'theme.dart';
-import 'widgets.dart';
 
-const _uuid = Uuid();
-
+/// Everybody a match needs besides the players, and the places to play: a grid
+/// of lists, then people, posts and groups.
 class CommunityScreen extends StatefulWidget {
-  const CommunityScreen({super.key, this.initialTab = 0});
+  const CommunityScreen({super.key, this.api = const CommunityApi()});
 
-  final int initialTab;
+  final CommunityApi api;
 
   @override
   State<CommunityScreen> createState() => _CommunityScreenState();
 }
 
 class _CommunityScreenState extends State<CommunityScreen> {
-  final _store = SocialStore();
-  List<SocialPost> _posts = [];
-  List<SocialPost> _lookingPosts = [];
-  List<Team> _teams = [];
-  bool _loading = true;
-  bool _started = false;
-  int _tab = 0;
-  LookingTag? _lookingFilter;
+  static const _notNowKey = 'community_suggestion_hidden';
 
-  @override
-  void initState() {
-    super.initState();
-    _tab = widget.initialTab;
-  }
+  /// What this person's matches suggest, while they are not listed.
+  WorkDone? _suggested;
+  bool _asked = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_started) {
-      _started = true;
-      _load();
+    // The tabs are all built at start-up; ask when this one is first seen.
+    if (_asked || !TickerMode.valuesOf(context).enabled) return;
+    if (!AppScope.of(context).isLoggedIn) return;
+    _asked = true;
+    unawaited(_loadSuggestion());
+  }
+
+  Future<void> _loadSuggestion() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_notNowKey) == true) return;
+      final mine = await widget.api.mine();
+      if (!mounted) return;
+      setState(
+        () => _suggested = mine.person == null
+            ? mine.suggested.firstOrNull
+            : null,
+      );
+    } catch (_) {
+      // Only a hint.
     }
   }
 
-  Future<void> _load() async {
-    final all = await _store.posts();
-    final teams = await AppScope.of(context).repository.getTeams();
-    if (!mounted) return;
-    setState(() {
-      _posts = all.where((p) => p.kind == PostKind.community).toList();
-      _lookingPosts = all.where((p) => p.kind == PostKind.looking).toList();
-      _teams = teams;
-      _loading = false;
-    });
+  Future<void> _notNow() async {
+    setState(() => _suggested = null);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_notNowKey, true);
   }
 
-  Future<void> _compose() async {
-    final author = AppScope.of(context).userName;
-    final isLooking = _tab == 1;
-    final result = await showModalBottomSheet<SocialPost>(
+  Future<void> _open(Widget page) =>
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+
+  Future<void> _openMine({CommunityRole? role}) async {
+    if (!mayWrite(context, 'list yourself')) return;
+    if (role == null) {
+      await _open(const MyListingsScreen());
+    } else {
+      await _open(PersonForm(first: role));
+    }
+    if (mounted) unawaited(_loadSuggestion());
+  }
+
+  Future<void> _create() async {
+    final action = await showModalBottomSheet<VoidCallback>(
       context: context,
-      isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => SafeArea(
-        top: false,
-        child: ComposeSheet(
-          kind: isLooking ? PostKind.looking : PostKind.community,
-          author: author,
-        ),
-      ),
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        ListTile option(
+          IconData icon,
+          String title,
+          String text,
+          VoidCallback action,
+        ) => ListTile(
+          leading: Icon(icon, color: AppColors.teal),
+          title: Text(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          subtitle: Text(text),
+          onTap: () => Navigator.pop(sheetContext, action),
+        );
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                option(
+                  Icons.badge_outlined,
+                  'Your listings',
+                  'Scorer, umpire, commentator, streamer, academy or box cricket',
+                  _openMine,
+                ),
+                option(
+                  Icons.campaign_outlined,
+                  'Ask for something',
+                  'Players, a team, an umpire, a scorer or a ground',
+                  () => _open(
+                    const CommunityPostsScreen(
+                      kind: PostKind.looking,
+                      composeFirst: true,
+                    ),
+                  ),
+                ),
+                option(
+                  Icons.edit_outlined,
+                  'Write a post',
+                  'A result, a milestone or news',
+                  () => _open(const CommunityPostsScreen(composeFirst: true)),
+                ),
+                const SizedBox(height: 12),
+              ],
+            ),
+          ),
+        );
+      },
     );
-    if (result != null) {
-      await _store.add(result);
-      if (mounted) _load();
-    }
-  }
-
-  Future<void> _like(SocialPost post) async {
-    await _store.like(post.id);
-    if (mounted) _load();
+    if (mounted) action?.call();
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final fabColor = _tab == 1 ? scheme.secondary : scheme.primary;
-    final fabInk = fabColor.computeLuminance() > 0.55
-        ? Colors.black87
-        : Colors.white;
-    final looking = _lookingFilter == null
-        ? _lookingPosts
-        : _lookingPosts.where((p) => p.tag == _lookingFilter).toList();
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Community'),
-        actions: [
-          IconButton(onPressed: () {}, icon: const Icon(Icons.search_rounded)),
-        ],
-      ),
-      body: _loading
-          ? const CommunitySkeleton()
-          : Column(
-              children: [
-                StaggeredEntrance(
-                  index: 0,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: SegmentedButton<int>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(
-                          value: 0,
-                          label: Text('Feed'),
-                          icon: Icon(Icons.dynamic_feed_rounded, size: 16),
-                        ),
-                        ButtonSegment(
-                          value: 1,
-                          label: Text('Looking'),
-                          icon: Icon(Icons.person_search_rounded, size: 16),
-                        ),
-                        ButtonSegment(
-                          value: 2,
-                          label: Text('Groups'),
-                          icon: Icon(Icons.groups_rounded, size: 16),
-                        ),
-                      ],
-                      selected: {_tab},
-                      onSelectionChanged: (s) => setState(() => _tab = s.first),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: switch (_tab) {
-                    0 => _feedTab(context),
-                    1 => _lookingTab(context, looking),
-                    _ => _groupsTab(context),
-                  },
-                ),
-              ],
-            ),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: null,
-        onPressed: _compose,
-        backgroundColor: fabColor,
-        foregroundColor: fabInk,
-        icon: Icon(
-          _tab == 1 ? Icons.person_search_rounded : Icons.edit_rounded,
-        ),
-        label: Text(_tab == 1 ? 'Ask' : 'Post'),
-      ),
-    );
-  }
-
-  Widget _feedTab(BuildContext context) {
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: _posts.isEmpty
-          ? const EmptyState(
-              icon: Icons.forum_outlined,
-              title: 'Quiet out here',
-              body: 'Share a result, a milestone or a decent catch. Your first post starts the feed.',
-            )
-          : ListView.separated(
+      body: Column(
+        children: [
+          _header(),
+          Expanded(
+            child: ListView(
               padding: const EdgeInsets.fromLTRB(
+                AppLayout.pageMargin,
                 16,
-                8,
-                16,
+                AppLayout.pageMargin,
                 AppLayout.navClearance,
               ),
-              itemCount: _posts.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (context, i) => StaggeredEntrance(
-                index: i,
-                child: PostCard(
-                  post: _posts[i],
-                  onLike: () => _like(_posts[i]),
-                ),
-              ),
+              children: [
+                if (_suggested case final work?) ...[
+                  _SuggestionCard(
+                    work: work,
+                    onList: () => _openMine(role: work.role),
+                    onNotNow: _notNow,
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                for (var i = 0; i < CommunityCategory.values.length; i += 2)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 12,
+                        children: [
+                          for (final category
+                              in CommunityCategory.values.skip(i).take(2))
+                            Expanded(
+                              child: _Tile(
+                                category: category,
+                                onTap: () => _open(
+                                  CommunityListScreen(
+                                    category: category,
+                                    api: widget.api,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 4),
+                _more(),
+              ],
             ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _lookingTab(BuildContext context, List<SocialPost> looking) {
-    return Column(
-      children: [
-        SizedBox(
-          height: 44,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+  Widget _header() {
+    final state = AppScope.of(context);
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.iosCard,
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _lookingChip('All', null),
-              ...LookingTag.values.map(
-                (t) => Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: _lookingChip(t.name, t),
-                ),
+              Row(
+                spacing: 8,
+                children: [
+                  if (ModalRoute.canPopOf(context) ?? false)
+                    RoundHeaderButton(
+                      icon: Icons.arrow_back_rounded,
+                      label: 'Back',
+                      background: AppColors.iosCardElevated,
+                      onTap: () => Navigator.of(context).maybePop(),
+                    )
+                  else
+                    ProfileHeaderButton(
+                      name: state.userName,
+                      onTap: () => _open(const ProfileScreen()),
+                    ),
+                  const Spacer(),
+                  RoundHeaderButton(
+                    icon: Icons.search_rounded,
+                    label: 'Search',
+                    background: AppColors.iosCardElevated,
+                    onTap: () => _open(const SearchScreen()),
+                  ),
+                  if (state.isLoggedIn)
+                    const MessagesHeaderButton(
+                      background: AppColors.iosCardElevated,
+                    ),
+                  RoundHeaderButton(
+                    icon: Icons.add_rounded,
+                    label: 'Add',
+                    background: AppColors.teal,
+                    foreground: AppColors.iosBg,
+                    outlined: false,
+                    onTap: _create,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Community',
+                style: AppText.displayLgMobile.copyWith(color: AppColors.red),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 4),
-        StaggeredEntrance(
-          index: 0,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: _FindCricketersCard(
-              onTap: () => Navigator.of(
-                context,
-              ).push(MaterialPageRoute(builder: (_) => const SearchScreen())),
-            ),
-          ),
-        ),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: _load,
-            child: looking.isEmpty
-                ? const EmptyState(
-                    icon: Icons.person_search_outlined,
-                    title: 'Nothing posted',
-                    body: 'Need a player, an umpire or a ground? Ask your circle.',
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(
-                      16,
-                      8,
-                      16,
-                      AppLayout.navClearance,
-                    ),
-                    itemCount: looking.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
-                    itemBuilder: (context, i) => StaggeredEntrance(
-                      index: i,
-                      child: PostCard(
-                        post: looking[i],
-                        onLike: () => _like(looking[i]),
-                      ),
-                    ),
-                  ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 
-  Widget _lookingChip(String label, LookingTag? tag) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: _lookingFilter == tag,
-      onSelected: (_) => setState(() => _lookingFilter = tag),
-    );
-  }
-
-  Widget _groupsTab(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, AppLayout.navClearance),
-      children: [
-        const StaggeredEntrance(
-          index: 0,
-          child: SectionHeader(title: 'Your cricket circles'),
-        ),
-        ..._teams.map(
-          (t) => StaggeredEntrance(
-            index: _teams.indexOf(t) + 1,
-            child: Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                leading: TeamBadge(team: t, size: 42),
-                title: Text(
-                  t.name,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                subtitle: Text(
-                  'Team group · ${t.shortName}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-                trailing: OutlinedButton(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => TeamDetailScreen(team: t),
-                    ),
-                  ),
-                  child: const Text('Open'),
+  Widget _more() {
+    final rows = [
+      (
+        Icons.person_search_rounded,
+        'Find cricketers',
+        'From your contacts, or by name',
+        const DiscoverScreen(startWithContacts: true),
+      ),
+      (
+        Icons.campaign_rounded,
+        'Looking for',
+        'Players, teams, umpires and grounds people need',
+        const CommunityPostsScreen(kind: PostKind.looking),
+      ),
+      (
+        Icons.dynamic_feed_rounded,
+        'Feed',
+        'Results, milestones and news',
+        const CommunityPostsScreen(),
+      ),
+      (
+        Icons.forum_rounded,
+        'Groups',
+        'Cricket communities to join',
+        const GroupsScreen(),
+      ),
+      (
+        Icons.shield_rounded,
+        'Your teams',
+        'Squads, matches and invites',
+        const TeamsScreen(),
+      ),
+    ];
+    return Material(
+      color: AppColors.iosCard,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (final (i, (icon, title, text, page)) in rows.indexed) ...[
+            if (i > 0) const Divider(height: 1, indent: 68),
+            ListTile(
+              contentPadding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
+              leading: CircleAvatar(
+                radius: 19,
+                backgroundColor: AppColors.iosCardElevated,
+                child: Icon(icon, size: 20, color: AppColors.textPrimary),
+              ),
+              title: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
+              subtitle: Text(text, style: const TextStyle(fontSize: 12.5)),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => _open(page),
             ),
-          ),
-        ),
-        if (_teams.isEmpty)
-          const EmptyState(
-            icon: Icons.groups_outlined,
-            title: 'No groups yet',
-            body: 'Every team you create becomes a group here.',
-          ),
-      ],
+          ],
+        ],
+      ),
     );
   }
 }
 
-class _FindCricketersCard extends StatelessWidget {
-  const _FindCricketersCard({required this.onTap});
+class _Tile extends StatelessWidget {
+  const _Tile({required this.category, required this.onTap});
 
+  final CommunityCategory category;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(16)),
-          child: Row(
+  Widget build(BuildContext context) => Material(
+    color: AppColors.iosCard,
+    borderRadius: BorderRadius.circular(20),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 104),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              SizedBox(
-                width: 40,
-                height: 40,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    CircleAvatar(
-                      radius: 18,
-                      backgroundColor: scheme.surfaceContainerHighest,
-                      child: Icon(
-                        Icons.person_search_rounded,
-                        size: 19,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    Positioned(
-                      right: 0,
-                      bottom: 0,
-                      child: Container(
-                        width: 16,
-                        height: 16,
-                        decoration: BoxDecoration(
-                          color: AppColors.teal,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.add_rounded,
-                          size: 10,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ],
+              Icon(category.icon, size: 32, color: AppColors.textPrimary),
+              const SizedBox(height: 10),
+              Text(
+                category.title,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Find cricketers',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      'Search players and follow their updates.',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: scheme.onSurfaceVariant,
               ),
             ],
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
-class PostCard extends StatelessWidget {
-  const PostCard({required this.post, required this.onLike});
+/// Somebody who has scored or umpired in the app is asked to list themselves.
+/// Nothing is public before they do.
+class _SuggestionCard extends StatelessWidget {
+  const _SuggestionCard({
+    required this.work,
+    required this.onList,
+    required this.onNotNow,
+  });
 
-  final SocialPost post;
-  final VoidCallback onLike;
-
-  String get _timeAgo {
-    final d = DateTime.now().difference(post.createdAt ?? DateTime.now());
-    if (d.inMinutes < 60) return '${d.inMinutes.clamp(1, 59)}m';
-    if (d.inHours < 24) return '${d.inHours}h';
-    return '${d.inDays}d';
-  }
+  final WorkDone work;
+  final VoidCallback onList;
+  final VoidCallback onNotNow;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                CircleAvatar(
-                  radius: 17,
-                  backgroundColor: scheme.primaryContainer,
-                  child: Text(
-                    post.author.isEmpty
-                        ? '?'
-                        : post.author.substring(0, 1).toUpperCase(),
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: scheme.primary,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        post.author,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                        ),
-                      ),
-                      Text(
-                        _timeAgo,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (post.tag != null)
-                  Pill(
-                    text: post.tag!.name.toUpperCase(),
-                    color: AppColors.teal,
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              post.title,
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 14.5,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              post.body,
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.4,
-                color: scheme.onSurface.withValues(alpha: 0.85),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                TextButton.icon(
-                  onPressed: onLike,
-                  icon: const Icon(Icons.favorite_border_rounded, size: 16),
-                  label: Text('${post.likes}'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: scheme.onSurfaceVariant,
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: () {},
-                  icon: const Icon(Icons.mode_comment_outlined, size: 16),
-                  label: const Text('Reply'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: scheme.onSurfaceVariant,
-                  ),
-                ),
-                const Spacer(),
-                IconButton(
-                  onPressed: () {},
-                  icon: const Icon(Icons.share_outlined, size: 18),
-                ),
-              ],
-            ),
-          ],
-        ),
+    final (:role, :matches) = work;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+      decoration: BoxDecoration(
+        color: AppColors.tealSoft,
+        borderRadius: BorderRadius.circular(20),
       ),
-    );
-  }
-}
-
-class ComposeSheet extends StatefulWidget {
-  const ComposeSheet({required this.kind, required this.author});
-
-  final PostKind kind;
-  final String author;
-
-  @override
-  State<ComposeSheet> createState() => ComposeSheetState();
-}
-
-class ComposeSheetState extends State<ComposeSheet> {
-  final _title = TextEditingController();
-  final _body = TextEditingController();
-  LookingTag _tag = LookingTag.players;
-
-  @override
-  Widget build(BuildContext context) {
-    final isLooking = widget.kind == PostKind.looking;
-    final valid = _title.text.trim().isNotEmpty && _body.text.trim().isNotEmpty;
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              isLooking ? 'Looking for' : 'New post',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 14),
-            if (isLooking) ...[
-              Wrap(
-                spacing: 8,
-                children: LookingTag.values
-                    .map(
-                      (t) => ChoiceChip(
-                        label: Text(t.name),
-                        selected: _tag == t,
-                        onSelected: (_) => setState(() => _tag = t),
-                      ),
-                    )
-                    .toList(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'You have ${role.did} $matches ${matches == 1 ? 'match' : 'matches'}',
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'List yourself as ${role.oneOf}, so that teams near you can ask you.',
+            style: const TextStyle(fontSize: 13, height: 1.4),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              Flexible(
+                child: TextButton(
+                  onPressed: onNotNow,
+                  child: const Text('Not now'),
+                ),
               ),
-              const SizedBox(height: 12),
+              Flexible(
+                child: TextButton(
+                  onPressed: onList,
+                  child: const Text('List me'),
+                ),
+              ),
             ],
-            TextField(
-              controller: _title,
-              decoration: InputDecoration(
-                labelText: isLooking ? 'Headline' : 'Title',
-              ),
-              textCapitalization: TextCapitalization.sentences,
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _body,
-              maxLines: 4,
-              decoration: InputDecoration(
-                labelText: 'Details',
-                alignLabelWithHint: true,
-              ),
-              textCapitalization: TextCapitalization.sentences,
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: valid
-                  ? () => Navigator.of(context).pop(
-                      SocialPost(
-                        id: _uuid.v4(),
-                        kind: widget.kind,
-                        author: widget.author,
-                        title: _title.text.trim(),
-                        body: _body.text.trim(),
-                        tag: isLooking ? _tag : null,
-                        createdAt: DateTime.now(),
-                      ),
-                    )
-                  : null,
-              child: Text(isLooking ? 'Post request' : 'Share post'),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

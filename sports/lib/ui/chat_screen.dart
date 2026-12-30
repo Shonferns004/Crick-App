@@ -11,13 +11,14 @@ import '../data/message_api.dart';
 import '../state/app_state.dart';
 import '../state/chat_outbox.dart';
 import '../state/unread.dart';
+import 'community_request.dart';
 import 'message_organiser.dart';
 import 'poll_while_visible.dart';
 import 'report_dialog.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// One chat between a tournament's organiser and a player. New messages are
+/// One chat, about a tournament or a Community listing. New messages are
 /// fetched every few seconds, only while this page is on screen.
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -280,12 +281,20 @@ class _ChatScreenState extends State<ChatScreen> with PollWhileVisible {
 
   Future<void> _askAgain() async {
     final chat = _chat!;
-    final again = await showMessageRequest(
-      context,
-      tournamentId: chat.tournamentId!,
-      tournamentName: chat.tournamentName,
-      api: widget.api,
-    );
+    final Conversation? again;
+    try {
+      again = chat.about != null
+          ? await askInCommunityAgain(context, chat)
+          : await showMessageRequest(
+              context,
+              tournamentId: chat.tournamentId!,
+              tournamentName: chat.tournamentName,
+              api: widget.api,
+            );
+    } catch (error) {
+      if (mounted) _toast(friendlyError(error, 'Could not ask again.'));
+      return;
+    }
     if (again != null && mounted) {
       _changes++;
       setState(() => _chat = again);
@@ -510,7 +519,9 @@ class _ChatScreenState extends State<ChatScreen> with PollWhileVisible {
     if (chat.needsAnswer) {
       return _Notice(
         text:
-            '$name wants to message you about ${chat.tournamentName}. '
+            '${chat.about == null
+                ? '$name wants to message you about ${chat.tournamentName}.'
+                : '$name wants to message you: ${chat.tournamentName}.'} '
             'They cannot see your phone number.',
         actions: [
           OutlinedButton(
@@ -528,18 +539,20 @@ class _ChatScreenState extends State<ChatScreen> with PollWhileVisible {
     final askAgainAt = chat.askAgainAt;
     final mayAsk =
         askAgainAt != null &&
-        chat.tournamentId != null &&
+        (chat.tournamentId != null || chat.about != null) &&
         !askAgainAt.isAfter(DateTime.now());
+    final them = chat.about == null ? 'The organiser' : name;
     return _Notice(
       text: switch (chat.status) {
         ConversationStatus.pending =>
-          'Your message is with the organiser. You can chat as soon as they accept.',
+          'Your message is with ${chat.about == null ? 'the organiser' : name}. '
+              'You can chat as soon as they accept.',
         ConversationStatus.rejected when chat.isOrganiser =>
           'You turned this request down.',
         ConversationStatus.rejected when mayAsk =>
-          'The organiser did not accept your request.',
+          '$them did not accept your request.',
         ConversationStatus.rejected when askAgainAt != null =>
-          'The organiser did not accept your request. You can ask again on '
+          '$them did not accept your request. You can ask again on '
               '${DateFormat('d MMM').format(askAgainAt)}.',
         _ => 'You cannot send messages in this chat.',
       },

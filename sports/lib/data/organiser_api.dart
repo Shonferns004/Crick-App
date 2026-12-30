@@ -159,16 +159,18 @@ class Organiser {
   final MyReview? myReview;
 }
 
+/// Reads something everybody may see. With an account the answer fits that
+/// person, e.g. without the people they blocked.
+Future<Map<String, dynamic>> readAsViewer(String path) =>
+    ApiClient.accessToken().isEmpty
+    ? V1Api().fetchPublic(path)
+    : ApiClient().v1('GET', path);
+
 class OrganiserApi {
   const OrganiserApi();
 
   static String _path(String userId) =>
       '/organisers/${Uri.encodeComponent(userId)}';
-
-  static Future<Map<String, dynamic>> _get(String path) =>
-      ApiClient.accessToken().isEmpty
-      ? V1Api().fetchPublic(path)
-      : ApiClient().v1('GET', path);
 
   Future<TournamentInsights> insights(String tournamentId) async =>
       TournamentInsights.fromJson(
@@ -179,10 +181,12 @@ class OrganiserApi {
       );
 
   Future<Organiser> organiser(String userId) async =>
-      Organiser.fromJson(await _get(_path(userId)));
+      Organiser.fromJson(await readAsViewer(_path(userId)));
 
   Future<BrowsePage> tournaments(String userId, {int offset = 0}) async {
-    final json = await _get('${_path(userId)}/tournaments?offset=$offset');
+    final json = await readAsViewer(
+      '${_path(userId)}/tournaments?offset=$offset',
+    );
     return BrowsePage(
       _maps(json['items']).map(BrowseTournament.fromJson).toList(),
       (json['nextOffset'] as num?)?.toInt(),
@@ -196,7 +200,7 @@ class OrganiserApi {
     final query = cursor == null
         ? ''
         : '?cursor=${Uri.encodeQueryComponent(cursor)}';
-    final json = await _get('${_path(userId)}/reviews$query');
+    final json = await readAsViewer('${_path(userId)}/reviews$query');
     return (
       items: [
         for (final item in _maps(json['items']))

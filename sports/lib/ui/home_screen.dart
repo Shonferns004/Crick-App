@@ -19,9 +19,9 @@ import 'match_center_screen.dart';
 import 'match_page.dart';
 import 'match_setup_screen.dart';
 import 'matches_screen.dart';
-import 'messages_screen.dart';
 import 'notifications_screen.dart';
 import 'recent_results_row.dart';
+import 'round_header_button.dart';
 import 'skeletons.dart';
 import 'staggered.dart';
 import 'teams_screen.dart';
@@ -1394,9 +1394,6 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Widget _header(BuildContext context, AppState state, bool hasUpdates) {
-    final initial = state.userName.isEmpty
-        ? 'D'
-        : state.userName.substring(0, 1).toUpperCase();
     return Container(
       padding: const EdgeInsets.fromLTRB(
         AppLayout.pageMargin,
@@ -1413,54 +1410,18 @@ class _HomeScreenState extends State<HomeScreen>
         children: [
           Row(
             children: [
-              Material(
-                color: Colors.transparent,
-                child: Tooltip(
-                  message: 'Profile',
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(AppRadii.full),
-                    onTap: _openProfileSheet,
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: AppColors.iosCardElevated,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: AppColors.iosHairline),
-                      ),
-                      child: Text(
-                        initial,
-                        style: AppText.titleMd.copyWith(
-                          fontFamily: AppFonts.display,
-                          color: AppColors.limeVolt,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+              ProfileHeaderButton(
+                name: state.userName,
+                onTap: _openProfileSheet,
               ),
               const Spacer(),
               if (state.isLoggedIn) ...[
-                ValueListenableBuilder(
-                  valueListenable: unread,
-                  builder: (context, count, _) => _roundHeaderButton(
-                    icon: Icons.chat_bubble_rounded,
-                    label: 'Messages',
-                    onTap: () => _open(
-                      MessagesScreen(
-                        startWithRequests:
-                            count.messages == 0 && count.requests > 0,
-                      ),
-                    ),
-                    count: count.messages + count.requests,
-                  ),
-                ),
+                const MessagesHeaderButton(),
                 const SizedBox(width: 8),
               ],
               ValueListenableBuilder(
                 valueListenable: unread,
-                builder: (context, count, _) => _roundHeaderButton(
+                builder: (context, count, _) => RoundHeaderButton(
                   icon: Icons.notifications_rounded,
                   label: 'Notifications',
                   onTap: _showNotifications,
@@ -1478,12 +1439,14 @@ class _HomeScreenState extends State<HomeScreen>
                       ? Duration.zero
                       : const Duration(milliseconds: 320),
                   curve: const Cubic(0.22, 1.15, 0.36, 1),
-                  child: _roundHeaderButton(
+                  child: RoundHeaderButton(
                     key: _createAnchorKey,
                     icon: Icons.add_rounded,
                     label: 'Start new match',
                     onTap: _handleCreateTap,
-                    filled: true,
+                    background: AppColors.limeVolt,
+                    foreground: AppColors.onLimeVolt,
+                    outlined: false,
                   ),
                 ),
               ),
@@ -1499,68 +1462,6 @@ class _HomeScreenState extends State<HomeScreen>
           const SizedBox(height: 8),
           _searchBar(context),
         ],
-      ),
-    );
-  }
-
-  Widget _roundHeaderButton({
-    Key? key,
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-    bool filled = false,
-    bool badge = false,
-    int count = 0,
-  }) {
-    final background = filled ? AppColors.limeVolt : AppColors.iosCard;
-    final foreground = filled ? AppColors.onLimeVolt : AppColors.textPrimary;
-    return Material(
-      key: key,
-      color: background,
-      shape: const CircleBorder(),
-      child: Tooltip(
-        message: label,
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: filled ? null : Border.all(color: AppColors.iosHairline),
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              clipBehavior: Clip.none,
-              children: [
-                Icon(icon, size: 21, color: foreground),
-                if (count > 0)
-                  Positioned(
-                    top: -5,
-                    right: -5,
-                    child: MediaQuery.withNoTextScaling(
-                      child: CountBadge(count),
-                    ),
-                  )
-                else if (badge)
-                  Positioned(
-                    top: 2,
-                    right: 2,
-                    child: Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: AppColors.limeVolt,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: AppColors.iosBg, width: 2),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

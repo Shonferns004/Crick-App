@@ -487,6 +487,17 @@ class DiscoveryApi {
     return DiscoveryPage.fromJson(await _json(path, token));
   }
 
+  /// Who of these [phones] is on ActiScore. The server does not keep them.
+  Future<DiscoveryPage> contacts(String token, List<String> phones) async =>
+      DiscoveryPage.fromJson(
+        await _json(
+          '/discovery/contacts',
+          token,
+          method: 'POST',
+          body: {'phones': phones},
+        ),
+      );
+
   Future<FollowStatus> follow(String token, String userId) async =>
       FollowStatus.fromJson(
         await _json(

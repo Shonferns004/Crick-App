@@ -12,6 +12,7 @@ import { isProduction } from '../config.js';
 import { providerMeta } from '../whatsapp/providers/base.js';
 import { validateMetaConfig } from '../whatsapp/providers/meta.js';
 import { sanitizeOtpPolicy } from './otp.js';
+import { publicPerson, publicPlace, searchWords } from './directoryRoutes.js';
 
 export const WHATSAPP_CATEGORIES = Object.freeze([
   'AUTH_OTP',
@@ -83,6 +84,7 @@ export function createAdminRouter({
   queue,
   otpService,
   waitlist = null,
+  onCommunityChanged = () => {},
 }) {
   if (!store) throw new Error('createAdminRouter requires a store');
   if (!providerManager || !queue || !otpService) {
@@ -785,6 +787,77 @@ export function createAdminRouter({
           resolvedAt: Number(updated.resolved_at || 0),
         },
       });
+    }),
+  );
+
+  /* ----------------------------------------------------- community lists */
+
+  const statusFilter = (req, allowed) => {
+    const status = req.query.status ? String(req.query.status) : null;
+    if (status && !allowed.includes(status)) throw ApiError.validation('Invalid status filter', { field: 'status' });
+    return { status, words: searchWords(req.query.q), limit: 100 };
+  };
+  const adminPerson = (row) => ({
+    ...publicPerson(row), status: row.status, visible: row.visible, updatedAt: Number(row.updated_at),
+  });
+  const adminPlace = (row) => ({
+    ...publicPlace(row), status: row.status, sameName: Number(row.same || 0), updatedAt: Number(row.updated_at),
+  });
+
+  router.get(
+    '/community/people',
+    requireAdminAuth,
+    asyncRoute(async (req, res) => {
+      const rows = await store.adminCommunityPeople(statusFilter(req, ['listed', 'suspended']));
+      res.json({ items: rows.map(adminPerson) });
+    }),
+  );
+
+  router.patch(
+    '/community/people/:userId',
+    requireAdminAuth,
+    asyncRoute(async (req, res) => {
+      const { status, verified } = req.body || {};
+      if (status !== undefined && !['listed', 'suspended'].includes(status)) {
+        throw ApiError.validation('status must be listed or suspended', { field: 'status' });
+      }
+      if (verified !== undefined && typeof verified !== 'boolean') {
+        throw ApiError.validation('verified must be true or false', { field: 'verified' });
+      }
+      const userId = String(req.params.userId);
+      const saved = await store.setCommunityPerson(userId, {
+        status,
+        verifiedAt: verified === undefined ? undefined : verified ? now() : null,
+      });
+      if (!saved) throw ApiError.notFound('Listing not found');
+      onCommunityChanged();
+      await audit(req, 'community.person_reviewed', 'user', userId, { status, verified });
+      res.json({ person: adminPerson(await store.getCommunityPerson(userId)) });
+    }),
+  );
+
+  router.get(
+    '/community/places',
+    requireAdminAuth,
+    asyncRoute(async (req, res) => {
+      const rows = await store.adminCommunityPlaces(statusFilter(req, ['pending', 'approved', 'rejected']));
+      res.json({ items: rows.map(adminPlace) });
+    }),
+  );
+
+  router.patch(
+    '/community/places/:id',
+    requireAdminAuth,
+    asyncRoute(async (req, res) => {
+      const status = String(req.body?.status || '');
+      if (!['approved', 'rejected'].includes(status)) {
+        throw ApiError.validation('status must be approved or rejected', { field: 'status' });
+      }
+      const row = await store.setCommunityPlaceStatus(String(req.params.id), status, now());
+      if (!row) throw ApiError.notFound('Place not found');
+      onCommunityChanged();
+      await audit(req, 'community.place_reviewed', 'place', row.id, { status });
+      res.json({ place: adminPlace(row) });
     }),
   );
 

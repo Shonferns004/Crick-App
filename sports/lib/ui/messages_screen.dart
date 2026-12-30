@@ -181,13 +181,13 @@ class _ConversationListState extends State<_ConversationList>
                       icon: Icons.mark_chat_unread_outlined,
                       title: 'No requests',
                       body:
-                          'When somebody asks you about your tournament, you can accept or reject it here.',
+                          'When somebody writes to you about your tournament or your Community listing, you can accept or reject it here.',
                     )
                   : const EmptyState(
                       icon: Icons.chat_bubble_outline_rounded,
                       title: 'No chats yet',
                       body:
-                          'Open a tournament and tap Message to ask its organiser something.',
+                          'Message the organiser on a tournament page, or find a scorer or umpire in Community.',
                     ),
             )
           : NotificationListener<ScrollNotification>(
@@ -213,7 +213,9 @@ class _ConversationListState extends State<_ConversationList>
     final last = switch (chat) {
       Conversation(blockedByMe: true) => 'Blocked',
       Conversation(isOrganiser: false, status: ConversationStatus.pending) =>
-        'Waiting for the organiser to accept',
+        chat.about == null
+            ? 'Waiting for the organiser to accept'
+            : 'Waiting for them to accept',
       Conversation(isOrganiser: false, status: ConversationStatus.rejected) =>
         'Not accepted',
       Conversation(lastFromMe: true) => 'You: ${chat.lastMessage}',

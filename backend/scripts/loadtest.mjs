@@ -3,8 +3,7 @@
  * Load test: 100, 500 and 1,000 people using the app at once, while matches
  * are scored ball by ball and teams register.
  *
- * On this computer, with an EMPTY throwaway PostgreSQL (create the Supabase
- * roles "anon" and "authenticated" in it first):
+ * On this computer, with an EMPTY throwaway PostgreSQL:
  *   LOADTEST_DATABASE_URL=postgres://... PGSSL=0 npm run loadtest
  *
  * Against a staging server that is already running:

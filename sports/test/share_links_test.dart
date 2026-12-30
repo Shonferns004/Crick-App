@@ -295,8 +295,12 @@ void main() {
         state,
         TournamentDetailScreen(tournament: tournament, initialTab: 'Profile'),
       );
-      expect(find.text('6,275 views · 12 followers'), findsOneWidget);
-      expect(find.text('Message'), findsOneWidget);
+      // The sample data on the phone has 14 matches of a Monsoon Cup.
+      expect(
+        find.text('6,275 views · 12 followers · 14 matches'),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Message the organiser'), findsOneWidget);
       expect(
         server.requests.where((r) => r == 'POST $_api/tournaments/cup1/view'),
         hasLength(1),
@@ -345,14 +349,9 @@ void main() {
           state,
           TournamentDetailScreen(key: UniqueKey(), tournament: tournament),
         );
-        await tester.tap(find.byTooltip('Manage tournament'));
-        await _settle(tester);
+        expect(find.text('Follow'), findsOneWidget);
         expect(find.text('Insights'), owner ? findsOneWidget : findsNothing);
-        if (!owner) {
-          await tester.tapAt(const Offset(10, 850));
-          await _settle(tester);
-          return;
-        }
+        if (!owner) return;
         await tester.tap(find.text('Insights'));
         await _settle(tester);
         await _settle(tester);

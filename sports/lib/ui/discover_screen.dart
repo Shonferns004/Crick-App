@@ -3,16 +3,27 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../data/discovery_api.dart';
+import '../data/phone_contacts.dart';
+import '../data/shared_link.dart';
 import '../state/app_state.dart';
 import 'connections_screen.dart';
 import 'discovery_settings_screen.dart';
 import 'groups_screen.dart';
+import 'share_sheet.dart';
 import 'skeletons.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+/// Find cricketers: from the phone's contacts, by name, or by suggestion.
 class DiscoverScreen extends StatefulWidget {
-  const DiscoverScreen({super.key});
+  const DiscoverScreen({
+    super.key,
+    this.startWithContacts = false,
+    this.contacts = const PhoneContacts(),
+  });
+
+  final bool startWithContacts;
+  final PhoneContacts contacts;
 
   @override
   State<DiscoverScreen> createState() => _DiscoverScreenState();
@@ -71,11 +82,13 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   Widget build(BuildContext context) {
     final token = AppScope.of(context).session?.token;
     final searching = _query.isNotEmpty;
+    final contacts = widget.contacts.supported;
     return DefaultTabController(
-      length: _categories.length,
+      length: _categories.length + (contacts ? 1 : 0),
+      initialIndex: contacts && !widget.startWithContacts ? 1 : 0,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Discover'),
+          title: const Text('Find cricketers'),
           actions: [
             IconButton(
               tooltip: 'Cricket communities',
@@ -135,6 +148,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 isScrollable: true,
                 tabAlignment: TabAlignment.start,
                 tabs: [
+                  if (contacts) const Tab(text: 'Contacts'),
                   for (final category in _categories) Tab(text: category.$2),
                 ],
               ),
@@ -152,6 +166,13 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                     )
                   : TabBarView(
                       children: [
+                        if (contacts)
+                          _ContactsTab(
+                            token: token,
+                            api: _api,
+                            contacts: widget.contacts,
+                            onOpen: (user) => _openProfile(token, user),
+                          ),
                         for (final category in _categories)
                           _DiscoveryList(
                             key: ValueKey('${category.$1}-$_refreshTick'),
@@ -175,6 +196,114 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 }
 
+/// People from the phone's contact list. Nothing is read before the button is
+/// tapped, and every visit asks again.
+class _ContactsTab extends StatefulWidget {
+  const _ContactsTab({
+    required this.token,
+    required this.api,
+    required this.contacts,
+    required this.onOpen,
+  });
+
+  final String? token;
+  final DiscoveryApi api;
+  final PhoneContacts contacts;
+  final ValueChanged<DiscoveryUser> onOpen;
+
+  @override
+  State<_ContactsTab> createState() => _ContactsTabState();
+}
+
+class _ContactsTabState extends State<_ContactsTab>
+    with AutomaticKeepAliveClientMixin {
+  /// Null until the person has agreed.
+  List<String>? _numbers;
+  ContactsProblem? _problem;
+  bool _reading = false;
+
+  @override
+  bool get wantKeepAlive => _numbers != null;
+
+  Future<void> _find() async {
+    setState(() {
+      _reading = true;
+      _problem = null;
+    });
+    try {
+      final numbers = await widget.contacts.numbers();
+      if (!mounted) return;
+      setState(() => _numbers = numbers);
+      updateKeepAlive();
+    } on ContactsProblem catch (problem) {
+      if (mounted) setState(() => _problem = problem);
+    } finally {
+      if (mounted) setState(() => _reading = false);
+    }
+  }
+
+  Future<void> _invite() => shareWithPhone(
+    'I am on ActiScore for live cricket scores, tournaments and stats. '
+    'Join me: ${publicLink('/')}',
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final token = widget.token;
+    if (_numbers case final numbers? when token != null) {
+      return _DiscoveryList(
+        token: token,
+        category: 'contacts',
+        api: widget.api,
+        onOpen: widget.onOpen,
+        load: () async => numbers.isEmpty
+            ? const DiscoveryPage(items: [], nextCursor: null)
+            : await widget.api.contacts(token, numbers),
+        header: ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+          leading: const Icon(Icons.share_rounded, color: AppColors.teal),
+          title: const Text('Invite friends to ActiScore'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: _invite,
+        ),
+        emptyTitle: 'None of your contacts yet',
+        emptyBody:
+            'Nobody in your contact list can be found on ActiScore. Invite the ones you play with.',
+        emptyAction: FilledButton.icon(
+          onPressed: _invite,
+          icon: const Icon(Icons.share_rounded),
+          label: const Text('Invite friends'),
+        ),
+      );
+    }
+    return EmptyState(
+      icon: Icons.contacts_rounded,
+      title: 'Cricketers you know',
+      body: switch (_problem) {
+        null when token == null => 'Log in to find people from your contacts.',
+        null =>
+          'See which of your contacts are on ActiScore and follow them. '
+              'Their phone numbers are sent to ActiScore for this search only. '
+              'We do not save them, and names stay on your phone.',
+        ContactsProblem.failed => 'Your contacts could not be read. Please try again.',
+        _ => 'ActiScore may not read your contacts. You can also search by name above.',
+      },
+      action: token == null
+          ? null
+          : _problem == ContactsProblem.blocked
+          ? FilledButton(
+              onPressed: widget.contacts.openSettings,
+              child: const Text('Open settings'),
+            )
+          : FilledButton(
+              onPressed: _reading ? null : _find,
+              child: Text(_reading ? 'Searching…' : 'Find my contacts'),
+            ),
+    );
+  }
+}
+
 class _DiscoveryList extends StatefulWidget {
   const _DiscoveryList({
     super.key,
@@ -183,6 +312,9 @@ class _DiscoveryList extends StatefulWidget {
     required this.api,
     required this.onOpen,
     this.searchQuery,
+    this.load,
+    this.header,
+    this.emptyAction,
     this.onSetup,
     this.emptyTitle = 'No suggestions yet',
     this.emptyBody = 'Add your cricket profile, teams and interests, or follow a few players to unlock better suggestions.',
@@ -193,6 +325,12 @@ class _DiscoveryList extends StatefulWidget {
   final DiscoveryApi api;
   final ValueChanged<DiscoveryUser> onOpen;
   final String? searchQuery;
+
+  /// The people, when they are neither suggestions nor search results. They
+  /// have no "not interested" button.
+  final Future<DiscoveryPage> Function()? load;
+  final Widget? header;
+  final Widget? emptyAction;
   final VoidCallback? onSetup;
   final String emptyTitle;
   final String emptyBody;
@@ -244,7 +382,9 @@ class _DiscoveryListState extends State<_DiscoveryList> {
       });
     }
     try {
-      final page = widget.searchQuery != null
+      final page = widget.load != null
+          ? await widget.load!()
+          : widget.searchQuery != null
           ? await widget.api.search(token, widget.searchQuery!)
           : await widget.api.suggestions(
               token,
@@ -262,9 +402,11 @@ class _DiscoveryListState extends State<_DiscoveryList> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = error is DiscoveryApiException
-            ? error.message
-            : 'Could not load recommendations.';
+        _error = error is! DiscoveryApiException
+            ? 'Could not load this list.'
+            : error.statusCode == 404 && widget.load != null
+            ? 'This opens with the next update of the ActiScore server.'
+            : error.message;
       });
     }
   }
@@ -415,7 +557,7 @@ class _DiscoveryListState extends State<_DiscoveryList> {
               icon: Icons.person_search_outlined,
               title: widget.emptyTitle,
               body: widget.emptyBody,
-              action: Wrap(
+              action: widget.emptyAction ?? Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 alignment: WrapAlignment.center,
@@ -443,8 +585,10 @@ class _DiscoveryListState extends State<_DiscoveryList> {
       child: ListView.builder(
         controller: _scroll,
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-        itemCount: _items.length + (_loadingMore ? 1 : 0),
-        itemBuilder: (context, index) {
+        itemCount: _items.length + _headers + (_loadingMore ? 1 : 0),
+        itemBuilder: (context, position) {
+          if (position < _headers) return widget.header;
+          final index = position - _headers;
           if (index >= _items.length) {
             return const Padding(
               padding: EdgeInsets.all(18),
@@ -459,12 +603,14 @@ class _DiscoveryListState extends State<_DiscoveryList> {
             removing: _removing.contains(user.id),
             onTap: () => widget.onOpen(user),
             onFollow: () => _toggleFollow(user),
-            onDismiss: () => _dismiss(user),
+            onDismiss: widget.load == null ? () => _dismiss(user) : null,
           );
         },
       ),
     );
   }
+
+  int get _headers => widget.header == null ? 0 : 1;
 }
 
 class DiscoveryUserCard extends StatelessWidget {
@@ -554,7 +700,7 @@ class DiscoveryUserCard extends StatelessWidget {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
-                                        fontSize: 14,
+                                        fontSize: 15.5,
                                         fontWeight: FontWeight.w800,
                                       ),
                                     ),
@@ -569,11 +715,11 @@ class DiscoveryUserCard extends StatelessWidget {
                                 ],
                               ),
                               Text(
-                                '@${user.username}${meta.isEmpty ? '' : ' · $meta'}',
-                                maxLines: 1,
+                                meta.isEmpty ? '@${user.username}' : meta,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 10.5,
+                                  fontSize: 13,
                                   color: scheme.onSurfaceVariant,
                                 ),
                               ),
@@ -608,7 +754,7 @@ class DiscoveryUserCard extends StatelessWidget {
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 12.5,
                                 color: scheme.onSurfaceVariant,
                                 height: 1.3,
                               ),
@@ -620,33 +766,23 @@ class DiscoveryUserCard extends StatelessWidget {
                     const SizedBox(height: 9),
                     Row(
                       children: [
-                        Text(
-                          '${user.followerCount} follower${user.followerCount == 1 ? '' : 's'}',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                        if (user.mutualCount > 0) ...[
-                          const SizedBox(width: 10),
-                          Text(
-                            '${user.mutualCount} mutual',
+                        Expanded(
+                          child: Text(
+                            [
+                              '${user.followerCount} follower${user.followerCount == 1 ? '' : 's'}',
+                              if (user.mutualCount > 0)
+                                '${user.mutualCount} mutual',
+                              if (user.similarityReliable &&
+                                  user.similarity != null)
+                                '${user.similarity}% similar',
+                            ].join(' · '),
                             style: TextStyle(
-                              fontSize: 10,
-                              color: scheme.primary,
-                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                              color: scheme.onSurfaceVariant,
                             ),
                           ),
-                        ],
-                        if (user.similarityReliable &&
-                            user.similarity != null) ...[
-                          const SizedBox(width: 10),
-                          _MiniBadge(
-                            text: '${user.similarity}% similarity',
-                            color: scheme.primary,
-                          ),
-                        ],
-                        const Spacer(),
+                        ),
+                        const SizedBox(width: 10),
                         _FollowButton(
                           following: user.isFollowing,
                           busy: busy,
@@ -682,8 +818,8 @@ class _MiniBadge extends StatelessWidget {
       child: Text(
         text,
         style: TextStyle(
-          fontSize: 8,
-          fontWeight: FontWeight.w900,
+          fontSize: 10,
+          fontWeight: FontWeight.w800,
           letterSpacing: 0.3,
           color: color,
         ),
@@ -743,12 +879,13 @@ class _FollowButtonState extends State<_FollowButton>
     final button = widget.following
         ? OutlinedButton(
             style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 34),
-              padding: const EdgeInsets.symmetric(horizontal: 13),
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               visualDensity: VisualDensity.compact,
               textStyle: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
+                fontFamily: AppFonts.body,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
               ),
             ),
             onPressed: widget.busy ? null : _press,
@@ -758,12 +895,13 @@ class _FollowButtonState extends State<_FollowButton>
           )
         : FilledButton(
             style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 34),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
               visualDensity: VisualDensity.compact,
               textStyle: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
+                fontFamily: AppFonts.body,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
               ),
             ),
             onPressed: widget.busy ? null : _press,

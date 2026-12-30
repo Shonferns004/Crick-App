@@ -1,6 +1,6 @@
 import 'package:actiscore/data/social_store.dart';
 import 'package:actiscore/domain/scoring_engine.dart';
-import 'package:actiscore/ui/community_screen.dart';
+import 'package:actiscore/ui/community_posts_screen.dart';
 import 'package:actiscore/ui/partnership_section.dart';
 import 'package:actiscore/ui/teams_screen.dart';
 import 'package:actiscore/ui/theme.dart';

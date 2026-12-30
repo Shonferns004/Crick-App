@@ -27,7 +27,8 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Discover'), findsWidgets);
+    expect(find.text('Find cricketers'), findsOneWidget);
+    expect(find.text('Contacts'), findsOneWidget);
     expect(find.text('For You'), findsOneWidget);
     expect(find.text('May Know'), findsOneWidget);
     expect(find.text('Players'), findsOneWidget);

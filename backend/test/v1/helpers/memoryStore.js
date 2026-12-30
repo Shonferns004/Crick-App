@@ -3,6 +3,7 @@
  * Mirrors the snake_case row shapes returned by the PostgreSQL store.
  */
 import { matchAccess } from '../../../src/v1/matchAccess.js';
+import { memoryCommunity } from './memoryCommunity.js';
 import { memorySocial } from './memorySocial.js';
 
 const clone = (value) => (value == null ? value : JSON.parse(JSON.stringify(value)));
@@ -129,6 +130,7 @@ export function createMemoryStore() {
 
   const store = {
     ...memorySocial(state),
+    ...memoryCommunity(state),
     __state: state,
 
     /* test fixtures */

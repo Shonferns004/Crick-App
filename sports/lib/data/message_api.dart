@@ -7,8 +7,9 @@ DateTime _time(Object? ms) =>
 
 enum ConversationStatus { pending, accepted, rejected }
 
-/// A chat between a tournament's organiser and somebody who wrote to them, as
-/// the signed-in person sees it.
+/// A chat between somebody who wrote first and the person they wrote to: a
+/// tournament's organiser, or somebody listed in the Community. As the
+/// signed-in person sees it.
 class Conversation {
   const Conversation({
     required this.id,
@@ -16,6 +17,7 @@ class Conversation {
     this.isOrganiser = false,
     this.tournamentId,
     this.tournamentName = '',
+    this.about,
     this.otherId = '',
     this.otherName = '',
     this.otherAvatar = '',
@@ -46,6 +48,7 @@ class Conversation {
       isOrganiser: json['role'] == 'organiser',
       tournamentId: part('tournament')['id']?.toString(),
       tournamentName: part('tournament')['name']?.toString() ?? '',
+      about: json['about']?.toString(),
       otherId: other['id']?.toString() ?? '',
       otherName: name.isEmpty ? 'Player' : name,
       otherAvatar: other['avatarUrl']?.toString() ?? '',
@@ -64,9 +67,17 @@ class Conversation {
 
   final String id;
   final ConversationStatus status;
+
+  /// The other person wrote first, so this one accepts or rejects.
   final bool isOrganiser;
   final String? tournamentId;
+
+  /// What the chat is about: the tournament's name, or e.g. "Umpire request".
   final String tournamentName;
+
+  /// `person` or `place:<id>` for a chat from the Community; null for one
+  /// about a tournament.
+  final String? about;
   final String otherId;
   final String otherName;
   final String otherAvatar;

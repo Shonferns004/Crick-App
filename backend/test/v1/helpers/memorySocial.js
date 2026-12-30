@@ -53,7 +53,8 @@ export function memorySocial(state) {
     },
     async requestConversation(r) {
       let c = state.conversations.find(
-        (x) => x.tournament_id === r.tournamentId && x.requester_id === r.requesterId && x.organiser_id === r.organiserId,
+        (x) => x.requester_id === r.requesterId && x.organiser_id === r.organiserId &&
+          (r.tournamentId ? x.tournament_id === r.tournamentId : x.about_key === r.aboutKey),
       );
       if (c && state.messages.some((m) => m.conversation_id === c.id && m.client_id === r.clientId)) return { id: c.id, duplicate: true };
       if (c && c.status !== 'rejected') return { id: c.id, stopped: c.status };
@@ -63,13 +64,13 @@ export function memorySocial(state) {
       if (state.requestLog.filter((x) => x.user === r.requesterId && x.at > r.at - 86_400_000).length >= r.dayLimit) return { stopped: 'limit' };
       if (!c) {
         c = {
-          id: r.id, tournament_id: r.tournamentId, tournament_name: r.tournamentName, requester_id: r.requesterId,
+          id: r.id, tournament_id: r.tournamentId, about_key: r.aboutKey ?? null, tournament_name: r.tournamentName, requester_id: r.requesterId,
           organiser_id: r.organiserId, message_seq: 0, requester_read: 0, organiser_read: 0, requester_whatsapp_at: null,
           organiser_whatsapp_at: null, created_at: r.at,
         };
         state.conversations.push(c);
       }
-      Object.assign(c, { status: 'pending', requested_at: r.at, responded_at: null });
+      Object.assign(c, { status: 'pending', requested_at: r.at, responded_at: null, tournament_name: r.tournamentName });
       put(c, { ...r, id: r.messageId, senderId: r.requesterId });
       state.requestLog.push({ user: r.requesterId, at: r.at });
       return { id: c.id };

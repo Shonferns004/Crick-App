@@ -19,6 +19,7 @@ import 'package:http/http.dart' as http;
 import 'helpers/fake_server.dart';
 
 const _api = '/api/v1';
+const _team = 'Chhatrapati Sambhajinagar Weekend Warriors';
 const _cup = 'Maharashtra Inter-District Twilight Premier League Championship';
 const _person = 'Venkatanarasimharajuvaripeta Lakshminarayan';
 const _time = 1798600000000;
@@ -153,8 +154,52 @@ FakeServer _server({required bool owner}) {
     'POST $cup/view': {'ok': true},
     '$cup/teams': {'items': <Object?>[]},
     '$cup/announcements': {'items': <Object?>[]},
-    '$cup/fixtures': {'items': <Object?>[], 'stages': <Object?>[]},
-    '$cup/standings': {'rows': <Object?>[]},
+    '$cup/fixtures': {
+      'items': [
+        {
+          'id': 'f1',
+          'stageId': 's1',
+          'round': 'Round 1',
+          'slot': 0,
+          'teamA': {'id': 't1', 'name': _team},
+          'teamB': {'id': 't2', 'name': 'Roaring Tigers'},
+          'status': 'scheduled',
+        },
+      ],
+      'stages': [
+        {'id': 's1', 'name': 'League', 'kind': 'league'},
+      ],
+    },
+    '$cup/standings': {
+      'rows': [
+        for (final (i, name) in [
+          _team,
+          'Roaring Tigers',
+          'Marina Marvels Twilight',
+          'Fervent XI',
+        ].indexed)
+          {
+            'teamName': name,
+            'played': 13,
+            'won': 12 - i,
+            'lost': 1 + i,
+            'tied': 0,
+            'noResult': 10,
+            'points': 24 - 2 * i,
+            'basePoints': 24 - 2 * i,
+            'bonusPoints': 0,
+            'nrrText': i.isEven ? '+10.682' : '-1.576',
+            'runsFor': 2130 - i * 90,
+            'ballsFor': 1560,
+            'runsAgainst': 1980,
+            'ballsAgainst': 1553,
+            'matches': [
+              {'opponentName': _team, 'result': 'won', 'base': 2, 'bonus': 1},
+              {'opponentName': 'Bears', 'result': 'none', 'base': 1, 'bonus': 0},
+            ],
+          },
+      ],
+    },
     '$cup/media': {
       'items': [
         for (var i = 0; i < 24; i++)
@@ -412,6 +457,34 @@ void main() {
               ),
             );
             await check(tester, 'Tournament, owner $owner', 'views');
+            // Scrolled up, the name is in the top bar.
+            await check(tester, 'Tournament up, owner $owner', _cup);
+            await pump(
+              tester,
+              state,
+              TournamentDetailScreen(
+                tournament: Tournament.fromJson(const {
+                  'id': 'cup1',
+                  'name': _cup,
+                  'startDate': 1798000000000,
+                  'endDate': 1799000000000,
+                }),
+                initialTab: 'Points Table',
+              ),
+            );
+            await tester.drag(
+              find.byType(NestedScrollView),
+              const Offset(0, -260),
+            );
+            await _settle(tester);
+            await tester.tap(find.text(_team));
+            await _settle(tester);
+            await check(tester, 'Points table, owner $owner', _team);
+            await tester.ensureVisible(find.text('NRR calculator'));
+            await _settle(tester);
+            await tester.tap(find.text('NRR calculator'));
+            await _settle(tester);
+            await check(tester, 'Calculator, owner $owner', 'Team to pass');
             if (!owner) return;
             await pump(
               tester,

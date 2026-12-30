@@ -251,7 +251,7 @@ void main() {
       await _GalleryServer(canEdit: canEdit).run(() async {
         final state = await startApp(signedIn: true);
         await show(tester, state, section);
-        expect(find.text('Photos'), canEdit ? findsOneWidget : findsNothing);
+        expect(find.text('No photos yet.'), findsOneWidget);
         expect(find.text('Add photos'), canEdit ? findsOneWidget : findsNothing);
       });
     }

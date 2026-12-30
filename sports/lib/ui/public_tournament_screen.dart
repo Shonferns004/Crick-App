@@ -10,7 +10,7 @@ import '../state/app_state.dart';
 import 'contact_players_screen.dart';
 import 'fixture_list.dart';
 import 'message_organiser.dart';
-import 'points_breakdown_sheet.dart';
+import 'points_table.dart';
 import 'registration_status_screen.dart';
 import 'share_sheet.dart';
 import 'theme.dart';
@@ -492,15 +492,6 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
     if (start.isEmpty && end.isEmpty) return 'Dates to be announced';
     if (end.isEmpty || end == start) return start;
     return '$start – $end';
-  }
-
-  String _teamLabel(dynamic team, String fallback) {
-    if (team is Map) {
-      final short = team['shortName']?.toString() ?? '';
-      final name = team['name']?.toString() ?? '';
-      return short.isNotEmpty ? short : (name.isNotEmpty ? name : fallback);
-    }
-    return fallback;
   }
 
   Widget _fact(String label, String value) {
@@ -1179,71 +1170,8 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
         ),
       );
     }
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      padding: const EdgeInsets.all(10),
-      child: Column(
-        children: [
-          const Row(
-            children: [
-              SizedBox(width: 26, child: Text('#', style: TextStyle(fontSize: 11, color: AppColors.textMuted))),
-              Expanded(child: Text('Team', style: TextStyle(fontSize: 11, color: AppColors.textMuted))),
-              SizedBox(width: 28, child: Text('P', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: AppColors.textMuted))),
-              SizedBox(width: 28, child: Text('W', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: AppColors.textMuted))),
-              SizedBox(width: 28, child: Text('L', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: AppColors.textMuted))),
-              SizedBox(width: 34, child: Text('Pts', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: AppColors.textMuted))),
-              SizedBox(width: 54, child: Text('NRR', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, color: AppColors.textMuted))),
-            ],
-          ),
-          const Divider(height: 14),
-          for (final row in _standings)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => showPointsBreakdown(context, row),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 26,
-                      child: Text(
-                        '${row['position'] ?? ''}',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        _teamLabel(
-                          {'name': row['teamName'], 'shortName': row['shortName']},
-                          row['teamName']?.toString() ?? 'Team',
-                        ),
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    SizedBox(width: 28, child: Text('${row['played'] ?? 0}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 12))),
-                    SizedBox(width: 28, child: Text('${row['won'] ?? 0}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 12))),
-                    SizedBox(width: 28, child: Text('${row['lost'] ?? 0}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 12))),
-                    SizedBox(width: 34, child: Text('${row['points'] ?? 0}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800))),
-                    SizedBox(
-                      width: 54,
-                      child: Text(
-                        row['nrrText']?.toString() ?? '0.000',
-                        textAlign: TextAlign.right,
-                        style: const TextStyle(fontSize: 11.5, fontFamily: AppFonts.mono),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
+    return PointsTable(
+      rows: [for (final row in _standings) PointsRow.fromJson(row)],
     );
   }
 

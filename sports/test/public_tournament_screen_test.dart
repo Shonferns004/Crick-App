@@ -230,7 +230,7 @@ void main() {
 
     await tester.tap(find.text('Standings'));
     await settle(tester);
-    expect(find.text('ALP'), findsOneWidget);
+    expect(find.text('Alpha XI'), findsOneWidget);
     expect(find.text('+1.250'), findsOneWidget);
     expect(find.text('-1.250'), findsOneWidget);
 

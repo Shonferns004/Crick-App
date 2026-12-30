@@ -301,7 +301,7 @@ void main() {
     final api = _FixtureApi();
     await _show(tester, TournamentDetailScreen(tournament: _tournament, api: api));
     expect(find.text('League'), findsOneWidget);
-    expect(find.text('1 match · OPEN'), findsOneWidget);
+    expect(find.text('1 match'), findsOneWidget);
     expect(find.text('Add more matches'), findsOneWidget);
 
     await tester.tap(find.text('Lions'));

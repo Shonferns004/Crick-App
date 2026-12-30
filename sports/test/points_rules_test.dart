@@ -4,7 +4,7 @@ import 'package:actiscore/data/api_client.dart';
 import 'package:actiscore/data/points_rules.dart';
 import 'package:actiscore/data/repository.dart';
 import 'package:actiscore/state/app_state.dart';
-import 'package:actiscore/ui/points_breakdown_sheet.dart';
+import 'package:actiscore/ui/points_table.dart';
 import 'package:actiscore/ui/points_rules_screen.dart';
 import 'package:actiscore/ui/theme.dart';
 import 'package:flutter/material.dart';
@@ -204,41 +204,54 @@ void main() {
     expect(find.text('Saved. Version 1.'), findsOneWidget);
   });
 
-  testWidgets('the breakdown shows every match', (tester) async {
-    // The buttons of the phone lie over the bottom of the screen.
-    final dpr = tester.view.devicePixelRatio;
-    tester.view.padding = FakeViewPadding(bottom: 48 * dpr);
-    tester.view.viewPadding = FakeViewPadding(bottom: 48 * dpr);
-    addTearDown(tester.view.reset);
+  testWidgets('a tap on a team shows where its points come from', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => showPointsBreakdown(context, const {
-              'teamName': 'Tigers',
-              'points': 5,
-              'basePoints': 4,
-              'bonusPoints': 1,
-              'matches': [
-                {'opponentName': 'Lions', 'result': 'won', 'base': 3, 'bonus': 1},
-                {'opponentName': 'Bears', 'result': 'lost', 'base': 1, 'bonus': 0},
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PointsTable(
+              rows: [
+                PointsRow.fromJson(const {
+                  'teamName': 'Tigers',
+                  'played': 2,
+                  'won': 1,
+                  'lost': 1,
+                  'points': 5,
+                  'basePoints': 4,
+                  'bonusPoints': 1,
+                  'nrrText': '+0.250',
+                  'runsFor': 300,
+                  'ballsFor': 237,
+                  'runsAgainst': 290,
+                  'ballsAgainst': 240,
+                  'matches': [
+                    {'opponentName': 'Lions', 'result': 'won', 'base': 3, 'bonus': 1},
+                    {'opponentName': 'Bears', 'result': 'lost', 'base': 1, 'bonus': 0},
+                  ],
+                }),
+                const PointsRow(name: 'Lions'),
               ],
-            }),
-            child: const Text('Open'),
+            ),
           ),
         ),
       ),
     );
-    await tester.tap(find.text('Open'));
+    expect(find.text('Won against Lions'), findsNothing);
+    await tester.tap(find.text('Tigers'));
     await tester.pumpAndSettle();
     expect(find.text('5 points: 4 from results and 1 bonus'), findsOneWidget);
+    expect(find.text('300 in 39.3 ov'), findsOneWidget);
     expect(find.text('Won against Lions'), findsOneWidget);
     expect(find.text('3 + 1 bonus'), findsOneWidget);
     expect(find.text('Lost to Bears'), findsOneWidget);
-    expect(
-      tester.getBottomLeft(find.text('Lost to Bears')).dy,
-      lessThan(tester.view.physicalSize.height / dpr - 48),
-    );
+    await tester.tap(find.text('Lions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Won against Lions'), findsNothing);
+    expect(find.text('No league match has a result yet.'), findsOneWidget);
+
+    await tester.tap(find.text('Know more'));
+    await tester.pumpAndSettle();
+    expect(find.text('Net run rate (NRR)'), findsOneWidget);
   });
 
   test('older servers without a bonus keep the standard rules', () {

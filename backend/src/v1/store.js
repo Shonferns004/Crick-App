@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { many, one, pool, q } from '../db.js';
 import { sideDb } from '../sideDb.js';
+import { createCommunityStore } from './communityStore.js';
 import { createSocialStore } from './socialStore.js';
 
 /**
@@ -181,6 +182,7 @@ export function createPgStore(db = { q, one, many }) {
   const { q, one, many } = db;
   return {
     ...createSocialStore(sideDb),
+    ...createCommunityStore(sideDb),
 
     async ping() {
       const row = await one('SELECT 1 AS ok');

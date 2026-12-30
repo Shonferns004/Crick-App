@@ -40,6 +40,7 @@ import { registerGroundRoutes } from './grounds.js';
 import { registerTournamentBrowseRoutes } from './tournamentBrowseRoutes.js';
 import { registerBroadcastRoutes } from './broadcastRoutes.js';
 import { registerCommunityRoutes } from './communityRoutes.js';
+import { registerDirectoryRoutes } from './directoryRoutes.js';
 import { registerMatchStreamRoutes } from './matchStreamRoutes.js';
 import { registerHighlightRoutes } from './highlightRoutes.js';
 import { registerMessageRoutes } from './messageRoutes.js';
@@ -267,7 +268,19 @@ export function createV1Router({
     ratingOf: organisers.ratingOf,
   });
 
-  registerMessageRoutes(router, { store: watchStore, requireAuth: sessions.requireAuth, audit: watchAudit, now, logger });
+  const ask = registerMessageRoutes(router, {
+    store: watchStore, requireAuth: sessions.requireAuth, audit: watchAudit, now, logger,
+  });
+
+  const directory = registerDirectoryRoutes(router, {
+    store: watchStore,
+    ask,
+    requireAuth: sessions.requireAuth,
+    optionalAuth: sessions.optionalAuth,
+    audit: watchAudit,
+    now,
+    env,
+  });
 
   const gallery = registerMediaRoutes(router, {
     store: watchStore,
@@ -283,6 +296,7 @@ export function createV1Router({
 
   // Work nobody waits for; index.js runs it every minute.
   let lastTidy = 0;
+  let lastCount = 0;
   router.background = {
     views,
     gallery,
@@ -291,6 +305,10 @@ export function createV1Router({
       if (tidy) lastTidy = now();
       const jobs = [outbox.kick(), views.flush()];
       if (tidy) jobs.push(gallery.cleanUp(), views.prune(), store.pruneMessageRequestLog(now() - 2 * 24 * 60 * 60 * 1000));
+      if (now() - lastCount > 24 * 60 * 60_000) {
+        lastCount = now();
+        jobs.push(store.refreshCommunityStats());
+      }
       for (const done of await Promise.allSettled(jobs)) {
         if (done.status === 'rejected') logger.warn?.(`[background] ${done.reason?.message}`);
       }
@@ -586,6 +604,7 @@ export function createV1Router({
       queue: jobs,
       otpService: otp,
       waitlist,
+      onCommunityChanged: directory.forget,
     }),
   );
 
