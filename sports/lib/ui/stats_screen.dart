@@ -4,12 +4,16 @@ import '../data/repository.dart';
 import '../state/app_state.dart';
 import 'skeletons.dart';
 import 'staggered.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
 class StatsScreen extends StatefulWidget {
-  const StatsScreen({super.key, this.title = 'Stats'});
+  const StatsScreen({super.key, this.title = 'Stats', this.embedded = false});
 
   final String title;
+
+  /// Shown as a tab of "Your cricket", without its own title bar.
+  final bool embedded;
 
   @override
   State<StatsScreen> createState() => _StatsScreenState();
@@ -61,11 +65,16 @@ class _StatsScreenState extends State<StatsScreen> {
     };
 
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: widget.embedded ? null : AppBar(title: Text(widget.title)),
       body: _loading
           ? const StatsSkeleton()
           : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                8,
+                16,
+                widget.embedded ? AppLayout.navClearance : 24,
+              ),
               children: [
                 StaggeredEntrance(
                   index: 0,

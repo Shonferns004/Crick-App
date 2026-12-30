@@ -1,4 +1,4 @@
-import { computeInnings } from '../score.js';
+import { computeInnings, wicketsForAllOut } from '../score.js';
 
 /** Pure fixture generation, scheduling conflict checks and standings maths. */
 
@@ -328,7 +328,7 @@ export function computeStandings({
         const bat = ensure(inn.batting_team_id);
         const bowl = ensure(inn.bowling_team_id);
         const squad = Number(squadSizes[match.id]?.[inn.batting_team_id] || 0);
-        const allOut = Number(score.wickets) >= (squad >= 2 ? Math.min(10, squad - 1) : 10);
+        const allOut = Number(score.wickets) >= wicketsForAllOut(squad);
         const balls = allOut ? oversLimit * 6 : Number(score.legalBalls || 0);
         bat.runsFor += Number(score.runs || 0);
         bat.ballsFor += balls;

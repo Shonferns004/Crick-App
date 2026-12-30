@@ -183,6 +183,39 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a test number gets the link copied, not WhatsApp', (tester) async {
+    final opened = <Uri>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => shareWithPlayer(
+                context,
+                phone: '+911000000003',
+                name: 'Test Player',
+                text: 'Join: https://acti.test/invite/team/xyz',
+                open: (link) async {
+                  opened.add(link);
+                  return true;
+                },
+              ),
+              child: const Text('Share'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Share'));
+    await tester.pumpAndSettle();
+    expect(opened, isEmpty);
+    expect(copied.single, contains('invite/team/xyz'));
+    expect(find.textContaining('Test number'), findsOneWidget);
+    expect(isTestNumber('+911000000001'), isTrue);
+    expect(isTestNumber('+911000000000'), isFalse);
+    expect(isTestNumber('+919800000001'), isFalse);
+  });
+
   testWidgets('no number, two numbers and no contact list', (tester) async {
     contacts = [(name: 'Asha', numbers: const [])];
     await open(tester);

@@ -6,7 +6,10 @@ export async function buildScorecard(store, matchId) {
   const match = await store.getMatch(matchId);
   if (!match) return null;
   const inningsRows = await store.listInningsForMatches([matchId]);
-  const allEvents = await store.listEventsForMatches([matchId]);
+  const [allEvents, squads] = await Promise.all([
+    store.listEventsForMatches([matchId]),
+    store.countMatchPlayers([matchId]),
+  ]);
   const activeEvents = allEvents.filter((e) => !e.voided_at);
   const eventsByInnings = new Map();
   for (const ev of activeEvents) {
@@ -25,6 +28,7 @@ export async function buildScorecard(store, matchId) {
         (eventsByInnings.get(inn.id) || []).sort((a, b) => Number(a.seq) - Number(b.seq)),
         match.overs,
         inn.target ?? null,
+        squads.find((row) => row.team_id === inn.batting_team_id)?.players,
       ),
     }));
   return {
@@ -98,7 +102,7 @@ export function registerScoringRoutes(router, { store, requireAuth, audit, now, 
         },
         dedupeKey: `match.completed:${match.id}`,
       });
-      await outbox.drain({ limit: 5 });
+      outbox.kick();
     } catch {
       // Notification delivery must not break the committed response.
     }

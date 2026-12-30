@@ -37,9 +37,17 @@ import { registerPhase8Routes } from './officialsRoutes.js';
 import { createOutboxService } from './outbox.js';
 import { createRegistrationWaitlist } from './registrationWaitlist.js';
 import { registerGroundRoutes } from './grounds.js';
+import { registerTournamentBrowseRoutes } from './tournamentBrowseRoutes.js';
 import { registerBroadcastRoutes } from './broadcastRoutes.js';
 import { registerCommunityRoutes } from './communityRoutes.js';
 import { registerMatchStreamRoutes } from './matchStreamRoutes.js';
+import { registerHighlightRoutes } from './highlightRoutes.js';
+import { registerMessageRoutes } from './messageRoutes.js';
+import { registerMediaRoutes } from './mediaRoutes.js';
+import { createMediaStorage } from './mediaStorage.js';
+import { registerOrganiserRoutes } from './organiserRoutes.js';
+import { registerMatchScoreRoute } from './matchScoreRoute.js';
+import { createViewCounter } from './pageViews.js';
 import {
   hasTournamentPermission,
   resolveTournamentAccess,
@@ -84,6 +92,8 @@ const optionalText = (field, max) => (value) => {
  */
 export function createV1Router({
   store,
+  /** The same store for pages people only look at; see index.js. */
+  watchStore = store,
   secret = process.env.JWT_SECRET || 'dev-secret-change-me',
   env = process.env,
   now = () => Date.now(),
@@ -96,6 +106,7 @@ export function createV1Router({
   otpRandomInt = undefined,
   onScoreCommitted = null,
   onPointsChanged = null,
+  mediaStorage = undefined,
 } = {}) {
   if (!store) throw new Error('createV1Router requires a store');
   const router = express.Router();
@@ -132,9 +143,9 @@ export function createV1Router({
     }),
   );
 
-  const audit = async (req, action, entityType, entityId, detail = {}) => {
+  const auditIn = (target) => async (req, action, entityType, entityId, detail = {}) => {
     try {
-      await store.insertAudit({
+      await target.insertAudit({
         id: newAuditId(),
         actor_user_id: req.user?.sub ?? null,
         action,
@@ -148,6 +159,8 @@ export function createV1Router({
       logger.error?.(`[api/v1] audit write failed for ${action}`, err);
     }
   };
+  const audit = auditIn(store);
+  const watchAudit = auditIn(watchStore);
 
   async function withIdempotency(req, scope, handler) {
     const rawKey = String(req.headers['idempotency-key'] || '').trim();
@@ -233,6 +246,57 @@ export function createV1Router({
 
   registerGroundRoutes(router, { store, requireAuth: sessions.requireAuth, audit, now });
 
+  const views = createViewCounter({ store, now, secret, logger });
+  const organisers = registerOrganiserRoutes(router, {
+    store: watchStore,
+    views,
+    requireAuth: sessions.requireAuth,
+    optionalAuth: sessions.optionalAuth,
+    audit: watchAudit,
+    now,
+  });
+
+  // Before the /tournaments/:id routes below, so "browse" is not read as an id.
+  registerTournamentBrowseRoutes(router, {
+    store: watchStore,
+    requireAuth: sessions.requireAuth,
+    optionalAuth: sessions.optionalAuth,
+    audit: watchAudit,
+    now,
+    env,
+    ratingOf: organisers.ratingOf,
+  });
+
+  registerMessageRoutes(router, { store: watchStore, requireAuth: sessions.requireAuth, audit: watchAudit, now, logger });
+
+  const gallery = registerMediaRoutes(router, {
+    store: watchStore,
+    storage: mediaStorage === undefined ? createMediaStorage({ env, logger }) : mediaStorage,
+    requireAuth: sessions.requireAuth,
+    optionalAuth: sessions.optionalAuth,
+    audit: watchAudit,
+    now,
+    logger,
+  });
+
+  registerMatchScoreRoute(router, { store: watchStore, now });
+
+  // Work nobody waits for; index.js runs it every minute.
+  let lastTidy = 0;
+  router.background = {
+    views,
+    gallery,
+    async sweep() {
+      const tidy = now() - lastTidy > 10 * 60_000;
+      if (tidy) lastTidy = now();
+      const jobs = [outbox.kick(), views.flush()];
+      if (tidy) jobs.push(gallery.cleanUp(), views.prune(), store.pruneMessageRequestLog(now() - 2 * 24 * 60 * 60 * 1000));
+      for (const done of await Promise.allSettled(jobs)) {
+        if (done.status === 'rejected') logger.warn?.(`[background] ${done.reason?.message}`);
+      }
+    },
+  };
+
   registerFixtureRoutes(router, {
     store,
     requireAuth: sessions.requireAuth,
@@ -270,12 +334,21 @@ export function createV1Router({
     secret,
   });
 
+  const highlights = registerHighlightRoutes(router, {
+    store: watchStore,
+    requireAuth: sessions.requireAuth,
+    optionalAuth: sessions.optionalAuth,
+    audit: watchAudit,
+    now,
+  });
+
   registerMatchStreamRoutes(router, {
     store,
     requireAuth: sessions.requireAuth,
     optionalAuth: sessions.optionalAuth,
     audit,
     now,
+    onSaved: highlights.onMatchStreamSaved,
   });
 
   registerCommunityRoutes(router, {

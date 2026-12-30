@@ -332,9 +332,17 @@ class RemoteOfficial {
 }
 
 class ApiException implements Exception {
-  const ApiException(this.message, {this.code = ''});
+  const ApiException(this.message, {this.code = '', this.status = 0});
 
   final String message;
+
+  /// The HTTP status; 0 when there was no answer.
+  final int status;
+
+  /// Worth trying again by itself: no connection, an expired session, too many
+  /// requests or a server that is busy.
+  bool get temporary =>
+      status == 0 || status == 401 || status == 429 || status >= 500;
 
   /// The server's name for the problem, e.g. `STREAM_CHANGED`.
   final String code;
@@ -970,6 +978,7 @@ class ApiClient {
           ? 'Your session has expired. Please sign in again.'
           : serverMessage(res.statusCode, json['error']),
       code: _jsonMap(jsonEncode(json['error']))['code']?.toString() ?? '',
+      status: res.statusCode,
     );
   }
 

@@ -80,7 +80,7 @@ class HighlightEngine {
         );
       }
 
-      if (e.isWicket) {
+      if (e.countsAsWicket) {
         out.add(
           MatchHighlight(
             kind: HighlightKind.wicket,

@@ -11,6 +11,7 @@ import { api, broadcastLiveMatch, broadcastPointsChanged, matchHooks, startRealt
 import { packageBySlug, packageFile, packageAsset, contentTypeFor } from './packages.js';
 import { startStreaming } from './streaming.js';
 import { initDb, one, pool } from './db.js';
+import { sideDb } from './sideDb.js';
 import * as legacyWhatsApp from './whatsapp.js';
 import { replayEngine } from './replay/engine.js';
 import { startReplayBridge } from './replay/bridgeServer.js';
@@ -20,6 +21,7 @@ import { testLoginCode } from './v1/otp.js';
 import { createPgStore } from './v1/store.js';
 import { resolveOutputRedirect } from './v1/broadcastRoutes.js';
 import { packageSecurityHeaders } from './security/headers.js';
+import { createSharePages } from './sharePages.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -73,6 +75,9 @@ app.use(
 // V2 API (versioned, policy-enforced, safe projections). Legacy /api stays
 // mounted below as a compatibility adapter until clients migrate.
 const v1Store = createPgStore();
+// For pages people only look at: it has its own connections (sideDb.js), so
+// scoring and registration never wait for spectators.
+const watchStore = createPgStore(sideDb);
 // Names slow requests in the log. Ids and link tokens are left out.
 app.use('/api', (req, res, next) => {
   const started = Date.now();
@@ -100,6 +105,7 @@ function endsOrReopens(scoreEvent) {
 const v1Router = createV1Router({
   onPointsChanged: (matchIds) => broadcastPointsChanged(matchIds),
   store: v1Store,
+  watchStore,
   // Baileys accounts in the v1 provider console use the legacy WhatsApp
   // socket/QR session (same whatsapp_auth table).
   legacyBaileys: legacyWhatsApp,
@@ -291,10 +297,14 @@ app.get('/.well-known/assetlinks.json', (_req, res) => {
   );
 });
 
-// Public tournament page with web registration fallback (/t/<id>).
-app.get('/t/:id', (_req, res) => {
-  res.sendFile(join(__dirname, '..', 'public', 'tournament.html'));
-});
+// Shared links: the tournament page with web registration (/t/<id>) and the
+// match page (/m/<id>), each with its own title and picture for WhatsApp.
+app.use(
+  createSharePages({
+    store: watchStore,
+    publicBase: String(process.env.PUBLIC_BASE_URL || 'https://ticker.acticossportsandevents.com').replace(/\/+$/, ''),
+  }),
+);
 
 // Other share links copied from the app: /invite/<x>, /p/<handle>.
 // The app owns the data, so these just explain how to open it.
@@ -330,8 +340,10 @@ app.get('/', (_req, res) => {
 });
 
 app.use((err, _req, res, _next) => {
+  // Turned away because too much is going on; see sideDb.js.
+  if (err?.quiet) return res.status(503).json({ error: err.message });
   console.error(err);
-  res.status(500).json({ error: 'internal error' });
+  return res.status(500).json({ error: 'internal error' });
 });
 
 const port = Number(process.env.PORT || 4000);
@@ -365,6 +377,9 @@ try {
   console.log('[boot] server ready');
   if (testLoginCode()) {
     console.log('[otp] TEST LOGIN IS ON: numbers 10000 00001 to 10000 00999 use TEST_LOGIN_CODE');
+    if (String(process.env.APP_ENV || process.env.NODE_ENV || '').toLowerCase().startsWith('prod')) {
+      console.warn('[otp] WARNING: test numbers are allowed on this production server. Remove TEST_LOGIN_IN_PRODUCTION and TEST_LOGIN_CODE after the test.');
+    }
   }
   startRealtime();
   // Waiting list: last date, 24 hour reminder and any missed check.
@@ -380,6 +395,8 @@ try {
       sweeping = false;
     }
   }, 60_000).unref();
+  // Notifications left by a restart, page views, deleted photos.
+  setInterval(() => v1Router.background.sweep(), 60_000).unref();
   startStreaming(console.log);
   // Auto-connect the stored WhatsApp session on hosted (Linux/Render)
   // instances. A Windows dev backend shares the same DATABASE_URL and would

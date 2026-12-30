@@ -829,6 +829,146 @@ export function registerTeamAndTournamentRoutes(
     }),
   );
 
+  /**
+   * The organiser adds a team by hand ("Add manually"): a new team with the
+   * typed player names, entered and approved at once. These players need no
+   * account, so the entry never waits for them. The organiser owns the team.
+   */
+  router.post(
+    '/tournaments/:id/teams/manual',
+    requireAuth,
+    asyncRoute(async (req, res) => {
+      const { row: tournament } = await requireTournamentPermission(
+        req.user,
+        req.params.id,
+        'manage_registrations',
+        'You do not have permission to add teams',
+      );
+      if (tournament.state === 'completed') {
+        throw ApiError.conflict('TOURNAMENT_COMPLETED', 'This tournament has finished');
+      }
+      const body = req.body || {};
+      const name = validateString(body.name, 'name', { min: 2, max: 60 });
+      const shortName = body.shortName
+        ? validateString(body.shortName, 'shortName', { min: 1, max: 6 }).toUpperCase()
+        : name.replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase().padEnd(3, 'X');
+      const color = validateInt(body.color ?? 0x0b6b3a, 'color', { min: 0, max: 0xffffffff });
+      const typed = Array.isArray(body.players) ? body.players : [];
+      if (typed.length < 2) {
+        throw ApiError.validation('Add at least 2 players', { field: 'players' });
+      }
+      if (typed.length > 30) {
+        throw ApiError.validation('A squad can have at most 30 players', { field: 'players' });
+      }
+      const squad = typed.map((player, index) => ({
+        name: validateString(player?.name, `players[${index}].name`, { min: 1, max: 80 }),
+        role: PLAYER_ROLES.includes(player?.role) ? player.role : 'batter',
+      }));
+
+      // The app names the team itself, so a repeated request adds nothing twice.
+      const teamId = body.id === undefined ? rid('t') : clientId(body.id);
+      const known = body.id === undefined ? null : await store.getTeam(teamId);
+      if (known && known.owner_user_id !== req.user.sub) {
+        throw ApiError.conflict('ID_IN_USE', 'Please try again.');
+      }
+      if (known) {
+        const entered = await store.findActiveTournamentRegistration(tournament.id, known.id);
+        if (entered) {
+          return res.json({
+            registration: publicRegistration(
+              { ...entered, team_name: known.name, team_short_name: known.short_name },
+              await store.listRegistrationRoster(entered.id),
+              { canManage: true },
+            ),
+            created: false,
+          });
+        }
+      }
+
+      const capacity = Number(tournament.capacity || 0) || Number(tournament.team_target || 0) || 0;
+      if (capacity > 0 && (await store.listApprovedTeamIds(tournament.id)).length >= capacity) {
+        throw ApiError.conflict('CAPACITY_FULL', 'This tournament already has all its teams', {
+          capacity,
+        });
+      }
+
+      const timestamp = now();
+      let team = known;
+      let playerIds;
+      if (team) {
+        playerIds = (await store.listPlayersByTeam(team.id)).map((p) => p.id);
+      } else {
+        team = await store.createTeam({
+          id: teamId,
+          name,
+          short_name: shortName,
+          color,
+          owner_user_id: req.user.sub,
+          created_at: timestamp,
+        });
+        await store.insertTeamMembership({
+          id: rid('tmem'),
+          team_id: team.id,
+          user_id: req.user.sub,
+          role: 'owner',
+          state: 'active',
+          invited_by: req.user.sub,
+          created_at: timestamp,
+          updated_at: timestamp,
+        });
+        playerIds = [];
+        for (const player of squad) {
+          const row = await store.createPlayer({
+            id: rid('pl'),
+            name: player.name,
+            team_id: team.id,
+            role: player.role,
+            created_at: timestamp,
+          });
+          playerIds.push(row.id);
+        }
+      }
+
+      const entry = await store.createTournamentRegistration(
+        {
+          id: rid('reg'),
+          tournament_id: tournament.id,
+          team_id: team.id,
+          submitted_by: req.user.sub,
+          status: 'submitted',
+          players_required: false,
+          fee_status: 'not_required',
+          note: 'Added by the organiser',
+          created_at: timestamp,
+          completed_at: timestamp,
+        },
+        playerIds,
+      );
+      const approved = await store.approveTournamentRegistration(tournament.id, entry.id, {
+        reviewerId: req.user.sub,
+        timestamp,
+      });
+      if (approved.full) {
+        throw ApiError.conflict('CAPACITY_FULL', 'This tournament already has all its teams', {
+          capacity: approved.capacity,
+        });
+      }
+      if (approved.error) throw ApiError.conflict(approved.error, 'The team could not be added');
+      await audit(req, 'tournament.team_added_manually', 'tournament', tournament.id, {
+        registrationId: entry.id,
+        teamId: team.id,
+      });
+      res.status(201).json({
+        registration: publicRegistration(
+          { ...approved.registration, team_name: team.name, team_short_name: team.short_name },
+          await store.listRegistrationRoster(entry.id),
+          { canManage: true },
+        ),
+        created: true,
+      });
+    }),
+  );
+
   router.get(
     '/tournaments/:id/teams',
     asyncRoute(async (req, res) => {

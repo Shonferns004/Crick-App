@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { computeInnings } from '../score.js';
+import { chaseResult, computeInnings } from '../score.js';
 import { ApiError, validateInt } from './http.js';
-import { currentScorer, matchAccess } from './matchAccess.js';
+import { CONSOLE_DEVICE, currentScorer, matchAccess } from './matchAccess.js';
 import { isAdmin } from './policy.js';
 
 const EXTRA_ALIASES = {
@@ -183,10 +183,16 @@ export function createScoringService({ store, env = process.env, now = () => Dat
     if (result.error === 'MATCH_NOT_FOUND') throw ApiError.notFound('Match not found');
     if (result.held) {
       const mine = result.scorerUserId === user.sub;
-      const name = mine ? '' : (await store.findUserById(result.scorerUserId))?.name || 'Another scorer';
+      const onPanel = result.deviceId === CONSOLE_DEVICE;
+      const name = mine || onPanel ? '' : (await store.findUserById(result.scorerUserId))?.name || 'Another scorer';
+      const message = onPanel
+        ? 'This match is being scored from the admin panel.'
+        : mine
+          ? 'You are scoring this match on another phone.'
+          : `${name} is scoring this match.`;
       throw ApiError.conflict(
         'LEASE_HELD',
-        mine ? 'You are scoring this match on another phone.' : `${name} is scoring this match.`,
+        message,
         {
           leaseExpiresAt: result.leaseExpiresAt,
           epoch: result.epoch,
@@ -303,6 +309,13 @@ export function createScoringService({ store, env = process.env, now = () => Dat
           if (!currentInnings) {
             throw ApiError.conflict('INNINGS_REQUIRED', 'Match has no innings to score');
           }
+          if (['completed', 'abandoned'].includes(match.status)) {
+            throw ApiError.conflict('MATCH_FINISHED', 'This match has finished.');
+          }
+          const squad = await tx.countSquad(currentInnings.batting_team_id);
+          if (computeInnings(activeEvents, match.overs, currentInnings.target, squad).complete) {
+            throw ApiError.conflict('INNINGS_OVER', 'This innings is over.');
+          }
           const normalized = normalizeDelivery(payload);
           const seq = (await tx.getMaxSeq(currentInnings.id)) + 1;
           const inserted = await tx.insertEvent({
@@ -314,7 +327,7 @@ export function createScoringService({ store, env = process.env, now = () => Dat
           });
           eventRow = publicEvent(inserted);
           const nextEvents = [...activeEvents, inserted];
-          const score = computeInnings(nextEvents, match.overs, currentInnings.target);
+          const score = computeInnings(nextEvents, match.overs, currentInnings.target, squad);
           result = {
             revision: newRevision,
             inningsId: currentInnings.id,
@@ -340,13 +353,12 @@ export function createScoringService({ store, env = process.env, now = () => Dat
               const first = inningsList.find((i) => Number(i.number) === 1);
               const firstShort = first ? (await tx.getTeamShort(first.batting_team_id))?.short_name : null;
               const batShort = (await tx.getTeamShort(currentInnings.batting_team_id))?.short_name;
-              let resultText;
-              if (currentInnings.target != null && score.runs >= currentInnings.target) {
-                resultText = `${batShort || 'Chasing side'} won`;
-              } else {
-                const margin = Math.max(0, (Number(currentInnings.target ?? 1) - 1) - score.runs);
-                resultText = `${firstShort || 'Batting side'} won by ${margin} run${margin === 1 ? '' : 's'}`;
-              }
+              const resultText = chaseResult({
+                runs: score.runs,
+                target: currentInnings.target,
+                chasing: batShort,
+                defending: firstShort,
+              });
               matchUpdate.status = 'completed';
               matchUpdate.resultText = resultText;
               matchUpdate.completedAt = timestamp;
@@ -371,7 +383,9 @@ export function createScoringService({ store, env = process.env, now = () => Dat
           if (!last) throw ApiError.conflict('NOTHING_TO_UNDO', 'There is no delivery to undo');
           await tx.voidEvent(last.id, timestamp, commandId);
           const remaining = targetEvents.slice(0, -1);
-          const score = computeInnings(remaining, match.overs, targetInnings.target);
+          const score = computeInnings(
+            remaining, match.overs, targetInnings.target, await tx.countSquad(targetInnings.batting_team_id),
+          );
           const wasCompleted = match.status === 'completed';
           if (wasCompleted) {
             matchUpdate.status = 'live';
@@ -426,7 +440,9 @@ export function createScoringService({ store, env = process.env, now = () => Dat
           let score = null;
           if (currentInnings) {
             const refreshed = await tx.getEvents(currentInnings.id);
-            score = computeInnings(refreshed, match.overs, currentInnings.target);
+            score = computeInnings(
+              refreshed, match.overs, currentInnings.target, await tx.countSquad(currentInnings.batting_team_id),
+            );
           }
           result = {
             revision: newRevision,

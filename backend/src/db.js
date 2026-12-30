@@ -39,20 +39,35 @@ class SteadyPool extends Pool {
   }
 }
 
-export const pool = new SteadyPool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: String(process.env.PGSSL ?? '1') === '0' ? false : { rejectUnauthorized: false },
-  max: Number(process.env.PG_POOL ?? 5),
-  // Opening a connection is the slow part, so ready ones are kept.
-  idleTimeoutMillis: 10 * 60_000,
-  keepAlive: true,
-  // Give up on a stuck connection early and open another one.
-  connectionTimeoutMillis: 5_000,
-});
+function createPool(max) {
+  const created = new SteadyPool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: String(process.env.PGSSL ?? '1') === '0' ? false : { rejectUnauthorized: false },
+    max,
+    // Opening a connection is the slow part, so ready ones are kept.
+    idleTimeoutMillis: 10 * 60_000,
+    keepAlive: true,
+    // Give up on a stuck connection early and open another one.
+    connectionTimeoutMillis: 5_000,
+  });
+  // A connection that drops while idle is replaced on the next request. Without
+  // this listener Node would stop the whole server.
+  created.on('error', (err) => console.warn('[db] idle connection closed:', err.message));
+  return created;
+}
 
-// A connection that drops while idle is replaced on the next request. Without
-// this listener Node would stop the whole server.
-pool.on('error', (err) => console.warn('[db] idle connection closed:', err.message));
+// Supabase's transaction pooler (port 6543) shares its database connections
+// between many clients. On port 5432 every connection opened here takes one of
+// about 15, also those of a second server on the same database.
+const sharedPooler = /:6543(\/|$|\?)/.test(process.env.DATABASE_URL);
+
+/** Scoring, registration and sign-in. */
+export const pool = createPool(Number(process.env.PG_POOL || (sharedPooler ? 15 : 8)));
+
+/** Messages, gallery, highlights and views; see sideDb.js. Opened when first used. */
+export const sidePool = createPool(Number(process.env.PG_SIDE_POOL || (sharedPooler ? 40 : 4)));
+
+export const closeDb = () => Promise.all([pool.end(), sidePool.end()]);
 
 export const q = (text, params) => pool.query(text, params);
 export const one = async (text, params) => (await pool.query(text, params)).rows[0] ?? null;

@@ -1,3 +1,5 @@
+import { countsAsWicket } from './score.js';
+
 /**
  * Our own MVP scoring engine.
  *
@@ -198,7 +200,7 @@ export function computeMatchMvp({
       const total = bat + Number(event.extra_runs || 0);
       runs += total;
       if (isLegal(event)) legalBalls += 1;
-      if (event.is_wicket) wickets += 1;
+      if (countsAsWicket(event)) wickets += 1;
 
       const next = winProbabilityFor({
         inningsNumber: inn.number,
@@ -224,6 +226,8 @@ export function computeMatchMvp({
       if (bat === 6) {
         batterSixes.set(event.batter_id, (batterSixes.get(event.batter_id) || 0) + 1);
       }
+      // Someone who retired hurt earlier may be batting again.
+      batterOut.delete(event.batter_id);
       if (event.is_wicket) {
         const dismissed = event.dismissed_player_id || event.batter_id;
         batterOut.set(dismissed, true);

@@ -18,10 +18,19 @@ export const OTP_POLICY_DEFAULTS = Object.freeze({
  */
 export const isTestPhone = (phone) => /^\+911000000(?!000)\d{3}$/.test(String(phone || ''));
 
+/**
+ * Resend wait and hourly limits are off unless OTP_LIMITS=1 (owner request,
+ * 30 Dec 2026: off while the app is being tested). Turn on before launch.
+ */
+export const otpLimitsOn = (env = process.env) => String(env.OTP_LIMITS || '').trim() === '1';
+
 /** The fixed code for test numbers, or '' when test logins are off. */
 export function testLoginCode(env = process.env) {
   const code = String(env.TEST_LOGIN_CODE || '').trim();
-  return !isProduction(env) && /^\d{6}$/.test(code) ? code : '';
+  // A live server allows test numbers only when told so, for a test round.
+  // Test numbers (+91 10000 00001-00999) can never be a real person's phone.
+  const allowed = !isProduction(env) || String(env.TEST_LOGIN_IN_PRODUCTION || '').trim() === '1';
+  return allowed && /^\d{6}$/.test(code) ? code : '';
 }
 
 const clampInt = (value, fallback, min, max) => {
@@ -157,8 +166,9 @@ export function createOtpService({
     }
     const timestamp = now();
     const testCode = isTestPhone(normalized) ? testLoginCode(env) : '';
+    const limited = otpLimitsOn(env) && !testCode;
     // Test numbers never get a message, so they are not limited.
-    if (!testCode) await checkLimits(normalized, ipHash, policy, timestamp);
+    if (limited) await checkLimits(normalized, ipHash, policy, timestamp);
     const code = testCode || String(randomInt(0, 10 ** 6)).padStart(6, '0');
     const challengeId = `otp_${randomBytes(12).toString('hex')}`;
     const challenge = {
@@ -167,7 +177,7 @@ export function createOtpService({
       purpose,
       digest: digestFor(challengeId, code),
       expires_at: timestamp + policy.ttlSeconds * 1000,
-      resend_available_at: testCode ? timestamp : timestamp + policy.resendSeconds * 1000,
+      resend_available_at: limited ? timestamp + policy.resendSeconds * 1000 : timestamp,
       attempts: 0,
       max_attempts: policy.maxAttempts,
       created_at: timestamp,
@@ -254,7 +264,7 @@ export function createOtpService({
       throw new ApiError(400, 'OTP_INVALID', 'This code request is no longer valid. Request a new code.');
     }
     const wait = Math.ceil((Number(existing.resend_available_at || 0) - now()) / 1000);
-    if (wait > 0 && !(isTestPhone(existing.phone_e164) && testLoginCode(env))) {
+    if (wait > 0 && otpLimitsOn(env) && !(isTestPhone(existing.phone_e164) && testLoginCode(env))) {
       throw waitFor(wait);
     }
     return request({ phone: existing.phone_e164, ipHash, purpose: existing.purpose });

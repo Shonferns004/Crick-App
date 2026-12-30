@@ -1,6 +1,7 @@
 import 'package:actiscore/ui/floating_tab_bar.dart';
 import 'package:actiscore/ui/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Future<void> _pumpBar(
@@ -53,6 +54,24 @@ void main() {
     expect(tester.takeException(), isNull);
     for (final tab in kFloatingTabs) {
       expect(find.text(tab.label), findsOneWidget, reason: tab.label);
+    }
+  });
+
+  testWidgets('labels are whole on narrow phones', (tester) async {
+    for (final width in [320.0, 360.0]) {
+      await _pumpBar(tester, width: width);
+
+      expect(tester.takeException(), isNull);
+      var end = 0.0;
+      for (final tab in kFloatingTabs) {
+        final label = find.text(tab.label);
+        final cut = tester.renderObject<RenderParagraph>(label);
+        expect(cut.didExceedMaxLines, isFalse, reason: tab.label);
+        final place = tester.getRect(label);
+        expect(place.left, greaterThan(end), reason: tab.label);
+        end = place.right;
+      }
+      expect(end, lessThan(width));
     }
   });
 

@@ -19,6 +19,9 @@ export async function matchAccess({ store, user, match }) {
   return { canScore: canManage || hasTournamentPermission(access, 'score_matches'), canManage };
 }
 
+/** Stands in for a phone's device id while the admin panel scores a match. */
+export const CONSOLE_DEVICE = 'console';
+
 const TRUST_MS = 60_000;
 const scorers = new Map();
 

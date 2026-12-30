@@ -1,3 +1,5 @@
+import { countsAsWicket } from './score.js';
+
 /**
  * Match notes: a readable story of the match generated from the ball log.
  *
@@ -79,15 +81,17 @@ function inningsStats(events) {
     if (isLegal(event)) partnershipBalls += 1;
 
     if (event.is_wicket) {
-      wickets += 1;
-      wicketsLog.push({
-        number: wickets,
-        runs: partnershipRuns,
-        balls: partnershipBalls,
-        first: { id: event.dismissed_player_id || event.batter_id, ...striker },
-        second: lastWicket.second,
-        extras,
-      });
+      if (countsAsWicket(event)) {
+        wickets += 1;
+        wicketsLog.push({
+          number: wickets,
+          runs: partnershipRuns,
+          balls: partnershipBalls,
+          first: { id: event.dismissed_player_id || event.batter_id, ...striker },
+          second: lastWicket.second,
+          extras,
+        });
+      }
       partnershipRuns = 0;
       partnershipBalls = 0;
     }

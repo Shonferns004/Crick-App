@@ -226,4 +226,124 @@ void main() {
     expect(s.batters['bat1']!.runs, 5);
     expect(s.batters['bat1']!.balls, 2);
   });
+
+  group('strike', () {
+    String? strikerAfter({int runs = 0, int extras = 0, ExtraType type = ExtraType.none}) => engine
+        .compute(
+          innings: innings(),
+          battingOrder: order,
+          events: [ball(seq: 1, runs: runs, extras: extras, type: type)],
+          oversLimit: 20,
+        )
+        .strikerId;
+
+    test('a wide or no-ball keeps the strike unless the batters ran', () {
+      expect(strikerAfter(extras: 1, type: ExtraType.wide), 'bat1');
+      expect(strikerAfter(extras: 2, type: ExtraType.wide), 'bat2');
+      expect(strikerAfter(extras: 5, type: ExtraType.wide), 'bat1');
+      expect(strikerAfter(extras: 1, type: ExtraType.noBall), 'bat1');
+      expect(strikerAfter(runs: 1, extras: 1, type: ExtraType.noBall), 'bat2');
+      expect(strikerAfter(runs: 4, extras: 1, type: ExtraType.noBall), 'bat1');
+    });
+
+    test('runs, byes and leg byes still change it', () {
+      expect(strikerAfter(runs: 1), 'bat2');
+      expect(strikerAfter(runs: 2), 'bat1');
+      expect(strikerAfter(extras: 1, type: ExtraType.bye), 'bat2');
+      expect(strikerAfter(extras: 3, type: ExtraType.legBye), 'bat2');
+      expect(strikerAfter(extras: 5, type: ExtraType.penalty), 'bat1');
+    });
+  });
+
+  group('retired hurt', () {
+    InningsState play(List<BallEvent> events, {int players = 11}) =>
+        engine.compute(
+          innings: innings(),
+          battingOrder: order.take(players).toList(),
+          events: events,
+          oversLimit: 20,
+        );
+    BallEvent hurt(int seq, String batter, String partner) => ball(
+      seq: seq,
+      batter: batter,
+      nonStriker: partner,
+      wicket: WicketType.retiredHurt,
+      dismissed: batter,
+    );
+    BallEvent out(int seq, String batter, String partner) => ball(
+      seq: seq,
+      batter: batter,
+      nonStriker: partner,
+      wicket: WicketType.bowled,
+      dismissed: batter,
+    );
+
+    test('brings in the next batter without a wicket', () {
+      final state = play([ball(seq: 1, runs: 4), hurt(2, 'bat1', 'bat2')]);
+      expect(state.wickets, 0);
+      expect(state.fallOfWickets, isEmpty);
+      expect(state.bowlers['bowl1']!.wickets, 0);
+      expect(state.strikerId, 'bat3');
+      expect(state.nonStrikerId, 'bat2');
+      final batter = state.batters['bat1']!;
+      expect(batter.isOut, isFalse);
+      expect(batter.retiredHurt, isTrue);
+      expect(batter.atCrease, isFalse);
+      expect(batter.dismissal, 'Retired hurt');
+      expect(state.yetToBat, isNot(contains('bat1')));
+      expect(state.partnershipRuns, 0);
+      expect(hurt(2, 'bat1', 'bat2').display, '•');
+    });
+
+    test('they return when nobody else is left, and can then be out', () {
+      final events = [
+        hurt(1, 'bat1', 'bat2'),
+        out(2, 'bat3', 'bat2'),
+        out(3, 'bat4', 'bat2'),
+      ];
+      var state = play(events.sublist(0, 2), players: 4);
+      expect(state.strikerId, 'bat4', reason: 'bat4 has not batted yet');
+      state = play(events, players: 4);
+      expect(state.isComplete, isFalse);
+      expect(state.wickets, 2);
+      expect(state.strikerId, 'bat1');
+      state = play([...events, ball(seq: 4, runs: 2)], players: 4);
+      expect(state.batters['bat1']!.retiredHurt, isFalse);
+      expect(state.batters['bat1']!.dismissal, isEmpty);
+      state = play([...events, out(4, 'bat1', 'bat2')], players: 4);
+      expect(state.isComplete, isTrue);
+      expect(state.completionReason, 'all out');
+      expect(state.wickets, 3);
+    });
+
+    test('ends the innings when nobody can replace them', () {
+      final state = play([
+        out(1, 'bat1', 'bat2'),
+        out(2, 'bat3', 'bat2'),
+        hurt(3, 'bat4', 'bat2'),
+      ], players: 4);
+      expect(state.isComplete, isTrue);
+      expect(state.wickets, 2);
+    });
+  });
+
+  test('openers other than the first two in the order', () {
+    final state = engine.compute(
+      innings: innings(),
+      battingOrder: order,
+      events: [
+        ball(seq: 1, batter: 'bat3', nonStriker: 'bat4'),
+        ball(
+          seq: 2,
+          batter: 'bat3',
+          nonStriker: 'bat4',
+          wicket: WicketType.bowled,
+          dismissed: 'bat3',
+        ),
+      ],
+      oversLimit: 20,
+    );
+    expect(state.strikerId, 'bat1');
+    expect(state.yetToBat, contains('bat2'));
+  });
 }

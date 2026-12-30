@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/api_client.dart';
 import '../state/app_state.dart';
+import 'app_link.dart';
 import 'theme.dart';
 
 /// Read-only public surface for guests. No protected operations are available
@@ -15,6 +16,24 @@ class GuestBrowseScreen extends StatefulWidget {
 
 class _GuestBrowseScreenState extends State<GuestBrowseScreen> {
   late Future<List<RemoteLive>> _live;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Runs again whenever the app state changes, also for a link tapped while
+    // the app is open.
+    final state = AppScope.of(context);
+    final route = state.pendingRoute;
+    // Invitations need an account; they wait for the sign-in.
+    if (route == null || route.startsWith('/invite')) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || state.pendingRoute != route) return;
+      state.consumePendingRoute();
+      final page = pageForLink(route);
+      if (page == null) return;
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+    });
+  }
 
   @override
   void initState() {

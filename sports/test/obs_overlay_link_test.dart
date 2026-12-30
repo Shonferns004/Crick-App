@@ -21,10 +21,28 @@ const _match = RemoteMatchOption(
   teamBShort: 'UCS',
 );
 
+const _packages = <RemoteOverlayPackage>[
+  RemoteOverlayPackage(
+    id: 'pkg-a',
+    name: 'Neon Strike',
+    slug: 'neon-strike',
+    version: '1.0.0',
+    graphics: <RemoteOverlayGraphic>[
+      RemoteOverlayGraphic(
+        key: 'scoreboard',
+        name: 'Main scoreboard',
+        file: 'scoreboard/index.html',
+      ),
+    ],
+  ),
+];
+
 void main() {
-  testWidgets('all imported overlay packages are listed', (tester) async {
+  testWidgets('only the OBS link: no package list, intro or ticker controls', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
-    await tester.binding.setSurfaceSize(const Size(430, 900));
+    await tester.binding.setSurfaceSize(const Size(430, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     await tester.pumpWidget(
@@ -34,34 +52,57 @@ void main() {
           theme: AppTheme.build(),
           home: const ObsOverlayScreen(
             match: _match,
-            packages: <RemoteOverlayPackage>[
-              RemoteOverlayPackage(
-                id: 'pkg-a',
-                name: 'Neon Strike',
-                slug: 'neon-strike',
-                version: '1.0.0',
-                graphics: <RemoteOverlayGraphic>[
-                  RemoteOverlayGraphic(
-                    key: 'scoreboard',
-                    name: 'Main scoreboard',
-                    file: 'scoreboard/index.html',
-                  ),
-                ],
-              ),
-              RemoteOverlayPackage(
-                id: 'pkg-b',
-                name: 'Stadium Edge',
-                slug: 'stadium-edge',
-                version: '2.0.0',
-                graphics: <RemoteOverlayGraphic>[
-                  RemoteOverlayGraphic(
-                    key: 'ticker',
-                    name: 'Neon Ticker',
-                    file: 'ticker/index.html',
-                  ),
-                ],
-              ),
+            packages: _packages,
+            tickers: <RemoteTicker>[
+              RemoteTicker(id: 't1', text: 'LIO 33/1 (1.3) vs EAG', kind: 'score'),
             ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Single OBS link'), findsOneWidget);
+    expect(find.text('Shows on its own'), findsOneWidget);
+    expect(find.textContaining('OBS theme'), findsNothing);
+    expect(find.textContaining('Theme:'), findsNothing);
+    expect(find.text('Overlay packages'), findsNothing);
+    expect(find.text('Team intro'), findsNothing);
+    expect(find.text('Ticker'), findsNothing);
+    expect(find.text('Add to OBS'), findsNothing);
+    expect(find.text('Main scoreboard'), findsNothing);
+    expect(find.textContaining('LIO 33/1'), findsNothing);
+  });
+
+  testWidgets('a match with a theme gets the theme link', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.binding.setSurfaceSize(const Size(430, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    const themed = RemoteMatchOption(
+      matchId: 'abc-123-match',
+      status: 'live',
+      venue: 'Mumbai',
+      overs: 20,
+      tournament: 'ActiScore League',
+      overlaySlug: 'neon-strike',
+      overlayName: 'Neon Strike',
+      teamAName: 'Shon11',
+      teamAShort: 'SHO',
+      teamBName: 'Ucs 12 A',
+      teamBShort: 'UCS',
+    );
+
+    await tester.pumpWidget(
+      AppScope(
+        state: AppState(CricketRepository()),
+        child: MaterialApp(
+          theme: AppTheme.build(),
+          home: const ObsOverlayScreen(
+            match: themed,
+            packages: _packages,
             tickers: <RemoteTicker>[],
           ),
         ),
@@ -70,21 +111,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
 
-    final title = find.text('Overlay packages');
-    await tester.scrollUntilVisible(
-      title,
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(find.text('Neon Strike · v1.0.0'), findsOneWidget);
-
-    await tester.tap(find.text('Neon Strike · v1.0.0'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(find.text('Stadium Edge · v2.0.0'), findsWidgets);
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('/neon-strike/abc-123-match'), findsOneWidget);
+    expect(find.textContaining('NEON STRIKE'), findsOneWidget);
   });
 
   testWidgets('OBS link is compact and shows the match id', (tester) async {

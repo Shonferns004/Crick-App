@@ -77,7 +77,7 @@ export function errorHandler(log = console) {
         : DEFAULT_CODES[status] || (status === 500 ? 'INTERNAL_ERROR' : 'ERROR');
     const message =
       status >= 500 && !isApiError ? 'Internal server error' : err?.message || 'Request failed';
-    if (status >= 500) {
+    if (status >= 500 && !err.quiet) {
       log.error?.(`[api/v1] ${req.method} ${req.originalUrl} → ${status} (${req.id})`, err);
     }
     res.status(status).json({

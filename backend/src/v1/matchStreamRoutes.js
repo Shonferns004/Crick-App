@@ -45,7 +45,7 @@ export const publicStream = (row, at) => ({
 });
 
 /** The video people can watch for one match. (/matches/:id/stream is the live score feed.) */
-export function registerMatchStreamRoutes(router, { store, requireAuth, optionalAuth, audit, now }) {
+export function registerMatchStreamRoutes(router, { store, requireAuth, optionalAuth, audit, now, onSaved = null }) {
   const loadMatch = async (id) => {
     const match = await store.getMatch(String(id));
     if (!match) throw ApiError.notFound('Match not found');
@@ -119,9 +119,16 @@ export function registerMatchStreamRoutes(router, { store, requireAuth, optional
           stream: latest ? publicStream(latest, now()) : null,
         });
       }
+      const videoId = youtubeVideoId(row.playback_url);
+      await onSaved?.({
+        matchId: match.id,
+        youtubeId: videoId,
+        wentLive: state === 'live' && (current?.status !== 'live' || current.playback_url !== row.playback_url),
+        userId: req.user.sub,
+      });
       await audit(req, 'match.stream_saved', 'match', match.id, {
         streamId: row.id,
-        videoId: youtubeVideoId(row.playback_url),
+        videoId,
         previousVideoId: current ? youtubeVideoId(current.playback_url) : null,
         state,
         version: Number(row.version),

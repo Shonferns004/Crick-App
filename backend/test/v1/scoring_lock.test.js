@@ -92,3 +92,16 @@ test('a scorer who is removed cannot score any more', async (tctx) => {
   store.__state.tournamentMembers[0].status = 'removed';
   assert.equal((await lease('raj', 'cupmatch', 'raj-phone')).status, 403);
 });
+
+test('a match scored in the admin panel says so, and its organiser can take it back', async (tctx) => {
+  const { lease, store, clock } = await setup(tctx);
+  await lease('raj', 'cupmatch', 'raj-phone');
+  Object.assign(store.__state.scoreLeases.cupmatch, { device_id: 'console', epoch: 2, lease_expires_at: clock.at + 60_000 });
+  const held = await lease('raj', 'cupmatch', 'raj-phone');
+  assert.equal(held.status, 409);
+  assert.equal(held.body.error.message, 'This match is being scored from the admin panel.');
+  assert.equal(held.body.error.details.canTakeOver, true);
+  const back = await lease('raj', 'cupmatch', 'raj-phone', true);
+  assert.equal(back.body.lease.epoch, 3);
+  assert.equal(back.body.resumed, false, 'the phone loads the balls of the panel first');
+});

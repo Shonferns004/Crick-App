@@ -49,6 +49,37 @@ function PanelHeader({ title, sub, admin, onRefresh, onSignOut, loading }) {
 
 /* ------------------------------------------------------------ moderation */
 
+const REPORT_LABEL = { conversation: 'Chat', media: 'Photo', review: 'Organiser review' };
+const CAN_HIDE = new Set(['post', 'comment', 'media', 'review']);
+
+/** What was reported: the last chat messages, the photo or the review. */
+function ReportContext({ context }) {
+  if (!context) return null;
+  const about = [context.tournament, context.reportedName && `Reported: ${context.reportedName}`].filter(Boolean).join(' · ');
+  const image = context.thumbUrl || context.url;
+  return (
+    <div className="small" style={{ marginTop: 6, maxWidth: 360, overflowWrap: 'anywhere' }}>
+      {about && <div className="muted">{about}</div>}
+      {/^https?:\/\//.test(image || '') && (
+        <a href={context.url || image} target="_blank" rel="noreferrer">
+          <img src={image} alt="Reported" loading="lazy" style={{ width: 120, height: 90, objectFit: 'cover', borderRadius: 8, marginTop: 4 }} />
+        </a>
+      )}
+      {context.caption && <div>{context.caption}</div>}
+      {context.rating && <div>{context.rating} / 5</div>}
+      {context.text && <div>{context.text}</div>}
+      {context.messages?.length > 0 && (
+        <details>
+          <summary>Last {context.messages.length} messages</summary>
+          {context.messages.map((m, i) => (
+            <div key={i}><strong>{m.from === 'reported' ? context.reportedName || 'Reported' : 'Reporter'}:</strong> {m.text}</div>
+          ))}
+        </details>
+      )}
+    </div>
+  );
+}
+
 export function ModerationTab({ base, notify }) {
   const ui = useAdminV2(base, notify);
   const [status, setStatus] = useState('open');
@@ -100,7 +131,7 @@ export function ModerationTab({ base, notify }) {
       <section className="panel">
         <PanelHeader
           title="Community moderation"
-          sub="Review user reports and hide offending posts or comments."
+          sub="Review user reports on posts, comments, photos, reviews and chats."
           admin={ui.admin}
           onRefresh={load}
           onSignOut={ui.signOut}
@@ -142,13 +173,18 @@ export function ModerationTab({ base, notify }) {
                   {items.map((r) => (
                     <tr key={r.id}>
                       <td className="muted small tabular">{fmtDate(r.createdAt)}</td>
-                      <td className="mono small">{r.entityType}:{r.entityId}</td>
+                      <td className="small">
+                        {REPORT_LABEL[r.entityType] || <span className="mono">{r.entityType}:{r.entityId}</span>}
+                        <ReportContext context={r.context} />
+                      </td>
                       <td className="small">{r.reason || '—'}</td>
                       <td><span className={`badge ${r.status === 'open' ? 'setup' : 'completed'}`}>{r.status}</span></td>
                       <td>
                         <div className="page-actions" style={{ flexWrap: 'wrap' }}>
                           <button className="btn" disabled={busy === r.id} onClick={() => act(r, 'resolved', false)}>Resolve</button>
-                          <button className="btn btn-danger" disabled={busy === r.id} onClick={() => act(r, 'resolved', true)}>Resolve &amp; hide</button>
+                          {CAN_HIDE.has(r.entityType) && (
+                            <button className="btn btn-danger" disabled={busy === r.id} onClick={() => act(r, 'resolved', true)}>Resolve &amp; hide</button>
+                          )}
                           <button className="btn" disabled={busy === r.id} onClick={() => act(r, 'dismissed', false)}>Dismiss</button>
                         </div>
                       </td>

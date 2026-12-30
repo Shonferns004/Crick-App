@@ -24,23 +24,29 @@ class _LiveStripState extends State<LiveStrip> {
   List<RemoteLive> _matches = [];
   Timer? _timer;
   bool _visible = false;
+
+  /// False while another tab or page covers this one: nothing is fetched then.
+  bool _onScreen = false;
   int _seenRevision = -1;
 
   @override
   void initState() {
     super.initState();
-    _refresh();
-    _timer = Timer.periodic(const Duration(seconds: 10), (_) => _refresh());
+    _timer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (_onScreen && appInFront()) _refresh();
+    });
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final revision = AppScope.of(context).backendRevision;
-    if (revision != _seenRevision) {
+    final onScreen = TickerMode.valuesOf(context).enabled;
+    if (onScreen && (!_onScreen || revision != _seenRevision)) {
       _seenRevision = revision;
       _refresh();
     }
+    _onScreen = onScreen;
   }
 
   @override

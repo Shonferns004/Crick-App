@@ -3,8 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../data/api.dart';
+import '../data/api_client.dart';
+import '../data/friendly_error.dart';
+import '../data/shared_link.dart';
 import '../state/app_state.dart';
+import '../state/unread.dart';
 import 'blocked_accounts_screen.dart';
 import 'coming_soon.dart';
 import 'connections_screen.dart';
@@ -13,6 +16,7 @@ import 'discover_screen.dart';
 import 'discovery_settings_screen.dart';
 import 'edit_profile_sheet.dart';
 import 'groups_screen.dart';
+import 'messages_screen.dart';
 import 'notifications_screen.dart';
 import 'player_performance_screen.dart';
 import 'pro_screen.dart';
@@ -621,6 +625,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
             'Clubs',
             () => _push(context, const TeamsScreen()),
           ),
+          if (state.isLoggedIn)
+            ValueListenableBuilder(
+              valueListenable: unread,
+              builder: (context, count, _) => _tile(
+                context,
+                Icons.chat_bubble_rounded,
+                'Messages',
+                () => _push(context, const MessagesScreen()),
+                trailing: count.messages + count.requests == 0
+                    ? null
+                    : CountBadge(count.messages + count.requests),
+              ),
+            ),
         ]),
         const SizedBox(height: 12),
         _menuGroup([
@@ -1292,7 +1309,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _shareApp(BuildContext context, AppState state) async {
     final link =
-        '$kPublicBaseUrl/invite/${Uri.encodeComponent(state.userName)}';
+        publicLink('/invite/${Uri.encodeComponent(state.userName)}');
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -1651,6 +1668,10 @@ class _NotificationSettingsScreenState
   bool _matchAlerts = true;
   bool _community = true;
   bool _offers = false;
+
+  /// Kept on the server, which writes these notifications; null until known.
+  bool? _messages;
+  Map<String, dynamic> _categories = const {};
   bool _loaded = false;
 
   @override
@@ -1669,6 +1690,32 @@ class _NotificationSettingsScreenState
       _community = prefs.getBool('notify_community') ?? true;
       _offers = prefs.getBool('notify_offers') ?? false;
     });
+    try {
+      final json = await ApiClient().v1('GET', '/me/notification-preferences');
+      final saved = (json['preferences'] as Map)['categories'];
+      if (!mounted) return;
+      setState(() {
+        _categories = saved is Map ? Map<String, dynamic>.from(saved) : {};
+        _messages = _categories['messages'] != false;
+      });
+    } catch (_) {
+      // The switch stays off limits without a connection.
+    }
+  }
+
+  Future<void> _saveMessages(bool value) async {
+    setState(() => _messages = value);
+    try {
+      await ApiClient().v1('PATCH', '/me/notification-preferences', {
+        'categories': {..._categories, 'messages': value},
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _messages = !value);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendlyError(error))),
+      );
+    }
   }
 
   Future<void> _save(String key, bool value) async {
@@ -1690,6 +1737,12 @@ class _NotificationSettingsScreenState
             },
             title: const Text('Match alerts'),
             subtitle: const Text('Live scores, wickets and results'),
+          ),
+          SwitchListTile(
+            value: _messages ?? true,
+            onChanged: _messages == null ? null : _saveMessages,
+            title: const Text('Messages'),
+            subtitle: const Text('Message requests and new messages'),
           ),
           SwitchListTile(
             value: _community,

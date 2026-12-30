@@ -12,8 +12,9 @@ import '../data/match_video.dart';
 const _appIdentity = 'https://com.actiscore.acticos';
 
 /// Page with YouTube's own player. [videoId] has been checked by
-/// [youtubeVideoId], so it cannot carry any markup.
-String youtubePlayerPage(String videoId) =>
+/// [youtubeVideoId], so it cannot carry any markup. [start] and [end] are
+/// seconds: only that part plays.
+String youtubePlayerPage(String videoId, {int? start, int? end}) =>
     '''
 <!DOCTYPE html><html><head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -25,7 +26,7 @@ var player;
 function onYouTubeIframeAPIReady() {
   player = new YT.Player('player', {
     width: '100%', height: '100%', videoId: '$videoId',
-    playerVars: { playsinline: 1, rel: 0, fs: 0, origin: '$_appIdentity' },
+    playerVars: { playsinline: 1, rel: 0, fs: 0,${start == null ? '' : ' start: $start,'}${end == null ? '' : ' end: $end,'} origin: '$_appIdentity' },
     events: {
       onReady: function () { tell('ready'); },
       onError: function (e) { tell('error:' + e.data); }
@@ -43,9 +44,13 @@ String youtubeProblem(String code) => switch (code) {
 };
 
 /// Opens the YouTube app or the browser; copies the link when neither works.
-Future<void> openInYouTube(BuildContext context, String videoId) async {
+Future<void> openInYouTube(
+  BuildContext context,
+  String videoId, [
+  int startSeconds = 0,
+]) async {
   final messenger = ScaffoldMessenger.of(context);
-  final url = youtubeWatchUrl(videoId);
+  final url = youtubeWatchUrl(videoId, startSeconds);
   var opened = false;
   try {
     opened = await launchUrl(
@@ -62,15 +67,52 @@ Future<void> openInYouTube(BuildContext context, String videoId) async {
   );
 }
 
+/// Asks the player on screen where it is, and moves it.
+class YouTubeSeeker {
+  WebViewController? _web;
+
+  /// The second that is showing now; null while there is no player.
+  Future<int?> position() async {
+    try {
+      final at = await _web?.runJavaScriptReturningResult(
+        'player && player.getCurrentTime ? player.getCurrentTime() : -1',
+      );
+      final seconds = num.tryParse('$at') ?? -1;
+      return seconds < 0 ? null : seconds.floor();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Plays from [start] without a stop at the end of the clip.
+  Future<void> play(int start) async {
+    try {
+      await _web?.runJavaScript(
+        'if (player && player.seekTo) { player.seekTo($start, true); player.playVideo(); }',
+      );
+    } catch (_) {
+      // The page is not ready yet.
+    }
+  }
+}
+
 class YouTubePlayer extends StatefulWidget {
   const YouTubePlayer({
     super.key,
     required this.videoId,
     required this.onProblem,
+    this.start,
+    this.end,
+    this.seeker,
   });
 
   final String videoId;
   final ValueChanged<String> onProblem;
+
+  /// The part to play, in seconds; the whole video when null.
+  final int? start;
+  final int? end;
+  final YouTubeSeeker? seeker;
 
   @override
   State<YouTubePlayer> createState() => _YouTubePlayerState();
@@ -102,11 +144,14 @@ class _YouTubePlayerState extends State<YouTubePlayer>
                 request.url.startsWith('about:')) {
               return NavigationDecision.navigate;
             }
-            if (mounted) openInYouTube(context, widget.videoId);
+            if (mounted) {
+              openInYouTube(context, widget.videoId, widget.start ?? 0);
+            }
             return NavigationDecision.prevent;
           },
         ),
       );
+    widget.seeker?._web = _web;
     _open();
   }
 
@@ -124,7 +169,7 @@ class _YouTubePlayerState extends State<YouTubePlayer>
       () => widget.onProblem(youtubeProblem('')),
     );
     _web.loadHtmlString(
-      youtubePlayerPage(widget.videoId),
+      youtubePlayerPage(widget.videoId, start: widget.start, end: widget.end),
       baseUrl: _appIdentity,
     );
   }
@@ -152,6 +197,7 @@ class _YouTubePlayerState extends State<YouTubePlayer>
   @override
   void dispose() {
     _slow?.cancel();
+    if (widget.seeker?._web == _web) widget.seeker?._web = null;
     WidgetsBinding.instance.removeObserver(this);
     // The page outlives this widget for a moment; an empty one is silent.
     _web.loadRequest(Uri.parse('about:blank'));

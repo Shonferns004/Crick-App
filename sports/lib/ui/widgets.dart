@@ -5,6 +5,19 @@ import '../data/scoring_lock.dart';
 import '../domain/live_score.dart';
 import 'theme.dart';
 
+/// The screen's width in real pixels: the size to decode a full-width picture
+/// at, so a big upload does not fill the phone's memory.
+int screenPixelWidth(BuildContext context) =>
+    (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context))
+        .round();
+
+/// False while the phone shows another app, so nothing is polled for a screen
+/// nobody sees.
+bool appInFront() {
+  final state = WidgetsBinding.instance.lifecycleState;
+  return state == null || state == AppLifecycleState.resumed;
+}
+
 class TeamBadge extends StatelessWidget {
   const TeamBadge({super.key, required this.team, this.size = 40});
 
@@ -27,14 +40,20 @@ class TeamBadge extends StatelessWidget {
         color: team.color,
         borderRadius: BorderRadius.circular(size * 0.375),
       ),
-      child: Text(
-        initials.toUpperCase(),
-        style: TextStyle(
-          fontFamily: AppFonts.body,
-          color: onBadge,
-          fontWeight: FontWeight.w600,
-          fontSize: size * 0.34,
-          letterSpacing: 0.3,
+      padding: EdgeInsets.all(size * 0.08),
+      // A four-letter name shrinks to one line instead of breaking in two.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          initials.toUpperCase(),
+          maxLines: 1,
+          style: TextStyle(
+            fontFamily: AppFonts.body,
+            color: onBadge,
+            fontWeight: FontWeight.w600,
+            fontSize: size * 0.34,
+            letterSpacing: 0.3,
+          ),
         ),
       ),
     );
@@ -153,7 +172,7 @@ class StatTile extends StatelessWidget {
             style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w800,
-              color: accent ? Colors.white : scheme.onSurface,
+              color: accent ? scheme.onPrimary : scheme.onSurface,
               letterSpacing: -0.4,
             ),
           ),
@@ -164,7 +183,7 @@ class StatTile extends StatelessWidget {
               fontSize: 11,
               fontWeight: FontWeight.w500,
               color: accent
-                  ? Colors.white.withValues(alpha: 0.85)
+                  ? scheme.onPrimary.withValues(alpha: 0.85)
                   : scheme.onSurfaceVariant,
             ),
           ),
@@ -834,4 +853,20 @@ String playerRoleLabel(Object? rawRole) {
     default:
       return role[0].toUpperCase() + role.substring(1);
   }
+}
+
+/// A tab whose text gets a little smaller instead of being cut off on a narrow
+/// phone.
+class WholeTab extends StatelessWidget {
+  const WholeTab(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Tab(
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(text, maxLines: 1, softWrap: false),
+    ),
+  );
 }

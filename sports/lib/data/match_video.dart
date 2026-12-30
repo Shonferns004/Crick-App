@@ -29,8 +29,13 @@ String? youtubeVideoId(String text) {
   return id != null && _videoId.hasMatch(id) ? id : null;
 }
 
-String youtubeWatchUrl(String videoId) =>
-    'https://www.youtube.com/watch?v=$videoId';
+String youtubeWatchUrl(String videoId, [int startSeconds = 0]) =>
+    'https://www.youtube.com/watch?v=$videoId'
+    '${startSeconds > 0 ? '&t=${startSeconds}s' : ''}';
+
+/// The picture YouTube shows for a video.
+String youtubeThumbnail(String videoId) =>
+    'https://img.youtube.com/vi/$videoId/mqdefault.jpg';
 
 /// The video people can watch for one match.
 class MatchVideo {

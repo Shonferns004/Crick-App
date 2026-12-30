@@ -1,9 +1,11 @@
 ﻿import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { many, newId, newMatchId, now, one, pool, q } from './db.js';
+import { sideDb } from './sideDb.js';
 import { requireAdmin, requireAuth, signUser, ADMIN_KEY, verifyDeviceToken, verifyUserToken } from './auth.js';
-import { computeInnings } from './score.js';
+import { computeInnings, countsAsWicket, isBowlersWicket, wicketsForAllOut } from './score.js';
 import { buildOverlayStats } from './overlaystats.js';
+import { endInnings, scoreBall, undoBall } from './manual_scoring.js';
 import { packageApi } from './packages.js';
 import { discoveryApi, ensureUsername } from './discovery.js';
 import { tournamentApi } from './tournaments.js';
@@ -82,6 +84,16 @@ api.use(badgeApi);
 
 /** Express 4 does not forward async rejections; wrap every handler. */
 const h = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+/** For scoring from the admin panel: a refusal carries a code the panel acts on. */
+const manual = (fn) => h(async (req, res) => {
+  try {
+    await fn(req, res);
+  } catch (err) {
+    if (!err.status) throw err;
+    res.status(err.status).json({ error: err.message, code: err.code });
+  }
+});
 
 const syncKeyOk = (req) =>
   (req.headers['x-sync-key'] || req.query.key) === (process.env.SYNC_KEY || 'cricket');
@@ -367,10 +379,20 @@ const limitOvers = (value, min, max) => {
   return Math.min(Math.max(n, min), Math.max(min, max));
 };
 
-const playerNames = async () => {
-  const rows = await many('SELECT id, name FROM players');
-  return new Map(rows.map((p) => [p.id, p.name]));
-};
+/** Both teams' players and anybody else who was picked for, or played in, this match. */
+const matchPeople = (match, db) =>
+  db.many(
+    `SELECT id, name, team_id FROM players
+      WHERE team_id = ANY($2::text[])
+         OR id = ANY(ARRAY(
+              SELECT player_id FROM match_players WHERE match_id = $1
+              UNION
+              SELECT person FROM innings i
+                JOIN ball_events e ON e.innings_id = i.id
+                CROSS JOIN LATERAL unnest(ARRAY[e.batter_id, e.non_striker_id, e.bowler_id, e.fielder_id, e.dismissed_player_id]) AS person
+               WHERE i.match_id = $1 AND person IS NOT NULL))`,
+    [match.id, [match.team_a_id, match.team_b_id]],
+  );
 
 /** Build the overlay payload straight from the app's snapshot, before DB I/O. */
 function snapshotView({ match, teams = [], players = [], innings = [], events = [], matchPlayers = [] }) {
@@ -386,15 +408,18 @@ function snapshotView({ match, teams = [], players = [], innings = [], events = 
       extra_runs: Number(e.extraRuns ?? 0),
       extra_type: e.extraType ?? 'none',
       is_wicket: e.isWicket ? 1 : 0,
+      wicket_type: e.wicketType ?? null,
+      dismissed_player_id: e.dismissedPlayerId ?? null,
       batter_id: e.batterId,
       non_striker_id: e.nonStrikerId,
       bowler_id: e.bowlerId,
     }));
-  const score = computeInnings(rows, Number(match.overs ?? 20), current.target ?? null);
   const battingOrder = matchPlayers
     .filter((p) => p.teamId === current.battingTeamId)
     .sort((a, b) => Number(a.battingOrder ?? 0) - Number(b.battingOrder ?? 0))
     .map((p) => p.playerId);
+  const squadSize = battingOrder.length || players.filter((p) => p.teamId === current.battingTeamId).length;
+  const score = computeInnings(rows, Number(match.overs ?? 20), current.target ?? null, squadSize);
   const bar = buildOverlayStats(
     rows,
     (id) => names.get(id) ?? 'Player',
@@ -468,6 +493,10 @@ function extraMatchData(match, events, current, teams, names, matchPlayers = [],
     }
     return batting.get(id);
   };
+  const cameBack = (id) => {
+    const row = batting.get(id);
+    if (row?.retired) Object.assign(row, { out: 'not out', retired: false });
+  };
   const bowler = (id) => {
     if (!bowling.has(id)) bowling.set(id, { id, name: names.get(id) ?? 'Player', balls: 0, runs: 0, wickets: 0 });
     return bowling.get(id);
@@ -489,6 +518,8 @@ function extraMatchData(match, events, current, teams, names, matchPlayers = [],
     if (!isWide && !isNoBall) legal += 1;
 
     const bat = batter(e.batter_id);
+    cameBack(e.batter_id);
+    cameBack(e.non_striker_id);
     bat.runs += batRuns;
     if (!isWide) bat.balls += 1;
     if (batRuns === 4) bat.fours += 1;
@@ -502,13 +533,16 @@ function extraMatchData(match, events, current, teams, names, matchPlayers = [],
     if (!overs[overIndex]) overs[overIndex] = { over: overIndex + 1, runs: 0, wickets: 0 };
     overs[overIndex].runs += total;
 
+    const outId = e.dismissed_player_id || e.batter_id;
     if (e.is_wicket) {
-      wickets += 1;
-      overs[overIndex].wickets += 1;
-      const outId = e.dismissed_player_id || e.batter_id;
       const outBat = batter(outId);
       outBat.out = String(e.wicket_type || 'out').replace(/([A-Z])/g, ' $1').toLowerCase();
-      if (!['runOut', 'retiredHurt', 'obstructing', 'timedOut'].includes(e.wicket_type)) bowl.wickets += 1;
+      outBat.retired = !countsAsWicket(e);
+      if (isBowlersWicket(e)) bowl.wickets += 1;
+    }
+    if (countsAsWicket(e)) {
+      wickets += 1;
+      overs[overIndex].wickets += 1;
       fow.push({
         wicket: wickets,
         score: runs,
@@ -541,6 +575,7 @@ function extraMatchData(match, events, current, teams, names, matchPlayers = [],
     if (fromMatch.length) return fromMatch;
     return allPlayers.filter((p) => p.team_id === teamId).map((p) => p.name);
   };
+  const squadSize = squadFor(current.batting_team_id ?? current.battingTeamId).length;
   const squadA = squadFor(match.team_a_id);
   const squadB = squadFor(match.team_b_id);
   const squadAHtml = squadA.map((n) => `<div><span>${he(n)}</span></div>`).join('');
@@ -570,7 +605,7 @@ function extraMatchData(match, events, current, teams, names, matchPlayers = [],
       label = String(e.runs_bat);
       kind = Number(e.runs_bat) >= 6 ? 'six' : Number(e.runs_bat) >= 4 ? 'four' : 'run';
     }
-    if (e.is_wicket) {
+    if (countsAsWicket(e)) {
       label = 'W';
       kind = 'wicket';
     }
@@ -660,7 +695,7 @@ function extraMatchData(match, events, current, teams, names, matchPlayers = [],
     bestBowler,
     playerOfMatch: bestBatter,
     projected,
-    wicketsLeft: Math.max(0, 10 - wickets),
+    wicketsLeft: Math.max(0, wicketsForAllOut(squadSize) - wickets),
     runRateSeries,
     battingStats: battingRows,
     bowlingStats: bowlingRows,
@@ -685,10 +720,22 @@ function extraMatchData(match, events, current, teams, names, matchPlayers = [],
  */
 const LIVE_CACHE_MS = 5000;
 let liveCache = null;
+/** Shown for up to a minute while the database does not answer. */
+let lastLive = { at: 0, views: [] };
 function liveViews() {
   if (liveCache && now() < liveCache.until) return liveCache.views;
-  const entry = { until: Infinity, views: loadLiveViews() };
+  const loading = loadLiveViews();
+  const entry = {
+    until: Infinity,
+    views: loading.catch((err) => {
+      if (now() - lastLive.at > 60_000) throw err;
+      return lastLive.views;
+    }),
+  };
   liveCache = entry;
+  loading.then((views) => {
+    lastLive = { at: now(), views };
+  }, () => {});
   entry.views.then(
     () => {
       entry.until = now() + LIVE_CACHE_MS;
@@ -719,13 +766,13 @@ const newestView = (matchId) => {
  * shared for a moment instead of every viewer starting its own. A ball clears
  * it at once (see broadcast).
  */
-const SAVED_VIEW_MS = 4000;
+const SAVED_VIEW_MS = 15_000;
 const savedViews = new Map();
 function savedView(match) {
   const key = String(match.id);
   const hit = savedViews.get(key);
   if (hit && now() - hit.at < SAVED_VIEW_MS) return hit.view;
-  const view = liveView(match);
+  const view = liveView(match, sideDb);
   if (savedViews.size > 500) savedViews.clear();
   savedViews.set(key, { at: now(), view });
   view.catch(() => {
@@ -743,7 +790,7 @@ async function viewerView(match) {
 // Most recently scored match first, so the overlay follows the game in play
 // instead of whichever match happened to be created last.
 async function loadLiveViews() {
-  const rows = await many(
+  const rows = await sideDb.many(
     "SELECT * FROM matches WHERE status = 'live' ORDER BY COALESCE(updated_at, created_at) DESC",
   );
   return (await Promise.all(rows.map(viewerView))).filter(Boolean);
@@ -752,30 +799,36 @@ async function loadLiveViews() {
 /** Tournament fixtures follow the matches scored in the app; set by index.js. */
 export const matchHooks = { changed: null, removed: null, store: null };
 
-async function liveView(match) {
-  const innings = await inningsOf(match.id);
+/** [db]: sideDb for viewers, so that they never hold up a ball that is being saved. */
+async function liveView(match, db = { many }) {
+  const innings = await db.many('SELECT * FROM innings WHERE match_id = $1 ORDER BY number', [match.id]);
   const current = innings.at(-1);
   if (!current) return null;
 
   // Everything below is independent, so it is read in one go.
   const first = innings.length > 1 ? innings[0] : null;
-  const [events, firstEvents, names, teamA, teamB, matchPlayers, allPlayers] = await Promise.all([
-    eventsOf(current.id),
-    first ? eventsOf(first.id) : [],
-    playerNames(),
-    teamById(match.team_a_id),
-    teamById(match.team_b_id),
-    many('SELECT * FROM match_players WHERE match_id = $1 ORDER BY batting_order', [match.id]),
-    many('SELECT id, name, team_id FROM players WHERE team_id = ANY($1::text[])', [
+  const [balls, people, teams, matchPlayers] = await Promise.all([
+    db.many('SELECT * FROM ball_events WHERE innings_id = ANY($1::text[]) AND voided_at IS NULL ORDER BY seq', [
+      [current.id, ...(first ? [first.id] : [])],
+    ]),
+    matchPeople(match, db),
+    db.many('SELECT id, name, short_name AS "shortName", color FROM teams WHERE id = ANY($1::text[])', [
       [match.team_a_id, match.team_b_id],
     ]),
+    db.many('SELECT * FROM match_players WHERE match_id = $1 ORDER BY batting_order', [match.id]),
   ]);
-  const score = computeInnings(events, match.overs, current.target);
+  const events = balls.filter((e) => e.innings_id === current.id);
+  const firstEvents = first ? balls.filter((e) => e.innings_id === first.id) : [];
+  const [teamA, teamB] = [match.team_a_id, match.team_b_id].map((id) => teams.find((t) => t.id === id) ?? null);
+  const names = new Map(people.map((p) => [p.id, p.name]));
+  const allPlayers = people.filter((p) => p.team_id === match.team_a_id || p.team_id === match.team_b_id);
   const teamName = (id) => [teamA, teamB].find((team) => team?.id === id)?.name ?? '';
   const battingOrder = matchPlayers
     .filter((p) => p.team_id === current.batting_team_id)
     .sort((a, b) => Number(a.batting_order ?? 0) - Number(b.batting_order ?? 0))
     .map((p) => p.player_id);
+  const squadSize = battingOrder.length || allPlayers.filter((p) => p.team_id === current.batting_team_id).length;
+  const score = computeInnings(events, match.overs, current.target, squadSize);
   const bar = buildOverlayStats(
     events,
     (id) => names.get(id) ?? 'Player',
@@ -1411,7 +1464,7 @@ api.get('/matches', h(async (_req, res) => {
   const rows = await many('SELECT * FROM matches ORDER BY created_at DESC');
   const views = [];
   for (const m of rows) {
-    views.push((await liveView(m)) ?? {
+    views.push((await liveView(m, sideDb)) ?? {
       matchId: m.id,
       status: m.status,
       venue: m.venue,
@@ -1580,8 +1633,12 @@ function broadcast(matchId, payload, event = 'ball') {
   savedViews.delete(String(matchId));
   if (event === 'ball') {
     if (liveNow.size > 500) liveNow.clear();
-    if (payload) liveNow.set(String(matchId), { view: payload, at: now() });
-    else liveNow.delete(String(matchId));
+    if (payload) {
+      liveNow.set(String(matchId), { view: payload, at: now() });
+      // It stays right until the next ball, so it also stands in for the saved
+      // one for a while after that.
+      savedViews.set(String(matchId), { view: Promise.resolve(payload), at: now() + LIVE_NOW_MS });
+    } else liveNow.delete(String(matchId));
   }
   const set = streams.get(matchId);
   if (!set) return;
@@ -1598,7 +1655,7 @@ export async function broadcastLiveMatch(matchId) {
   try {
     const match = await matchRow(String(matchId));
     if (!match) return;
-    const view = await liveView(match);
+    const view = await liveView(match, sideDb);
     if (view) broadcast(match.id, view, 'ball');
   } catch (err) {
     console.error('[realtime] v1 score fan-out failed:', err.message);
@@ -1695,63 +1752,91 @@ export function startRealtime() {
   return null;
 }
 
-api.post('/matches/:id/balls', requireMatchControl, h(async (req, res) => {
-  const match = await matchRow(req.params.id);
-  if (!match) return res.status(404).json({ error: 'match not found' });
-
-  const innings = (await inningsOf(match.id)).at(-1);
-  if (!innings) return res.status(409).json({ error: 'match has no innings' });
-
-  const {
-    batterId, nonStrikerId, bowlerId,
-    runsBat = 0, extraRuns = 0, extraType = 'none',
-    isWicket = false, wicketType = null,
-  } = req.body || {};
+api.post('/matches/:id/balls', requireMatchControl, manual(async (req, res) => {
+  const { batterId, bowlerId } = req.body || {};
   if (!batterId || !bowlerId) return res.status(400).json({ error: 'batterId and bowlerId required' });
-
-  const last = await one('SELECT COALESCE(MAX(seq), 0) AS s FROM ball_events WHERE innings_id = $1', [innings.id]);
-  const seq = Number(last.s ?? 0) + 1;
-
-  await q(
-    `INSERT INTO ball_events
-      (id, innings_id, seq, batter_id, non_striker_id, bowler_id, runs_bat, extra_runs, extra_type, is_wicket, wicket_type, created_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-    [
-      newId('e_'), innings.id, seq, batterId, nonStrikerId ?? null, bowlerId,
-      Number(runsBat), Number(extraRuns), String(extraType), isWicket ? 1 : 0, wicketType, now(),
-    ],
-  );
-
-  // Roll the match forward when the innings finishes.
-  await q('UPDATE matches SET updated_at = $1 WHERE id = $2', [now(), match.id]);
-  const score = computeInnings(await eventsOf(innings.id), match.overs, innings.target);
-  if (score.complete) {
-    if (innings.number === 1) {
-      await q(
-        `INSERT INTO innings (id, match_id, number, batting_team_id, bowling_team_id, target)
-         VALUES ($1, $2, 2, $3, $4, $5)`,
-        [`${match.id}_i2`, match.id, innings.bowling_team_id, innings.batting_team_id, score.runs + 1],
-      );
-    } else {
-      const first = (await inningsOf(match.id))[0];
-      const firstScore = computeInnings(await eventsOf(first.id), match.overs, first.target);
-      const result = score.runs >= (score.target ?? 0)
-        ? `${(await teamById(innings.batting_team_id))?.shortName ?? 'Chasing side'} won`
-        : `${(await teamById(first.batting_team_id))?.shortName ?? 'Batting side'} won by ${(score.target ?? 1) - 1 - score.runs} runs`;
-      await q("UPDATE matches SET status = 'completed', result_text = $1 WHERE id = $2", [result, match.id]);
-      void awardMatch(match.id).catch(() => {});
-    }
-  }
-
-  const view = await liveView(await matchRow(match.id));
-  broadcast(match.id, view);
-  res.status(201).json(view);
+  res.status(201).json(await showManual(req.params.id, await scoreBall(req.params.id, req.body)));
 }));
 
 /* ------------------------------------------------------------- match (app) */
 
 /** Newest snapshot taken per match: { holder, sentAt }. */
 const snapshotOrder = new Map();
+
+/** A score that could not be saved is not shown any longer. */
+function forgetView(matchId) {
+  liveNow.delete(String(matchId));
+  savedViews.delete(String(matchId));
+}
+
+/** Saves of one match one after another, so that each sees what the last one wrote. */
+const saving = new Map();
+async function inTurn(matchId, save) {
+  const key = String(matchId);
+  const last = saving.get(key);
+  const turn = (async () => {
+    await last?.catch(() => {});
+    return save();
+  })();
+  saving.set(key, turn);
+  try {
+    return await turn;
+  } finally {
+    if (saving.get(key) === turn) saving.delete(key);
+  }
+}
+
+/**
+ * Writes the balls of a snapshot ($1 the balls, $2 the match, $3 the ids of
+ * the balls) and removes the ones that were undone. Balls that are saved
+ * already and did not change are left alone. [only] is a condition for both.
+ */
+const saveBallsSql = (only = 'TRUE') => `undone AS (
+     DELETE FROM ball_events
+      WHERE innings_id IN (SELECT id FROM innings WHERE match_id = $2)
+        AND NOT (id = ANY($3::text[])) AND ${only}
+   ), balls AS (
+     INSERT INTO ball_events
+       (id, innings_id, seq, batter_id, non_striker_id, bowler_id, runs_bat, extra_runs, extra_type, is_wicket, wicket_type, dismissed_player_id, fielder_id, created_at)
+     SELECT id, innings_id, seq, batter_id, non_striker_id, bowler_id, runs_bat, extra_runs, extra_type, is_wicket, wicket_type, dismissed_player_id, fielder_id, created_at
+     FROM jsonb_to_recordset($1::jsonb)
+       AS x(id text, innings_id text, seq int, batter_id text, non_striker_id text, bowler_id text,
+            runs_bat int, extra_runs int, extra_type text, is_wicket int, wicket_type text,
+            dismissed_player_id text, fielder_id text, created_at bigint)
+     WHERE ${only}
+     ON CONFLICT (id) DO UPDATE SET
+       seq = EXCLUDED.seq, batter_id = EXCLUDED.batter_id, non_striker_id = EXCLUDED.non_striker_id,
+       bowler_id = EXCLUDED.bowler_id, runs_bat = EXCLUDED.runs_bat, extra_runs = EXCLUDED.extra_runs,
+       extra_type = EXCLUDED.extra_type, is_wicket = EXCLUDED.is_wicket, wicket_type = EXCLUDED.wicket_type,
+       dismissed_player_id = EXCLUDED.dismissed_player_id, fielder_id = EXCLUDED.fielder_id
+     WHERE (ball_events.seq, ball_events.batter_id, ball_events.non_striker_id, ball_events.bowler_id,
+            ball_events.runs_bat, ball_events.extra_runs, ball_events.extra_type, ball_events.is_wicket,
+            ball_events.wicket_type, ball_events.dismissed_player_id, ball_events.fielder_id)
+       IS DISTINCT FROM
+           (EXCLUDED.seq, EXCLUDED.batter_id, EXCLUDED.non_striker_id, EXCLUDED.bowler_id,
+            EXCLUDED.runs_bat, EXCLUDED.extra_runs, EXCLUDED.extra_type, EXCLUDED.is_wicket,
+            EXCLUDED.wicket_type, EXCLUDED.dismissed_player_id, EXCLUDED.fielder_id)
+   )`;
+
+/**
+ * An ordinary ball in one trip to the database, which may be far away: the
+ * phone's hold on the match is checked and made longer, and only then are the
+ * match and its balls written. Nothing is written when the hold is gone.
+ */
+const SAVE_BALL = `
+  WITH held AS (
+    UPDATE scorer_leases SET lease_expires_at = $7, updated_at = $8
+     WHERE match_id = $2 AND scorer_user_id = $4 AND device_id = $5 AND epoch = $6
+    RETURNING 1
+  ), saved AS (
+    UPDATE matches SET
+      team_a_id = $9, team_b_id = $10, overs = $11, venue = $12, tournament = $13,
+      overlay_slug = $14, overlay_name = $15, status = $16, result_text = $17,
+      toss_winner_id = $18, toss_decision = $19, completed_at = $20, updated_at = $8,
+      overs_per_bowler = COALESCE($21::int, overs_per_bowler), power_play = COALESCE($22::int, power_play)
+     WHERE id = $2 AND EXISTS (SELECT 1 FROM held)
+  ), ${saveBallsSql('EXISTS (SELECT 1 FROM held)')}
+  SELECT EXISTS (SELECT 1 FROM held) AS held`;
 
 /**
  * The app scores locally and sends a snapshot here after each ball.
@@ -1836,24 +1921,25 @@ api.post('/match', h(async (req, res) => {
     return res.status(202).json({ ok: true, preview: shown });
   }
 
-  const [before, priorRows, savedInnings, savedSquad] = await Promise.all([
-    one('SELECT * FROM matches WHERE id = $1', [match.id]),
-    // Which deliveries are new? Used to auto-prepare/broadcast a highlight once.
-    many(
-      'SELECT id FROM ball_events WHERE innings_id IN (SELECT id FROM innings WHERE match_id = $1)',
-      [match.id],
-    ),
-    many('SELECT id FROM innings WHERE match_id = $1', [match.id]),
-    many('SELECT team_id, player_id, batting_order FROM match_players WHERE match_id = $1', [match.id]),
-  ]);
-  const priorEvents = new Set(priorRows.map((row) => row.id));
+  // All in one trip. Which deliveries are new is used to prepare a highlight once.
+  const before = await one(
+    `SELECT m.*,
+            ARRAY(SELECT e.id FROM ball_events e JOIN innings i ON i.id = e.innings_id WHERE i.match_id = m.id) AS saved_balls,
+            ARRAY(SELECT id FROM innings WHERE match_id = m.id) AS saved_innings,
+            (SELECT COALESCE(jsonb_agg(jsonb_build_object('team_id', team_id, 'player_id', player_id, 'batting_order', batting_order)), '[]')
+               FROM match_players WHERE match_id = m.id) AS saved_squad
+       FROM matches m WHERE m.id = $1`,
+    [match.id],
+  );
+  const priorEvents = new Set(before?.saved_balls);
+  const knownInnings = new Set(before?.saved_innings);
   const isNew = !before;
   const status = String(match.status ?? 'live');
 
   /** Puts the saved score back on the overlay when this phone was refused. */
   const refuse = async (code, body) => {
     currentScorer.clear(match.id);
-    liveNow.delete(String(match.id));
+    forgetView(match.id);
     if (shown && before) broadcast(match.id, await liveView(await matchRow(match.id)));
     return res.status(code).json(body);
   };
@@ -1866,117 +1952,174 @@ api.post('/match', h(async (req, res) => {
     return refuse(409, { error: 'This match was deleted.', code: 'MATCH_REMOVED' });
   }
 
+  const eventRows = events.map((e) => ({
+    id: e.id,
+    innings_id: e.inningsId,
+    seq: Number(e.seq ?? 0),
+    batter_id: e.batterId,
+    non_striker_id: e.nonStrikerId ?? null,
+    bowler_id: e.bowlerId,
+    runs_bat: Number(e.runsBat ?? 0),
+    extra_runs: Number(e.extraRuns ?? 0),
+    extra_type: String(e.extraType ?? 'none'),
+    is_wicket: e.isWicket ? 1 : 0,
+    wicket_type: e.wicketType ?? null,
+    dismissed_player_id: e.dismissedPlayerId ?? null,
+    fielder_id: e.fielderId ?? null,
+    created_at: now(),
+  }));
+  const balls = [JSON.stringify(eventRows), match.id, eventRows.map((e) => e.id)];
+  // Match squad used by scoring. It rarely changes, so most balls skip it.
+  const squadRows = matchPlayers.map((p) => ({
+    match_id: match.id,
+    team_id: p.teamId,
+    player_id: p.playerId,
+    batting_order: Number(p.battingOrder ?? 0),
+  }));
+  const squadKey = (list) =>
+    list.map((p) => `${p.team_id}|${p.player_id}|${Number(p.batting_order)}`).sort().join();
+  const sameSquad = squadKey(squadRows) === squadKey(before?.saved_squad ?? []);
+  const movedAway = () =>
+    refuse(409, epoch
+      ? { error: 'Scoring was moved to another phone or the admin panel.', code: 'SCORING_MOVED' }
+      : { error: 'Open the match again to continue scoring.', code: 'LEASE_REQUIRED' });
+
   let savedAt = 0;
   const readAt = Date.now();
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
+  const heldByPhone = before && user && !(before.status === 'setup' && status === 'setup');
 
-    // Holding this row also makes a take-over wait until this ball is saved.
-    if (before && user && !(before.status === 'setup' && status === 'setup')) {
-      const timestamp = now();
-      const held = await client.query(
-        `UPDATE scorer_leases SET lease_expires_at = $5, updated_at = $6
-          WHERE match_id = $1 AND scorer_user_id = $2 AND device_id = $3 AND epoch = $4`,
+  /** Returns false when this phone does not hold the match any more. */
+  const saveBall = async () => {
+    const timestamp = now();
+    const saved = await one(SAVE_BALL, [
+      ...balls, user.sub, deviceId, epoch,
+      status === 'completed' ? 0 : timestamp + LEASE_MS, timestamp,
+      match.teamAId, match.teamBId, Number(match.overs ?? 20),
+      String(match.venue ?? ''),
+      String(match.tournament ?? 'ActiScore League'),
+      String(match.overlaySlug ?? ''),
+      String(match.overlayName ?? ''),
+      status,
+      String(match.resultText ?? ''),
+      match.tossWinnerId ?? null,
+      String(match.tossDecision ?? 'bat'),
+      match.completedAt == null ? null : Number(match.completedAt),
+      limitOvers(match.oversPerBowler, 1, Number(match.overs ?? 20)),
+      limitOvers(match.powerPlay, 0, Number(match.overs ?? 20)),
+    ]);
+    if (!saved.held) return false;
+    currentScorer.set(match.id, holder, timestamp);
+    show();
+    return true;
+  };
+
+  /** A new match, a new innings or a changed squad. Returns false as above. */
+  const saveEverything = async () => {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      // Holding this row also makes a take-over wait until this ball is saved.
+      if (heldByPhone) {
+        const timestamp = now();
+        const held = await client.query(
+          `UPDATE scorer_leases SET lease_expires_at = $5, updated_at = $6
+            WHERE match_id = $1 AND scorer_user_id = $2 AND device_id = $3 AND epoch = $4`,
+          [
+            match.id, user.sub, deviceId, epoch,
+            status === 'completed' ? 0 : timestamp + LEASE_MS, timestamp,
+          ],
+        );
+        if (!held.rowCount) {
+          await client.query('ROLLBACK');
+          return false;
+        }
+        currentScorer.set(match.id, holder, timestamp);
+      }
+      show();
+
+      // The first push creates the match and its catalogue. Later pushes only
+      // write the score delta, so a ball never re-inserts the whole match.
+      // Teams that exist already are changed only by their own staff.
+      const newTeams = new Set();
+      if (isNew && teams.length) {
+        const rows = teams.map((t) => ({
+          id: t.id,
+          name: t.name,
+          short_name: t.shortName ?? t.name?.slice(0, 3) ?? '—',
+          color: Number(t.color ?? 0x0b6b3a),
+          created_at: now(),
+        }));
+        const added = await client.query(
+          `INSERT INTO teams (id, name, short_name, color, created_at)
+           SELECT id, name, short_name, color, created_at
+           FROM jsonb_to_recordset($1::jsonb)
+             AS x(id text, name text, short_name text, color bigint, created_at bigint)
+           ON CONFLICT (id) DO NOTHING RETURNING id`,
+          [JSON.stringify(rows)],
+        );
+        for (const row of added.rows) newTeams.add(row.id);
+      }
+
+      if (isNew && newTeams.size && players.length) {
+        const rows = players.filter((p) => newTeams.has(p.teamId)).map((p) => ({
+          id: p.id,
+          name: p.name,
+          team_id: p.teamId ?? null,
+          role: p.role ?? 'batter',
+          created_at: now(),
+        }));
+        await client.query(
+          `INSERT INTO players (id, name, team_id, role, created_at)
+           SELECT id, name, team_id, role, created_at
+           FROM jsonb_to_recordset($1::jsonb)
+             AS x(id text, name text, team_id text, role text, created_at bigint)
+           ON CONFLICT (id) DO NOTHING`,
+          [JSON.stringify(rows)],
+        );
+      }
+
+      await client.query(
+        `INSERT INTO matches
+           (id, team_a_id, team_b_id, overs, venue, tournament, overlay_slug, overlay_name,
+            status, result_text, toss_winner_id, toss_decision, created_at, completed_at, updated_at,
+            created_by, overs_per_bowler, power_play)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+         ON CONFLICT (id) DO UPDATE SET
+           overs_per_bowler = COALESCE(EXCLUDED.overs_per_bowler, matches.overs_per_bowler),
+           power_play = COALESCE(EXCLUDED.power_play, matches.power_play),
+           team_a_id = EXCLUDED.team_a_id, team_b_id = EXCLUDED.team_b_id,
+           overs = EXCLUDED.overs, venue = EXCLUDED.venue,
+           tournament = EXCLUDED.tournament,
+           overlay_slug = EXCLUDED.overlay_slug,
+           overlay_name = EXCLUDED.overlay_name,
+           status = EXCLUDED.status, result_text = EXCLUDED.result_text,
+           toss_winner_id = EXCLUDED.toss_winner_id,
+           toss_decision = EXCLUDED.toss_decision,
+           completed_at = EXCLUDED.completed_at,
+           updated_at = EXCLUDED.updated_at`,
         [
-          match.id, user.sub, deviceId, epoch,
-          status === 'completed' ? 0 : timestamp + LEASE_MS, timestamp,
+          match.id, match.teamAId, match.teamBId, Number(match.overs ?? 20),
+          String(match.venue ?? ''),
+          String(match.tournament ?? 'ActiScore League'),
+          String(match.overlaySlug ?? ''),
+          String(match.overlayName ?? ''),
+          status,
+          String(match.resultText ?? ''),
+          match.tossWinnerId ?? null,
+          String(match.tossDecision ?? 'bat'),
+          Number(match.createdAt ?? now()),
+          match.completedAt == null ? null : Number(match.completedAt),
+          now(),
+          user?.sub ?? null,
+          // Older app versions send neither; the saved values are then kept.
+          limitOvers(match.oversPerBowler, 1, Number(match.overs ?? 20)),
+          limitOvers(match.powerPlay, 0, Number(match.overs ?? 20)),
         ],
       );
-      if (!held.rowCount) {
-        await client.query('ROLLBACK');
-        return await refuse(409, epoch
-          ? { error: 'Scoring was moved to another phone.', code: 'SCORING_MOVED' }
-          : { error: 'Open the match again to continue scoring.', code: 'LEASE_REQUIRED' });
-      }
-      currentScorer.set(match.id, holder, timestamp);
-    }
-    show();
 
-    // The first push creates the match and its catalogue. Later pushes only
-    // write the score delta, so a ball never re-inserts the whole match.
-    // Teams that exist already are changed only by their own staff.
-    const newTeams = new Set();
-    if (isNew && teams.length) {
-      const rows = teams.map((t) => ({
-        id: t.id,
-        name: t.name,
-        short_name: t.shortName ?? t.name?.slice(0, 3) ?? '—',
-        color: Number(t.color ?? 0x0b6b3a),
-        created_at: now(),
-      }));
-      const added = await client.query(
-        `INSERT INTO teams (id, name, short_name, color, created_at)
-         SELECT id, name, short_name, color, created_at
-         FROM jsonb_to_recordset($1::jsonb)
-           AS x(id text, name text, short_name text, color bigint, created_at bigint)
-         ON CONFLICT (id) DO NOTHING RETURNING id`,
-        [JSON.stringify(rows)],
-      );
-      for (const row of added.rows) newTeams.add(row.id);
-    }
-
-    if (isNew && newTeams.size && players.length) {
-      const rows = players.filter((p) => newTeams.has(p.teamId)).map((p) => ({
-        id: p.id,
-        name: p.name,
-        team_id: p.teamId ?? null,
-        role: p.role ?? 'batter',
-        created_at: now(),
-      }));
-      await client.query(
-        `INSERT INTO players (id, name, team_id, role, created_at)
-         SELECT id, name, team_id, role, created_at
-         FROM jsonb_to_recordset($1::jsonb)
-           AS x(id text, name text, team_id text, role text, created_at bigint)
-         ON CONFLICT (id) DO NOTHING`,
-        [JSON.stringify(rows)],
-      );
-    }
-
-    await client.query(
-      `INSERT INTO matches
-         (id, team_a_id, team_b_id, overs, venue, tournament, overlay_slug, overlay_name,
-          status, result_text, toss_winner_id, toss_decision, created_at, completed_at, updated_at,
-          created_by, overs_per_bowler, power_play)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
-       ON CONFLICT (id) DO UPDATE SET
-         overs_per_bowler = COALESCE(EXCLUDED.overs_per_bowler, matches.overs_per_bowler),
-         power_play = COALESCE(EXCLUDED.power_play, matches.power_play),
-         team_a_id = EXCLUDED.team_a_id, team_b_id = EXCLUDED.team_b_id,
-         overs = EXCLUDED.overs, venue = EXCLUDED.venue,
-         tournament = EXCLUDED.tournament,
-         overlay_slug = EXCLUDED.overlay_slug,
-         overlay_name = EXCLUDED.overlay_name,
-         status = EXCLUDED.status, result_text = EXCLUDED.result_text,
-         toss_winner_id = EXCLUDED.toss_winner_id,
-         toss_decision = EXCLUDED.toss_decision,
-         completed_at = EXCLUDED.completed_at,
-         updated_at = EXCLUDED.updated_at`,
-      [
-        match.id, match.teamAId, match.teamBId, Number(match.overs ?? 20),
-        String(match.venue ?? ''),
-        String(match.tournament ?? 'ActiScore League'),
-        String(match.overlaySlug ?? ''),
-        String(match.overlayName ?? ''),
-        status,
-        String(match.resultText ?? ''),
-        match.tossWinnerId ?? null,
-        String(match.tossDecision ?? 'bat'),
-        Number(match.createdAt ?? now()),
-        match.completedAt == null ? null : Number(match.completedAt),
-        now(),
-        user?.sub ?? null,
-        // Older app versions send neither; the saved values are then kept.
-        limitOvers(match.oversPerBowler, 1, Number(match.overs ?? 20)),
-        limitOvers(match.powerPlay, 0, Number(match.overs ?? 20)),
-      ],
-    );
-
-    if (innings.length) {
-      const knownIds = new Set(savedInnings.map((r) => r.id));
       for (const i of innings) {
-        if (knownIds.has(i.id)) continue;
+        if (knownInnings.has(i.id)) continue;
         await client.query(
           `INSERT INTO innings (id, match_id, number, batting_team_id, bowling_team_id, target)
            VALUES ($1,$2,$3,$4,$5,$6)
@@ -1984,78 +2127,41 @@ api.post('/match', h(async (req, res) => {
           [i.id, match.id, Number(i.number ?? 1), i.battingTeamId, i.bowlingTeamId, i.target ?? null],
         );
       }
+
+      // One round-trip upsert instead of one INSERT per delivery. Undo still works
+      // because rows no longer in the snapshot are removed afterwards.
+      await client.query(`WITH ${saveBallsSql()} SELECT 1`, balls);
+
+      if (!sameSquad) await client.query('DELETE FROM match_players WHERE match_id = $1', [match.id]);
+      if (!sameSquad && squadRows.length) {
+        await client.query(
+          `INSERT INTO match_players (match_id, team_id, player_id, batting_order)
+           SELECT match_id, team_id, player_id, batting_order
+           FROM jsonb_to_recordset($1::jsonb)
+             AS x(match_id text, team_id text, player_id text, batting_order int)
+           ON CONFLICT (match_id, player_id) DO UPDATE SET
+             team_id = EXCLUDED.team_id, batting_order = EXCLUDED.batting_order`,
+          [JSON.stringify(squadRows)],
+        );
+      }
+
+      await client.query('COMMIT');
+      return true;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
     }
+  };
 
-    // One round-trip upsert instead of one INSERT per delivery. Undo still works
-    // because rows no longer in the snapshot are removed afterwards.
-    const eventRows = events.map((e) => ({
-      id: e.id,
-      innings_id: e.inningsId,
-      seq: Number(e.seq ?? 0),
-      batter_id: e.batterId,
-      non_striker_id: e.nonStrikerId ?? null,
-      bowler_id: e.bowlerId,
-      runs_bat: Number(e.runsBat ?? 0),
-      extra_runs: Number(e.extraRuns ?? 0),
-      extra_type: String(e.extraType ?? 'none'),
-      is_wicket: e.isWicket ? 1 : 0,
-      wicket_type: e.wicketType ?? null,
-      dismissed_player_id: e.dismissedPlayerId ?? null,
-      fielder_id: e.fielderId ?? null,
-      created_at: now(),
-    }));
-    await client.query(
-      `WITH undone AS (
-         DELETE FROM ball_events
-          WHERE innings_id IN (SELECT id FROM innings WHERE match_id = $2)
-            AND NOT (id = ANY($3::text[]))
-       )
-       INSERT INTO ball_events
-         (id, innings_id, seq, batter_id, non_striker_id, bowler_id, runs_bat, extra_runs, extra_type, is_wicket, wicket_type, dismissed_player_id, fielder_id, created_at)
-       SELECT id, innings_id, seq, batter_id, non_striker_id, bowler_id, runs_bat, extra_runs, extra_type, is_wicket, wicket_type, dismissed_player_id, fielder_id, created_at
-       FROM jsonb_to_recordset($1::jsonb)
-         AS x(id text, innings_id text, seq int, batter_id text, non_striker_id text, bowler_id text,
-              runs_bat int, extra_runs int, extra_type text, is_wicket int, wicket_type text,
-              dismissed_player_id text, fielder_id text, created_at bigint)
-       ON CONFLICT (id) DO UPDATE SET
-         seq = EXCLUDED.seq, batter_id = EXCLUDED.batter_id, non_striker_id = EXCLUDED.non_striker_id,
-         bowler_id = EXCLUDED.bowler_id, runs_bat = EXCLUDED.runs_bat, extra_runs = EXCLUDED.extra_runs,
-         extra_type = EXCLUDED.extra_type, is_wicket = EXCLUDED.is_wicket, wicket_type = EXCLUDED.wicket_type,
-         dismissed_player_id = EXCLUDED.dismissed_player_id, fielder_id = EXCLUDED.fielder_id`,
-      [JSON.stringify(eventRows), match.id, eventRows.map((e) => e.id)],
-    );
-
-    // Match squad used by scoring. It rarely changes, so most balls skip it.
-    const rows = matchPlayers.map((p) => ({
-      match_id: match.id,
-      team_id: p.teamId,
-      player_id: p.playerId,
-      batting_order: Number(p.battingOrder ?? 0),
-    }));
-    const squadKey = (list) =>
-      list.map((p) => `${p.team_id}|${p.player_id}|${Number(p.batting_order)}`).sort().join();
-    const sameSquad = squadKey(rows) === squadKey(savedSquad);
-    if (!sameSquad) await client.query('DELETE FROM match_players WHERE match_id = $1', [match.id]);
-    if (!sameSquad && rows.length) {
-      await client.query(
-        `INSERT INTO match_players (match_id, team_id, player_id, batting_order)
-         SELECT match_id, team_id, player_id, batting_order
-         FROM jsonb_to_recordset($1::jsonb)
-           AS x(match_id text, team_id text, player_id text, batting_order int)
-         ON CONFLICT (match_id, player_id) DO UPDATE SET
-           team_id = EXCLUDED.team_id, batting_order = EXCLUDED.batting_order`,
-        [JSON.stringify(rows)],
-      );
-    }
-
-    await client.query('COMMIT');
+  const ordinary = heldByPhone && sameSquad && innings.every((i) => knownInnings.has(i.id));
+  try {
+    if (!(await inTurn(match.id, ordinary ? saveBall : saveEverything))) return await movedAway();
     savedAt = Date.now();
   } catch (err) {
-    liveNow.delete(String(match.id));
-    await client.query('ROLLBACK');
+    forgetView(match.id);
     throw err;
-  } finally {
-    client.release();
   }
 
   if (quickView && stillNewest()) broadcast(match.id, quickView);
@@ -2070,7 +2176,7 @@ api.post('/match', h(async (req, res) => {
     .sort((a, b) => Number(a.seq ?? 0) - Number(b.seq ?? 0));
   const latest = fresh.at(-1);
   if (latest) {
-    const eventType = latest.isWicket
+    const eventType = latest.isWicket && latest.wicketType !== 'retiredHurt'
       ? 'wicket'
       : Number(latest.runsBat) === 6
         ? 'six'
@@ -2097,7 +2203,9 @@ api.post('/match', h(async (req, res) => {
     );
   }
   try {
-    const view = await liveView(await matchRow(match.id));
+    // Another ball is on its way already: that one brings the newer view.
+    if (newestView(match.id) !== quickView) return;
+    const view = await liveView(await sideDb.one('SELECT * FROM matches WHERE id = $1', [match.id]), sideDb);
     if (newestView(match.id) === quickView) broadcast(match.id, view);
   } catch (err) {
     console.error('[live] could not read the saved score:', err.message);
@@ -2133,187 +2241,38 @@ api.delete('/match/:id', h(async (req, res) => {
 
 /* ---------------------------------------------------- manual match scoring */
 
-const fail = (message, status = 400) => Object.assign(new Error(message), { status });
+/** Tells everyone about a change made in the admin panel; returns the new view. */
+async function showManual(matchId, change) {
+  currentScorer.clear(matchId);
+  if (change.fixtureId && change.before !== change.status) await matchHooks.changed?.(matchId);
+  if (change.status === 'completed') void awardMatch(matchId).catch(() => {});
 
-const battingSquad = async (matchId, teamId) => {
-  const rows = await many(
-    'SELECT player_id FROM match_players WHERE match_id = $1 AND team_id = $2 ORDER BY batting_order',
-    [matchId, teamId],
-  );
-  if (rows.length) return rows.map((r) => r.player_id);
-  const players = await many('SELECT id FROM players WHERE team_id = $1 ORDER BY name', [teamId]);
-  return players.map((r) => r.id);
-};
-
-async function manualScore(matchId, body = {}) {
-  const match = await matchRow(matchId);
-  if (!match) throw fail('match not found', 404);
-  const inningsList = await inningsOf(match.id);
-  const innings = inningsList.at(-1);
-  if (!innings) throw fail('match has no innings', 409);
-
-  const events = await eventsOf(innings.id);
-  const score = computeInnings(events, match.overs, innings.target);
-  const last = events.at(-1);
-  const squad = await battingSquad(match.id, innings.batting_team_id);
-  const bowlingSquad = await battingSquad(match.id, innings.bowling_team_id);
-  const dismissed = new Set(events.filter((e) => e.is_wicket).map((e) => e.dismissed_player_id || e.batter_id));
-
-  let strikerId = body.batterId ? String(body.batterId) : null;
-  let nonStrikerId = body.nonStrikerId ? String(body.nonStrikerId) : null;
-  let bowlerId = body.bowlerId ? String(body.bowlerId) : last?.bowler_id ?? bowlingSquad[0] ?? null;
-
-  if (!strikerId) {
-    if (!last) {
-      strikerId = squad[0] ?? null;
-      nonStrikerId = nonStrikerId ?? squad[1] ?? null;
-    } else if (last.is_wicket) {
-      nonStrikerId = last.non_striker_id;
-      strikerId = squad.find((id) => id !== nonStrikerId && !dismissed.has(id)) ?? nonStrikerId;
-    } else {
-      const total = Number(last.runs_bat || 0) + Number(last.extra_runs || 0);
-      const overEnd = score.legalBalls > 0 && score.legalBalls % 6 === 0;
-      if (overEnd || total % 2 === 1) {
-        strikerId = last.non_striker_id;
-        nonStrikerId = last.batter_id;
-      } else {
-        strikerId = last.batter_id;
-        nonStrikerId = last.non_striker_id;
-      }
-    }
-  }
-  if (!strikerId) throw fail('no striker available', 409);
-  if (!bowlerId) throw fail('no bowler available', 409);
-
-  const extraType = String(body.extraType || 'none');
-  const isWicket = Boolean(body.isWicket);
-  const runsBat = Math.max(0, Number(body.runsBat ?? body.runs ?? 0));
-  const extraRuns = Math.max(
-    0,
-    Number(body.extraRuns ?? (extraType === 'wide' || extraType === 'noBall' || extraType === 'bye' || extraType === 'legBye' ? 1 : 0)),
-  );
-  const wicketType = isWicket ? String(body.wicketType || 'bowled') : null;
-  const seq = Number(last?.seq ?? 0) + 1;
-  const eventId = newId('e_');
-
-  await q(
-    `INSERT INTO ball_events
-       (id, innings_id, seq, batter_id, non_striker_id, bowler_id, runs_bat, extra_runs, extra_type,
-        is_wicket, wicket_type, dismissed_player_id, fielder_id, created_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NULL,$13)`,
-    [
-      eventId, innings.id, seq, strikerId, nonStrikerId ?? null, bowlerId,
-      runsBat, extraRuns, extraType, isWicket ? 1 : 0, wicketType,
-      isWicket ? strikerId : null, now(),
-    ],
-  );
-  await q('UPDATE matches SET updated_at = $1 WHERE id = $2', [now(), match.id]);
-
-  const nextScore = computeInnings(await eventsOf(innings.id), match.overs, innings.target);
-  if (nextScore.complete) {
-    if (innings.number === 1) {
-      await q(
-        `INSERT INTO innings (id, match_id, number, batting_team_id, bowling_team_id, target)
-         VALUES ($1, $2, 2, $3, $4, $5)`,
-        [`${match.id}_i2`, match.id, innings.bowling_team_id, innings.batting_team_id, nextScore.runs + 1],
-      );
-    } else {
-      const first = (await inningsOf(match.id))[0];
-      const firstScore = computeInnings(await eventsOf(first.id), match.overs, first.target);
-      const result =
-        nextScore.runs >= (nextScore.target ?? 0)
-          ? `${(await teamById(innings.batting_team_id))?.shortName ?? 'Chasing side'} won`
-          : `${(await teamById(first.batting_team_id))?.shortName ?? 'Batting side'} won by ${(nextScore.target ?? 1) - 1 - nextScore.runs} runs`;
-      await q("UPDATE matches SET status = 'completed', result_text = $1 WHERE id = $2", [result, match.id]);
-      void awardMatch(match.id).catch(() => {});
-    }
-  }
-
-  const view = await liveView(await matchRow(match.id));
-  broadcast(match.id, view);
-  const replayType = isWicket ? 'wicket' : runsBat === 6 ? 'six' : runsBat === 4 ? 'four' : '';
-  if (replayType) {
-    replayEngine.noteDelivery(match.id, { eventType: replayType, ballId: eventId, seq });
-  }
+  const view = await liveView(await matchRow(matchId));
+  broadcast(matchId, view);
+  const ball = change.ball;
+  const eventType = !ball
+    ? ''
+    : countsAsWicket(ball)
+      ? 'wicket'
+      : ball.runs_bat === 6
+        ? 'six'
+        : ball.runs_bat === 4
+          ? 'four'
+          : '';
+  if (eventType) replayEngine.noteDelivery(matchId, { eventType, ballId: ball.id, seq: ball.seq });
   return view;
 }
 
-async function undoManualBall(matchId) {
-  const match = await matchRow(matchId);
-  if (!match) throw fail('match not found', 404);
-  let inningsList = await inningsOf(match.id);
-  let innings = inningsList.at(-1);
-  if (!innings) throw fail('match has no innings', 409);
-
-  let events = await eventsOf(innings.id);
-  if (!events.length && innings.number === 2) {
-    await q('DELETE FROM innings WHERE id = $1', [innings.id]);
-    inningsList = await inningsOf(match.id);
-    innings = inningsList.at(-1);
-    if (!innings) throw fail('nothing to undo', 409);
-  }
-  const last = await one(
-    'SELECT id FROM ball_events WHERE innings_id = $1 ORDER BY seq DESC LIMIT 1',
-    [innings.id],
-  );
-  if (!last) throw fail('nothing to undo', 409);
-  await q('DELETE FROM ball_events WHERE id = $1', [last.id]);
-  await q("UPDATE matches SET status = 'live', result_text = '', updated_at = $1 WHERE id = $2", [
-    now(),
-    match.id,
-  ]);
-  const view = await liveView(await matchRow(match.id));
-  broadcast(match.id, view);
-  return view;
-}
-
-async function endFirstInnings(matchId) {
-  const match = await matchRow(matchId);
-  if (!match) throw fail('match not found', 404);
-  const inningsList = await inningsOf(match.id);
-  const innings = inningsList.at(-1);
-  if (!innings) throw fail('match has no innings', 409);
-  if (innings.number !== 1) throw fail('the second innings has already started', 409);
-  const score = computeInnings(await eventsOf(innings.id), match.overs, innings.target);
-  if (score.legalBalls === 0) throw fail('the first innings has not started yet', 409);
-  if (inningsList.some((entry) => Number(entry.number) === 2)) {
-    throw fail('the second innings has already started', 409);
-  }
-
-  await q(
-    `INSERT INTO innings (id, match_id, number, batting_team_id, bowling_team_id, target)
-     VALUES ($1, $2, 2, $3, $4, $5)`,
-    [`${match.id}_i2`, match.id, innings.bowling_team_id, innings.batting_team_id, score.runs + 1],
-  );
-  await q('UPDATE matches SET updated_at = $1 WHERE id = $2', [now(), match.id]);
-
-  const view = await liveView(await matchRow(match.id));
-  broadcast(match.id, view);
-  return view;
-}
-
-api.post('/broadcast/:id/end-innings', requireMatchControl, h(async (req, res) => {
-  try {
-    res.json(await endFirstInnings(req.params.id));
-  } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
-  }
+api.post('/broadcast/:id/end-innings', requireMatchControl, manual(async (req, res) => {
+  res.json(await showManual(req.params.id, await endInnings(req.params.id, req.body)));
 }));
 
-api.post('/broadcast/:id/score', requireMatchControl, h(async (req, res) => {
-  try {
-    res.json(await manualScore(req.params.id, req.body || {}));
-  } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
-  }
+api.post('/broadcast/:id/score', requireMatchControl, manual(async (req, res) => {
+  res.json(await showManual(req.params.id, await scoreBall(req.params.id, req.body)));
 }));
 
-api.post('/broadcast/:id/undo', requireMatchControl, h(async (req, res) => {
-  try {
-    res.json(await undoManualBall(req.params.id));
-  } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
-  }
+api.post('/broadcast/:id/undo', requireMatchControl, manual(async (req, res) => {
+  res.json(await showManual(req.params.id, await undoBall(req.params.id, req.body)));
 }));
 
 /* ----------------------------------------------------------------------- posts */
@@ -2565,7 +2524,7 @@ api.get('/admin/matches', requireAdmin, h(async (_req, res) => {
   const rows = await many('SELECT * FROM matches ORDER BY created_at DESC');
   const views = [];
   for (const m of rows) {
-    views.push((await liveView(m)) ?? {
+    views.push((await liveView(m, sideDb)) ?? {
       matchId: m.id,
       status: m.status,
       venue: m.venue,

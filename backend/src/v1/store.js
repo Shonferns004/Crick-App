@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { many, one, pool, q } from '../db.js';
+import { sideDb } from '../sideDb.js';
+import { createSocialStore } from './socialStore.js';
 
 /**
  * PostgreSQL data access for /api/v1. Every method is an explicit query with
@@ -155,8 +157,31 @@ const sessionParams = (row) => [
   row.replaced_by ?? null,
 ];
 
-export function createPgStore() {
+const HIGHLIGHT_SELECT = `
+  SELECT h.*, v.youtube_id, v.kind AS video_kind, v.started_at, v.offset_seconds,
+         p.name AS player_name,
+         t.name AS team_name, t.short_name AS team_short_name, t.color AS team_color,
+         tr.name AS tournament_name,
+         a.name AS team_a_name, b.name AS team_b_name,
+         m.result_text, m.created_at AS match_created_at
+    FROM highlights h
+    JOIN matches m ON m.id = h.match_id
+    LEFT JOIN match_videos v ON v.id = h.video_id
+    LEFT JOIN players p ON p.id = h.player_id
+    LEFT JOIN teams t ON t.id = h.team_id
+    LEFT JOIN tournaments tr ON tr.id = h.tournament_id
+    LEFT JOIN teams a ON a.id = m.team_a_id
+    LEFT JOIN teams b ON b.id = m.team_b_id`;
+/** Has a video, and a place in it that was set or can be worked out. */
+const HIGHLIGHT_PLAYABLE =
+  '(v.id IS NOT NULL AND (h.start_seconds IS NOT NULL OR (h.happened_at IS NOT NULL AND v.started_at IS NOT NULL)))';
+
+/** [db] runs the single queries; whatever needs a transaction uses the main connections. */
+export function createPgStore(db = { q, one, many }) {
+  const { q, one, many } = db;
   return {
+    ...createSocialStore(sideDb),
+
     async ping() {
       const row = await one('SELECT 1 AS ok');
       return Boolean(row?.ok);
@@ -339,6 +364,54 @@ export function createPgStore() {
           ORDER BY m.created_at ASC`,
         [tournamentId],
       ),
+    /* ------------------------------------------------ tournament follows */
+    followTournament: (tournamentId, userId, at) =>
+      q(
+        `INSERT INTO tournament_follows (tournament_id, user_id, created_at)
+         VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+        [tournamentId, userId, at],
+      ),
+    unfollowTournament: (tournamentId, userId) =>
+      q('DELETE FROM tournament_follows WHERE tournament_id = $1 AND user_id = $2', [
+        tournamentId,
+        userId,
+      ]),
+    /** Follower counts for these tournaments, and which of them this person follows. */
+    async tournamentFollowStats(ids, userId = null) {
+      const list = [...new Set((ids || []).map(String))];
+      const counts = new Map();
+      const mine = new Set();
+      if (!list.length) return { counts, mine };
+      const rows = await many(
+        `SELECT tournament_id, COUNT(*)::int AS followers,
+                BOOL_OR(user_id = $2) AS mine
+           FROM tournament_follows
+          WHERE tournament_id = ANY($1::text[])
+          GROUP BY tournament_id`,
+        [list, userId || ''],
+      );
+      for (const row of rows) {
+        counts.set(row.tournament_id, Number(row.followers || 0));
+        if (row.mine) mine.add(row.tournament_id);
+      }
+      return { counts, mine };
+    },
+    listFollowedTournamentIds: async (userId) =>
+      (
+        await many('SELECT tournament_id FROM tournament_follows WHERE user_id = $1', [userId])
+      ).map((row) => row.tournament_id),
+    /** Published tournaments this organiser has made, for the organiser card. */
+    countTournamentsByCreator: async (userId) =>
+      Number(
+        (
+          await one(
+            `SELECT COUNT(*)::int AS n FROM tournaments
+              WHERE created_by = $1 AND state <> 'draft'`,
+            [userId],
+          )
+        )?.n || 0,
+      ),
+
     listUserTournamentMemberTournamentIds: (userId) =>
       many(
         `SELECT tournament_id FROM tournament_members
@@ -2012,6 +2085,7 @@ export function createPgStore() {
             scorerUserId: existing.scorer_user_id,
             epoch: Number(existing.epoch),
             leaseExpiresAt: Number(existing.lease_expires_at),
+            deviceId: existing.device_id,
           };
         } else {
           row = (
@@ -2085,6 +2159,15 @@ export function createPgStore() {
                 [inningsId],
               )
             ).rows,
+          countSquad: async (teamId) =>
+            Number(
+              (
+                await client.query(
+                  'SELECT COUNT(*) AS players FROM match_players WHERE match_id = $1 AND team_id = $2',
+                  [matchId, teamId],
+                )
+              ).rows[0].players,
+            ),
           getMaxSeq: async (inningsId) =>
             Number(
               (
@@ -2704,6 +2787,130 @@ export function createPgStore() {
               WHERE match_id = $1 AND is_match_stream AND version = $2 RETURNING *`,
             [row.matchId, row.expectedVersion, row.title, row.provider, row.playbackUrl, row.status, row.at],
           ),
+    /* -------------------------------------------------------- highlights */
+    /** Adds a video to a match and gives it the highlights that had none. The first known start stays. */
+    async saveMatchVideo(row) {
+      const video = await sideDb.one(
+        `INSERT INTO match_videos (id, match_id, youtube_id, kind, started_at, added_by, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)
+         ON CONFLICT (match_id, youtube_id) DO UPDATE SET
+           started_at = COALESCE(match_videos.started_at, EXCLUDED.started_at), kind = EXCLUDED.kind
+         RETURNING *`,
+        [row.id, row.matchId, row.youtubeId, row.kind, row.startedAt, row.userId ?? null, row.at],
+      );
+      await sideDb.q('UPDATE highlights SET video_id = $2 WHERE match_id = $1 AND video_id IS NULL', [row.matchId, video.id]);
+      return video;
+    },
+    getMatchVideo: (id) => sideDb.one('SELECT * FROM match_videos WHERE id = $1', [id]),
+    listMatchVideos: (matchId) =>
+      sideDb.many('SELECT * FROM match_videos WHERE match_id = $1 ORDER BY created_at DESC, id DESC', [matchId]),
+    /** The video new highlights go to: the newest one whose beginning is known. */
+    latestMatchVideo: (matchId) =>
+      sideDb.one(
+        `SELECT * FROM match_videos WHERE match_id = $1
+          ORDER BY (started_at IS NOT NULL) DESC, created_at DESC, id DESC LIMIT 1`,
+        [matchId],
+      ),
+    setMatchVideoTiming: (id, { startedAt, offsetSeconds }) =>
+      sideDb.one('UPDATE match_videos SET started_at = $2, offset_seconds = $3 WHERE id = $1 RETURNING *', [
+        id,
+        startedAt,
+        offsetSeconds,
+      ]),
+    deleteMatchVideo: (id) => sideDb.q('DELETE FROM match_videos WHERE id = $1', [id]),
+    getBallEvent: (id) => sideDb.one('SELECT id, created_at FROM ball_events WHERE id = $1', [id]),
+    findTournamentByName: (name) =>
+      sideDb.one('SELECT * FROM tournaments WHERE lower(name) = lower($1) ORDER BY created_at DESC LIMIT 1', [
+        String(name).trim(),
+      ]),
+    /** A player of one of the match's teams, with that team; null for anyone else. */
+    matchPlayerTeam: (matchId, playerId) =>
+      sideDb.one(
+        `SELECT p.id, COALESCE(mp.team_id, p.team_id) AS team_id
+           FROM players p
+           JOIN matches m ON m.id = $1
+           LEFT JOIN match_players mp ON mp.match_id = m.id AND mp.player_id = p.id
+          WHERE p.id = $2 AND COALESCE(mp.team_id, p.team_id) IN (m.team_a_id, m.team_b_id)
+          LIMIT 1`,
+        [matchId, playerId],
+      ),
+    async insertHighlight(row) {
+      const keys = [
+        'id', 'match_id', 'video_id', 'ball_ref', 'event', 'player_id', 'team_id', 'tournament_id',
+        'happened_at', 'start_seconds', 'end_seconds', 'source', 'created_by', 'created_at',
+      ];
+      const created = await sideDb.one(
+        `INSERT INTO highlights (${keys.join(', ')}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')})
+         ON CONFLICT (match_id, ball_ref, event) WHERE ball_ref IS NOT NULL DO NOTHING RETURNING id`,
+        keys.map((key) => row[key] ?? null),
+      );
+      if (created) return { id: created.id, created: true };
+      const known = await sideDb.one('SELECT id FROM highlights WHERE match_id = $1 AND ball_ref = $2 AND event = $3', [
+        row.match_id,
+        row.ball_ref,
+        row.event,
+      ]);
+      return { id: known.id, created: false };
+    },
+    async updateHighlight(id, fields) {
+      const keys = ['event', 'player_id', 'team_id', 'video_id', 'start_seconds', 'end_seconds'].filter(
+        (key) => fields[key] !== undefined,
+      );
+      if (!keys.length) return;
+      await sideDb.q(`UPDATE highlights SET ${keys.map((key, i) => `${key} = $${i + 2}`).join(', ')} WHERE id = $1`, [
+        id,
+        ...keys.map((key) => fields[key]),
+      ]);
+    },
+    deleteHighlight: (id) => sideDb.q('DELETE FROM highlights WHERE id = $1', [id]),
+    getHighlight: (id) => sideDb.one(`${HIGHLIGHT_SELECT} WHERE h.id = $1`, [id]),
+    /** Newest first. [playable] leaves out what has no video or no time in it yet. */
+    listHighlights: ({ player, team, tournament, match, playable = false, after = null, limit }) => {
+      const params = [];
+      const where = [];
+      const add = (sql, value) => {
+        params.push(value);
+        where.push(sql.replace('?', `$${params.length}`));
+      };
+      if (player) add('h.player_id = ?', player);
+      if (team) add('h.team_id = ?', team);
+      if (tournament) add('h.tournament_id = ?', tournament);
+      if (match) add('h.match_id = ?', match);
+      if (playable) where.push(HIGHLIGHT_PLAYABLE);
+      if (after) {
+        params.push(after[0], after[1]);
+        where.push(`(h.created_at, h.id) < ($${params.length - 1}::bigint, $${params.length}::text)`);
+      }
+      params.push(limit);
+      return sideDb.many(
+        `${HIGHLIGHT_SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+          ORDER BY h.created_at DESC, h.id DESC LIMIT $${params.length}`,
+        params,
+      );
+    },
+    /** Names that have a highlight people can play, the most marked first. */
+    listHighlightFilters: () =>
+      sideDb.many(
+        `WITH shown AS (
+           SELECT h.* FROM highlights h JOIN match_videos v ON v.id = h.video_id WHERE ${HIGHLIGHT_PLAYABLE}
+         )
+         (SELECT 'tournaments' AS kind, t.id, t.name, COUNT(*)::int AS count
+            FROM shown s JOIN tournaments t ON t.id = s.tournament_id
+           GROUP BY t.id, t.name ORDER BY count DESC, t.name LIMIT 200)
+         UNION ALL
+         (SELECT 'teams', t.id, t.name, COUNT(*)::int AS count
+            FROM shown s JOIN teams t ON t.id = s.team_id
+           GROUP BY t.id, t.name ORDER BY count DESC, t.name LIMIT 200)
+         UNION ALL
+         (SELECT 'players', p.id, p.name, COUNT(*)::int AS count
+            FROM shown s JOIN players p ON p.id = s.player_id
+           GROUP BY p.id, p.name ORDER BY count DESC, p.name LIMIT 200)
+         UNION ALL
+         (SELECT 'matches', m.id, COALESCE(a.name, 'Team A') || ' vs ' || COALESCE(b.name, 'Team B'), COUNT(*)::int AS count
+            FROM shown s JOIN matches m ON m.id = s.match_id
+            LEFT JOIN teams a ON a.id = m.team_a_id LEFT JOIN teams b ON b.id = m.team_b_id
+           GROUP BY m.id, a.name, b.name ORDER BY MAX(s.created_at) DESC LIMIT 200)`,
+      ),
     insertStream: (row) =>
       one(
         `INSERT INTO live_streams

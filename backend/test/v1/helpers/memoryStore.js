@@ -3,6 +3,7 @@
  * Mirrors the snake_case row shapes returned by the PostgreSQL store.
  */
 import { matchAccess } from '../../../src/v1/matchAccess.js';
+import { memorySocial } from './memorySocial.js';
 
 const clone = (value) => (value == null ? value : JSON.parse(JSON.stringify(value)));
 
@@ -127,6 +128,7 @@ export function createMemoryStore() {
   };
 
   const store = {
+    ...memorySocial(state),
     __state: state,
 
     /* test fixtures */
@@ -468,6 +470,34 @@ export function createMemoryStore() {
           })
           .sort((a, b) => Number(a.created_at) - Number(b.created_at)),
       );
+    },
+    async followTournament(tournamentId, userId, at) {
+      state.tournamentFollows = state.tournamentFollows || [];
+      const known = state.tournamentFollows.some(
+        (f) => f.tournament_id === tournamentId && f.user_id === userId,
+      );
+      if (!known) state.tournamentFollows.push({ tournament_id: tournamentId, user_id: userId, created_at: at });
+    },
+    async unfollowTournament(tournamentId, userId) {
+      state.tournamentFollows = (state.tournamentFollows || []).filter(
+        (f) => !(f.tournament_id === tournamentId && f.user_id === userId),
+      );
+    },
+    async tournamentFollowStats(ids, userId = null) {
+      const counts = new Map();
+      const mine = new Set();
+      for (const f of state.tournamentFollows || []) {
+        if (!(ids || []).includes(f.tournament_id)) continue;
+        counts.set(f.tournament_id, (counts.get(f.tournament_id) || 0) + 1);
+        if (userId && f.user_id === userId) mine.add(f.tournament_id);
+      }
+      return { counts, mine };
+    },
+    async listFollowedTournamentIds(userId) {
+      return (state.tournamentFollows || []).filter((f) => f.user_id === userId).map((f) => f.tournament_id);
+    },
+    async countTournamentsByCreator(userId) {
+      return state.tournaments.filter((t) => t.created_by === userId && t.state !== 'draft').length;
     },
     async listUserTournamentMemberTournamentIds(userId) {
       return state.tournamentMembers
@@ -1932,6 +1962,7 @@ export function createMemoryStore() {
           scorerUserId: existing.scorer_user_id,
           epoch: existing.epoch,
           leaseExpiresAt: existing.lease_expires_at,
+          deviceId: existing.device_id,
         };
       } else {
         existing.scorer_user_id = userId;
@@ -1997,6 +2028,8 @@ export function createMemoryStore() {
               .filter((e) => e.innings_id === inningsId && !e.voided_at)
               .sort((a, b) => Number(a.seq) - Number(b.seq)),
           ),
+        countSquad: async (teamId) =>
+          (state.matchPlayers || []).filter((p) => p.match_id === matchId && p.team_id === teamId).length,
         getMaxSeq: async (inningsId) =>
           state.events
             .filter((e) => e.innings_id === inningsId)
@@ -2500,6 +2533,127 @@ export function createMemoryStore() {
       if (known) Object.assign(known, fields, { version: known.version + 1 });
       else state.streams.push({ id: row.id, match_id: row.matchId, poster_url: '', created_by: row.userId, created_at: row.at, is_match_stream: true, version: 1, ...fields });
       return clone(known || state.streams.at(-1));
+    },
+    /* highlights */
+    async saveMatchVideo(row) {
+      state.matchVideos = state.matchVideos || [];
+      let video = state.matchVideos.find((v) => v.match_id === row.matchId && v.youtube_id === row.youtubeId);
+      if (video) {
+        video.started_at ??= row.startedAt;
+        video.kind = row.kind;
+      } else {
+        video = {
+          id: row.id, match_id: row.matchId, youtube_id: row.youtubeId, kind: row.kind,
+          started_at: row.startedAt, offset_seconds: 0, added_by: row.userId ?? null, created_at: row.at,
+        };
+        state.matchVideos.push(video);
+      }
+      for (const h of state.highlights || []) if (h.match_id === row.matchId) h.video_id ??= video.id;
+      return clone(video);
+    },
+    async getMatchVideo(id) {
+      return clone((state.matchVideos || []).find((v) => v.id === id)) || null;
+    },
+    async listMatchVideos(matchId) {
+      return clone((state.matchVideos || []).filter((v) => v.match_id === matchId).reverse());
+    },
+    async latestMatchVideo(matchId) {
+      const videos = (state.matchVideos || []).filter((v) => v.match_id === matchId).reverse();
+      return clone(videos.find((v) => v.started_at != null) || videos[0]) || null;
+    },
+    async setMatchVideoTiming(id, { startedAt, offsetSeconds }) {
+      const video = state.matchVideos.find((v) => v.id === id);
+      Object.assign(video, { started_at: startedAt, offset_seconds: offsetSeconds });
+      return clone(video);
+    },
+    async deleteMatchVideo(id) {
+      state.matchVideos = state.matchVideos.filter((v) => v.id !== id);
+      for (const h of state.highlights || []) if (h.video_id === id) h.video_id = null;
+    },
+    async getBallEvent(id) {
+      const ball = state.events.find((e) => e.id === id);
+      return ball ? { id: ball.id, created_at: ball.created_at } : null;
+    },
+    async findTournamentByName(name) {
+      const wanted = String(name).trim().toLowerCase();
+      return clone(state.tournaments.find((t) => t.name.toLowerCase() === wanted)) || null;
+    },
+    async matchPlayerTeam(matchId, playerId) {
+      const match = state.matches.find((m) => m.id === matchId);
+      const player = state.players.find((p) => p.id === playerId);
+      const team = (state.matchPlayers || []).find((p) => p.match_id === matchId && p.player_id === playerId)?.team_id
+        ?? player?.team_id;
+      return player && [match.team_a_id, match.team_b_id].includes(team) ? { id: player.id, team_id: team } : null;
+    },
+    async insertHighlight(row) {
+      state.highlights = state.highlights || [];
+      const known = row.ball_ref && state.highlights.find(
+        (h) => h.match_id === row.match_id && h.ball_ref === row.ball_ref && h.event === row.event,
+      );
+      if (known) return { id: known.id, created: false };
+      state.highlights.push(clone(row));
+      return { id: row.id, created: true };
+    },
+    async updateHighlight(id, fields) {
+      Object.assign(state.highlights.find((h) => h.id === id), fields);
+    },
+    async deleteHighlight(id) {
+      state.highlights = state.highlights.filter((h) => h.id !== id);
+    },
+    async getHighlight(id) {
+      const h = (state.highlights || []).find((row) => row.id === id);
+      if (!h) return null;
+      const named = (list, wanted) => list.find((row) => row.id === wanted);
+      const match = named(state.matches, h.match_id);
+      const video = named(state.matchVideos || [], h.video_id);
+      const team = named(state.teams, h.team_id);
+      return clone({
+        ...h,
+        youtube_id: video?.youtube_id ?? null,
+        video_kind: video?.kind ?? null,
+        started_at: video?.started_at ?? null,
+        offset_seconds: video?.offset_seconds ?? null,
+        player_name: named(state.players, h.player_id)?.name ?? null,
+        team_name: team?.name ?? null,
+        team_short_name: team?.short_name ?? null,
+        team_color: team?.color ?? null,
+        tournament_name: named(state.tournaments, h.tournament_id)?.name ?? null,
+        team_a_name: named(state.teams, match?.team_a_id)?.name ?? null,
+        team_b_name: named(state.teams, match?.team_b_id)?.name ?? null,
+        result_text: match?.result_text ?? '',
+        match_created_at: match?.created_at ?? null,
+      });
+    },
+    async listHighlights({ player, team, tournament, match, playable = false, after = null, limit }) {
+      state.highlightReads = (state.highlightReads || 0) + 1;
+      const rows = await Promise.all((state.highlights || []).map((h) => this.getHighlight(h.id)));
+      return rows
+        .filter((h) =>
+          (!player || h.player_id === player) &&
+          (!team || h.team_id === team) &&
+          (!tournament || h.tournament_id === tournament) &&
+          (!match || h.match_id === match) &&
+          (!playable || (h.youtube_id && (h.start_seconds != null || (h.happened_at != null && h.started_at != null)))) &&
+          (!after || h.created_at < after[0] || (h.created_at === after[0] && h.id < after[1])))
+        .sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? 1 : -1))
+        .slice(0, limit);
+    },
+    async listHighlightFilters() {
+      const found = new Map();
+      const add = (kind, id, name) => {
+        if (!id) return;
+        const key = `${kind}:${id}`;
+        const row = found.get(key) || { kind, id, name, count: 0 };
+        row.count += 1;
+        found.set(key, row);
+      };
+      for (const h of await this.listHighlights({ playable: true, limit: 1000 })) {
+        add('tournaments', h.tournament_id, h.tournament_name);
+        add('teams', h.team_id, h.team_name);
+        add('players', h.player_id, h.player_name);
+        add('matches', h.match_id, `${h.team_a_name || 'Team A'} vs ${h.team_b_name || 'Team B'}`);
+      }
+      return [...found.values()];
     },
     async insertStream(row) {
       const full = { match_id: null, title: '', provider: 'external', poster_url: '', status: 'offline', ingest_key: '', created_by: null, last_checked_at: null, ...clone(row), updated_at: row.created_at };

@@ -1,14 +1,20 @@
 import 'package:flutter/material.dart';
 
 import '../data/fixture.dart';
+import '../data/organiser_api.dart';
+import '../data/shared_link.dart';
+import '../data/tournament_api.dart';
 import '../data/v1_api.dart';
 import '../data/v1_auth_retry.dart';
 import '../state/app_state.dart';
 import 'contact_players_screen.dart';
 import 'fixture_list.dart';
+import 'message_organiser.dart';
 import 'points_breakdown_sheet.dart';
 import 'registration_status_screen.dart';
+import 'share_sheet.dart';
 import 'theme.dart';
+import 'tournament_detail_screen.dart';
 import 'widgets.dart';
 
 /// Public tournament page opened from a shared link (`/t/<id>`): details,
@@ -62,11 +68,15 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
   bool _alreadyRegistered = false;
   String? _error;
   String? _regError;
+
+  /// There is an organiser to write to, and it is not this person.
+  bool _canMessage = false;
   late String _tab = widget.initialTab;
 
   @override
   void initState() {
     super.initState();
+    countView(tournamentId: widget.tournamentId);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
@@ -98,6 +108,7 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
         _loadTeams(),
         _loadAnnouncements(),
         _loadPublicTeams(),
+        _loadSummary(),
       ]);
     } on V1ApiException catch (error) {
       if (!mounted) return;
@@ -151,6 +162,50 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
       // Announcements are optional; the page still shows tournament details.
     }
   }
+
+  Future<void> _loadSummary() async {
+    try {
+      final token = AppScope.of(context).session?.token;
+      final summary = await TournamentApi().summary(token, widget.tournamentId);
+      if (mounted) setState(() => _canMessage = summary?.canMessage ?? false);
+    } catch (_) {
+      // Only the Message button is missing.
+    }
+  }
+
+  String get _name => _tournament?['name']?.toString() ?? 'Tournament';
+
+  Future<void> _share() => showShareSheet(
+    context,
+    title: _name,
+    lines: [_tournament?['city']?.toString() ?? '', _range(_tournament!)],
+    link: publicLink('/t/${widget.tournamentId}'),
+  );
+
+  Future<void> _openFullPage() => Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) =>
+          TournamentDetailScreen(tournament: Tournament.fromJson(_tournament!)),
+    ),
+  );
+
+  Widget _fullPageLink() => Material(
+    color: Theme.of(context).colorScheme.surfaceContainer,
+    borderRadius: BorderRadius.circular(14),
+    clipBehavior: Clip.antiAlias,
+    child: ListTile(
+      onTap: _openFullPage,
+      title: const Text(
+        'Open the full tournament page',
+        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+      ),
+      subtitle: const Text(
+        'Scores, leaderboard, highlights and photos',
+        style: TextStyle(fontSize: 12),
+      ),
+      trailing: const Icon(Icons.chevron_right_rounded),
+    ),
+  );
 
   Future<void> _loadPublicTeams() async {
     try {
@@ -1196,7 +1251,27 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
   Widget build(BuildContext context) {
     final t = _tournament;
     return Scaffold(
-      appBar: AppBar(title: Text(t?['name']?.toString() ?? 'Tournament')),
+      appBar: AppBar(
+        title: Text(_name),
+        actions: [
+          if (_canMessage)
+            IconButton(
+              tooltip: 'Message the organiser',
+              onPressed: () => messageOrganiser(
+                context,
+                tournamentId: widget.tournamentId,
+                tournamentName: _name,
+              ),
+              icon: const Icon(Icons.chat_bubble_outline_rounded),
+            ),
+          if (t != null)
+            IconButton(
+              tooltip: 'Share tournament',
+              onPressed: _share,
+              icon: const Icon(Icons.ios_share_rounded),
+            ),
+        ],
+      ),
       body: SafeArea(
         child: _loading
             ? const Center(child: CircularProgressIndicator())
@@ -1220,6 +1295,8 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
                   children: [
                     _headerCard(),
+                    const SizedBox(height: 12),
+                    _fullPageLink(),
                     const SizedBox(height: 12),
                     _tabs(),
                     const SizedBox(height: 12),

@@ -427,7 +427,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
                   height: 34,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: e.isWicket
+                    color: e.countsAsWicket
                         ? Theme.of(context).colorScheme.error
                         : Theme.of(context).colorScheme.surfaceContainerHighest,
                     shape: BoxShape.circle,
@@ -437,7 +437,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w800,
-                      color: e.isWicket
+                      color: e.countsAsWicket
                           ? Theme.of(context).colorScheme.onError
                           : null,
                     ),

@@ -91,3 +91,34 @@ test('the OUT card says how the batter got out', () => {
   assert.deepEqual(out.player, { name: 'a', runs: 2, balls: 2, fours: 0, sixes: 0 });
   assert.equal(how({ wicket_type: 'retiredHurt' }).kind, 'ball', 'retiring hurt is not celebrated');
 });
+
+test('a wide or no-ball keeps the strike unless the batters ran', () => {
+  const striker = (o) => buildOverlayStats([ball(o)], name, ['a', 'b', 'c']).batters[0].id;
+  assert.equal(striker({ extra_type: 'wide', extra_runs: 1 }), 'a');
+  assert.equal(striker({ extra_type: 'wide', extra_runs: 2 }), 'b');
+  assert.equal(striker({ extra_type: 'noBall', extra_runs: 1 }), 'a');
+  assert.equal(striker({ extra_type: 'noBall', extra_runs: 1, runs_bat: 1 }), 'b');
+  assert.equal(striker({ extra_type: 'noBall', extra_runs: 1, runs_bat: 4 }), 'a');
+});
+
+test('a batter who retires hurt is replaced, is not out and may return last', () => {
+  const hurt = ball({ is_wicket: 1, wicket_type: 'retiredHurt', dismissed_player_id: 'a' });
+  const stats = buildOverlayStats([ball(), hurt], name, ['a', 'b', 'c', 'd']);
+  assert.deepEqual(stats.batters.map((b) => b.id), ['c', 'b']);
+  assert.equal(stats.score.wickets, 0);
+  assert.equal(stats.bowler.wickets, 0);
+  assert.deepEqual(stats.thisOver, ['•', '•']);
+
+  const out = (id, partner) => ball({ batter_id: id, non_striker_id: partner, is_wicket: 1, wicket_type: 'bowled', dismissed_player_id: id });
+  const twoOut = [hurt, out('c', 'b')];
+  assert.deepEqual(buildOverlayStats(twoOut, name, ['a', 'b', 'c', 'd']).batters.map((b) => b.id), ['d', 'b']);
+  const back = buildOverlayStats([...twoOut, out('d', 'b')], name, ['a', 'b', 'c', 'd']);
+  assert.deepEqual(back.batters.map((b) => b.id), ['a', 'b'], 'nobody else is left');
+  assert.equal(back.score.wickets, 2);
+});
+
+test('a run-out is not the bowler\'s wicket', () => {
+  const stats = buildOverlayStats([ball({ is_wicket: 1, wicket_type: 'runOut', dismissed_player_id: 'b' })], name, ['a', 'b', 'c']);
+  assert.equal(stats.score.wickets, 1);
+  assert.equal(stats.bowler.wickets, 0);
+});

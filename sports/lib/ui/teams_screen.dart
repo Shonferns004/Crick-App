@@ -16,7 +16,10 @@ import 'widgets.dart';
 const _uuid = Uuid();
 
 class TeamsScreen extends StatefulWidget {
-  const TeamsScreen({super.key});
+  const TeamsScreen({super.key, this.embedded = false});
+
+  /// Shown as a tab of "Your cricket", without its own title bar.
+  final bool embedded;
 
   @override
   State<TeamsScreen> createState() => _TeamsScreenState();
@@ -39,10 +42,14 @@ class _TeamsScreenState extends State<TeamsScreen> {
 
   Future<void> _load({bool fromServer = false}) async {
     final repo = AppScope.of(context).repository;
-    await Future.wait<void>([
-      TeamAccess.refresh(repo.client),
-      if (fromServer) repo.refresh(),
-    ]);
+    // The teams are already on the phone. Only the very first time does the
+    // list wait to hear which of them are mine; later that is filled in.
+    final roles = TeamAccess.refresh(repo.client);
+    if (fromServer) {
+      await Future.wait<void>([roles, repo.refresh()]);
+    } else if (TeamAccess.roles.value == null) {
+      await roles;
+    }
     final teams = await repo.getTeams();
     final players = await repo.getPlayers();
     final counts = <String, int>{};
@@ -96,16 +103,18 @@ class _TeamsScreenState extends State<TeamsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Teams'),
-        actions: [
-          IconButton(
-            tooltip: 'New team',
-            onPressed: () => _open(const TeamEditorScreen()),
-            icon: const Icon(Icons.add),
-          ),
-        ],
-      ),
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              title: const Text('Teams'),
+              actions: [
+                IconButton(
+                  tooltip: 'New team',
+                  onPressed: () => _open(const TeamEditorScreen()),
+                  icon: const Icon(Icons.add),
+                ),
+              ],
+            ),
       body: _loading
           ? const TeamListSkeleton()
           : ValueListenableBuilder(
@@ -114,11 +123,17 @@ class _TeamsScreenState extends State<TeamsScreen> {
             ),
       floatingActionButton: _teams.isEmpty
           ? null
-          : FloatingActionButton.extended(
-              heroTag: null,
-              onPressed: () => _open(const TeamEditorScreen()),
-              icon: const Icon(Icons.add),
-              label: const Text('New team'),
+          : Padding(
+              // Above the floating tab bar when this is a tab.
+              padding: EdgeInsets.only(
+                bottom: widget.embedded ? AppLayout.navClearance - 24 : 0,
+              ),
+              child: FloatingActionButton.extended(
+                heroTag: null,
+                onPressed: () => _open(const TeamEditorScreen()),
+                icon: const Icon(Icons.add),
+                label: const Text('New team'),
+              ),
             ),
     );
   }
@@ -130,7 +145,7 @@ class _TeamsScreenState extends State<TeamsScreen> {
       onRefresh: () => _load(fromServer: true),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, AppLayout.navClearance),
         children: [
           Align(
             alignment: Alignment.centerLeft,

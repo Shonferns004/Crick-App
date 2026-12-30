@@ -43,7 +43,7 @@ class _TournamentFormScreenState extends State<TournamentFormScreen> {
   final _api = TournamentApi();
   late final TextEditingController _name;
   late final TextEditingController _city;
-  late final TextEditingController _ground;
+  late List<String> _grounds;
   late final TextEditingController _organiserName;
   late final TextEditingController _organiserNumber;
   late final TextEditingController _organiserEmail;
@@ -71,7 +71,7 @@ class _TournamentFormScreenState extends State<TournamentFormScreen> {
     final t = widget.existing;
     _name = TextEditingController(text: t?.name ?? '');
     _city = TextEditingController(text: t?.city ?? '');
-    _ground = TextEditingController(text: t?.ground ?? '');
+    _grounds = splitGrounds(t?.ground ?? '');
     _organiserName = TextEditingController(text: t?.organiserName ?? '');
     _organiserNumber = TextEditingController(text: t?.organiserNumber ?? '');
     _organiserEmail = TextEditingController(text: t?.organiserEmail ?? '');
@@ -113,7 +113,6 @@ class _TournamentFormScreenState extends State<TournamentFormScreen> {
   void dispose() {
     _name.dispose();
     _city.dispose();
-    _ground.dispose();
     _organiserName.dispose();
     _organiserNumber.dispose();
     _organiserEmail.dispose();
@@ -179,19 +178,88 @@ class _TournamentFormScreenState extends State<TournamentFormScreen> {
     }
     final ground = await Navigator.of(context).push<GroundOption>(
       MaterialPageRoute(
-        builder: (_) => GroundPickerScreen(
-          city: city,
-          selected: _ground.text.trim(),
-        ),
+        builder: (_) => GroundPickerScreen(city: city),
       ),
     );
     if (ground == null || !mounted) return;
+    final name = ground.name.replaceAll('|', ' ').trim();
+    if (name.isEmpty) return;
+    if (_grounds.any((g) => g.toLowerCase() == name.toLowerCase())) {
+      _snack('$name is already added.');
+      return;
+    }
+    if (joinGrounds([..._grounds, name]).length > kGroundFieldMax) {
+      _snack('That is too many ground names to save. Remove one first.');
+      return;
+    }
     setState(() {
-      _ground.text = ground.name;
-      if (_pitchTypes.contains(ground.recommendedPitch)) {
+      final first = _grounds.isEmpty;
+      _grounds = [..._grounds, name];
+      // The first ground suggests the pitch; later ones leave it alone.
+      if (first && _pitchTypes.contains(ground.recommendedPitch)) {
         _pitchType = ground.recommendedPitch;
       }
     });
+  }
+
+  Widget _groundsField() {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                'Grounds',
+                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+              ),
+              const Text(
+                ' *',
+                style: TextStyle(fontSize: 11, color: AppColors.red),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final ground in _grounds)
+                InputChip(
+                  avatar: const Icon(Icons.stadium_outlined, size: 16),
+                  label: Text(ground, style: const TextStyle(fontSize: 12.5)),
+                  onDeleted: () => setState(
+                    () => _grounds = [
+                      for (final g in _grounds)
+                        if (g != ground) g,
+                    ],
+                  ),
+                ),
+              ActionChip(
+                avatar: const Icon(
+                  Icons.add_location_alt_outlined,
+                  size: 16,
+                  color: AppColors.teal,
+                ),
+                label: Text(
+                  _grounds.isEmpty ? 'Select ground' : 'Add another ground',
+                  style: const TextStyle(fontSize: 12.5),
+                ),
+                onPressed: _pickGround,
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Matches can be played on any of these grounds.',
+            style: TextStyle(fontSize: 9.5, color: scheme.onSurfaceVariant),
+          ),
+          Divider(height: 14, color: scheme.outlineVariant),
+        ],
+      ),
+    );
   }
 
   Future<void> _pickImage({required bool banner}) async {
@@ -245,8 +313,8 @@ class _TournamentFormScreenState extends State<TournamentFormScreen> {
       _snack('City is required.');
       return;
     }
-    if (_ground.text.trim().isEmpty) {
-      _snack('Ground is required.');
+    if (_grounds.isEmpty) {
+      _snack('Select at least one ground.');
       return;
     }
     if (_organiserName.text.trim().isEmpty ||
@@ -270,7 +338,7 @@ class _TournamentFormScreenState extends State<TournamentFormScreen> {
     final payload = <String, dynamic>{
       'name': _name.text.trim(),
       'city': _city.text.trim(),
-      'ground': _ground.text.trim(),
+      'ground': joinGrounds(_grounds),
       'organiserName': _organiserName.text.trim(),
       'organiserNumber': _organiserNumber.text.trim(),
       'organiserEmail': _organiserEmail.text.trim(),
@@ -373,15 +441,7 @@ class _TournamentFormScreenState extends State<TournamentFormScreen> {
             onTap: _pickCity,
             suffixIcon: Icons.chevron_right_rounded,
           ),
-          _field(
-            _ground,
-            'Ground',
-            required: true,
-            hint: 'Select or search ground',
-            readOnly: true,
-            onTap: _pickGround,
-            suffixIcon: Icons.location_on_outlined,
-          ),
+          _groundsField(),
           _field(_organiserName, 'Organiser name', required: true),
           _field(
             _organiserNumber,

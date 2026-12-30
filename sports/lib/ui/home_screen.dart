@@ -10,6 +10,7 @@ import '../data/social_store.dart';
 import '../data/team_access.dart';
 import '../domain/live_score.dart';
 import '../state/app_state.dart';
+import '../state/unread.dart';
 import 'community_screen.dart';
 import 'discover_screen.dart';
 import 'go_live_chooser.dart';
@@ -18,6 +19,7 @@ import 'match_center_screen.dart';
 import 'match_page.dart';
 import 'match_setup_screen.dart';
 import 'matches_screen.dart';
+import 'messages_screen.dart';
 import 'notifications_screen.dart';
 import 'recent_results_row.dart';
 import 'skeletons.dart';
@@ -269,6 +271,7 @@ class _HomeScreenState extends State<HomeScreen>
             .where((i) => !i.isRead)
             .where(
               (i) =>
+                  isMessageUpdate(i) ||
                   isTournamentUpdate(i) ||
                   i.type == 'follow' ||
                   i.type == 'team.member_left',
@@ -276,10 +279,24 @@ class _HomeScreenState extends State<HomeScreen>
             .length;
         // Seen once this sheet is open, so the next visit starts at zero.
         if (unread > 0) {
-          DiscoveryApi().markNotificationsRead(token).catchError((_) {});
+          DiscoveryApi()
+              .markNotificationsRead(token)
+              .then((_) => refreshUnread())
+              .catchError((_) {});
         }
         // Team entry updates come first: they usually need an answer.
         tiles.insertAll(0, [
+          for (final item in social.where(isMessageUpdate).take(3))
+            _NotificationTile(
+              icon: Icons.chat_bubble_outline_rounded,
+              color: AppColors.teal,
+              title: item.title,
+              body: item.message,
+              onTap: () {
+                Navigator.of(context).pop();
+                openMessageUpdate(context, item);
+              },
+            ),
           for (final item
               in social.where((i) => i.type == 'team.member_left').take(3))
             _NotificationTile(
@@ -1424,11 +1441,32 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
               ),
               const Spacer(),
-              _roundHeaderButton(
-                icon: Icons.notifications_rounded,
-                label: 'Notifications',
-                onTap: _showNotifications,
-                badge: hasUpdates,
+              if (state.isLoggedIn) ...[
+                ValueListenableBuilder(
+                  valueListenable: unread,
+                  builder: (context, count, _) => _roundHeaderButton(
+                    icon: Icons.chat_bubble_rounded,
+                    label: 'Messages',
+                    onTap: () => _open(
+                      MessagesScreen(
+                        startWithRequests:
+                            count.messages == 0 && count.requests > 0,
+                      ),
+                    ),
+                    count: count.messages + count.requests,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              ValueListenableBuilder(
+                valueListenable: unread,
+                builder: (context, count, _) => _roundHeaderButton(
+                  icon: Icons.notifications_rounded,
+                  label: 'Notifications',
+                  onTap: _showNotifications,
+                  badge: hasUpdates,
+                  count: count.notifications,
+                ),
               ),
               const SizedBox(width: 8),
               ScaleTransition(
@@ -1472,6 +1510,7 @@ class _HomeScreenState extends State<HomeScreen>
     required VoidCallback onTap,
     bool filled = false,
     bool badge = false,
+    int count = 0,
   }) {
     final background = filled ? AppColors.limeVolt : AppColors.iosCard;
     final foreground = filled ? AppColors.onLimeVolt : AppColors.textPrimary;
@@ -1493,9 +1532,18 @@ class _HomeScreenState extends State<HomeScreen>
             ),
             child: Stack(
               alignment: Alignment.center,
+              clipBehavior: Clip.none,
               children: [
                 Icon(icon, size: 21, color: foreground),
-                if (badge)
+                if (count > 0)
+                  Positioned(
+                    top: -5,
+                    right: -5,
+                    child: MediaQuery.withNoTextScaling(
+                      child: CountBadge(count),
+                    ),
+                  )
+                else if (badge)
                   Positioned(
                     top: 2,
                     right: 2,

@@ -41,7 +41,10 @@
 <body>
 <header>
   <strong>ActiScore</strong>
-  <div id="auth-status" class="row"></div>
+  <div class="row">
+    <a id="open-app" class="pill open" href="#">Open in app</a>
+    <div id="auth-status" class="row"></div>
+  </div>
 </header>
 <main>
   <section id="tournament-card" class="card">
@@ -68,6 +71,11 @@
   const state = { tournament: null, token: localStorage.getItem(TOKEN_KEY) || '', refresh: localStorage.getItem(REFRESH_KEY) || '', user: null, challenge: null, teams: [], selectedTeamId: '', teamDetail: null, resendTimer: null, announcements: [], publicTeams: [], rules: null };
 
   const $ = (id) => document.getElementById(id);
+  const pkg = 'com.actiscore.acticos';
+  const playStore = `https://play.google.com/store/apps/details?id=${pkg}`;
+  $('open-app').href = /android/i.test(navigator.userAgent) && tournamentId
+    ? `intent://${location.host}/t/${encodeURIComponent(tournamentId)}#Intent;scheme=${location.protocol.replace(':', '')};package=${pkg};S.browser_fallback_url=${encodeURIComponent(playStore)};end`
+    : playStore;
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function roleLabel(role) {
     const key = String(role || '').toLowerCase().replace(/[_-]/g, '');

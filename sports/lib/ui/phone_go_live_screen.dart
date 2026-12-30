@@ -434,29 +434,6 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
     return package.graphics.first;
   }
 
-  IconData _graphicIcon(String key) {
-    final k = key.toLowerCase();
-    if (k.contains('scoreboard')) return Icons.scoreboard_rounded;
-    if (k.contains('ticker')) return Icons.swap_horiz_rounded;
-    if (k.contains('batting')) return Icons.sports_cricket_rounded;
-    if (k.contains('bowling')) return Icons.sports_baseball_rounded;
-    if (k.contains('xi') || k.contains('player')) return Icons.person_rounded;
-    if (k.contains('team') && k.contains('intro')) return Icons.groups_rounded;
-    if (k.contains('compare')) return Icons.compare_arrows_rounded;
-    if (k.contains('points')) return Icons.table_chart_rounded;
-    if (k.contains('toss')) return Icons.casino_rounded;
-    if (k.contains('result')) return Icons.emoji_events_rounded;
-    if (k.contains('info')) return Icons.info_outline_rounded;
-    if (k.contains('four')) return Icons.looks_4_rounded;
-    if (k.contains('six')) return Icons.looks_6_rounded;
-    if (k.contains('wicket')) return Icons.sports_cricket_outlined;
-    if (k.contains('milestone')) return Icons.military_tech_rounded;
-    if (k.contains('innings')) return Icons.swap_vert_rounded;
-    if (k.contains('timeout')) return Icons.pause_circle_outline_rounded;
-    if (k.contains('intro')) return Icons.campaign_rounded;
-    return Icons.widgets_rounded;
-  }
-
   Future<void> _loadCachedPackages() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -639,13 +616,6 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
       _overlayWebUrl = url;
       _overlayLoading = true;
     });
-  }
-
-  void _selectGraphic(String key) {
-    if (_graphicKey == key) return;
-    setState(() => _graphicKey = key);
-    _cacheSelection();
-    _syncOverlayWeb();
   }
 
   Future<void> _changePackage() async {
@@ -1072,9 +1042,6 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
             // Top bar
             if (_chrome)
               Positioned(top: 0, left: 0, right: 0, child: _topBar()),
-            // Every template of the selected overlay package, one icon each.
-            if (_showOverlay && _activePackage != null)
-              Positioned(top: 62, left: 0, right: 0, child: _templateStrip()),
             // Imported overlay package, rendered exactly like the OBS source.
             if (_showOverlay && _overlayWeb != null)
               Positioned.fill(
@@ -1151,53 +1118,6 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
             if (_recording) Positioned(top: 14, right: 18, child: _recBadge()),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _templateStrip() {
-    final package = _activePackage;
-    if (package == null || package.graphics.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    final selectedKey = _activeGraphic?.key ?? '';
-    return SizedBox(
-      height: 58,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        itemCount: package.graphics.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final graphic = package.graphics[index];
-          final selected = graphic.key == selectedKey;
-          return Tooltip(
-            message: graphic.name,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(11),
-              onTap: () => _selectGraphic(graphic.key),
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: selected
-                      ? AppColors.teal.withValues(alpha: 0.28)
-                      : Colors.black.withValues(alpha: 0.42),
-                  borderRadius: BorderRadius.circular(11),
-                  border: Border.all(
-                    color: selected ? AppColors.teal : Colors.white24,
-                    width: selected ? 1.6 : 1,
-                  ),
-                ),
-                child: Icon(
-                  _graphicIcon(graphic.key),
-                  size: 21,
-                  color: selected ? AppColors.teal : Colors.white70,
-                ),
-              ),
-            ),
-          );
-        },
       ),
     );
   }

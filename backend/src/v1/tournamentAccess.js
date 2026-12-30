@@ -39,6 +39,7 @@ export const TOURNAMENT_PERMISSIONS = Object.freeze([
   'approve_announcements',
   'submit_announcements',
   'score_matches',
+  'manage_gallery',
 ]);
 
 export const PERMISSION_SET = new Set(TOURNAMENT_PERMISSIONS);
@@ -187,6 +188,7 @@ export function accessProjection(access, tournament) {
         access?.role === 'captain' ||
         access?.role === 'manager',
     ),
+    canManageGallery: hasTournamentPermission(access, 'manage_gallery'),
     canScoreMatches: Boolean(access?.permissions?.has('score_matches')),
   };
 }

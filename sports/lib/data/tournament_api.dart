@@ -31,6 +31,20 @@ class TournamentGroup {
   };
 }
 
+/// A tournament can use several grounds. They are kept in its one ground
+/// field, joined by " | ", so older apps still show them as one line.
+const kGroundSeparator = ' | ';
+
+/// The server keeps at most this many characters in the ground field.
+const kGroundFieldMax = 120;
+
+List<String> splitGrounds(String value) => [
+  for (final part in value.split('|'))
+    if (part.trim().isNotEmpty) part.trim(),
+];
+
+String joinGrounds(List<String> grounds) => grounds.join(kGroundSeparator);
+
 class Tournament {
   const Tournament({
     required this.id,
@@ -103,6 +117,9 @@ class Tournament {
   /// Last moment for team entries, null when the organiser set none.
   final DateTime? registrationClosesAt;
   final String membershipRole;
+
+  /// Every ground of the tournament; the server keeps them in one field.
+  List<String> get grounds => splitGrounds(ground);
 
   bool get isDraft => state == 'draft';
   bool get isPublished => state == 'published';
@@ -186,6 +203,145 @@ class Tournament {
     'Nov',
     'Dec',
   ];
+}
+
+/// Ongoing, upcoming or past, from the tournament's dates; the same rule as
+/// the server's. A finished tournament is past whatever its dates say.
+String tournamentStatusOf(Tournament t, DateTime now) {
+  if (t.isCompleted || t.state == 'archived') return 'past';
+  final start = t.startDate;
+  final end = t.endDate;
+  if (start != null && start.isAfter(now)) return 'upcoming';
+  // The end date is a day: the tournament runs until that day is over.
+  if (end != null && !end.add(const Duration(days: 1)).isAfter(now)) {
+    return 'past';
+  }
+  return 'ongoing';
+}
+
+/// One card on the Tournaments tab of "Your cricket".
+class BrowseTournament {
+  const BrowseTournament({
+    required this.tournament,
+    required this.status,
+    this.followerCount = 0,
+    this.isFollowing = false,
+    this.canManage = false,
+  });
+
+  factory BrowseTournament.fromJson(Map<String, dynamic> json) =>
+      BrowseTournament(
+        tournament: Tournament.fromJson(json),
+        status: json['status']?.toString() ?? 'ongoing',
+        followerCount: (json['followerCount'] as num?)?.toInt() ?? 0,
+        isFollowing: json['isFollowing'] == true,
+        canManage: json['canManage'] == true,
+      );
+
+  final Tournament tournament;
+  final String status;
+  final int followerCount;
+  final bool isFollowing;
+  final bool canManage;
+
+  BrowseTournament copyWith({int? followerCount, bool? isFollowing}) =>
+      BrowseTournament(
+        tournament: tournament,
+        status: status,
+        followerCount: followerCount ?? this.followerCount,
+        isFollowing: isFollowing ?? this.isFollowing,
+        canManage: canManage,
+      );
+}
+
+class BrowsePage {
+  const BrowsePage(this.items, this.nextOffset, {this.followSupported = true});
+
+  final List<BrowseTournament> items;
+
+  /// Where the next page starts; null on the last page.
+  final int? nextOffset;
+
+  /// False on an older server that cannot follow tournaments yet.
+  final bool followSupported;
+}
+
+/// Followers, organiser card and share link for the tournament page.
+class TournamentSummary {
+  const TournamentSummary({
+    required this.status,
+    required this.followerCount,
+    required this.isFollowing,
+    required this.organiserName,
+    required this.organiserCity,
+    required this.tournamentsOrganised,
+    required this.shareUrl,
+    this.viewCount = 0,
+    this.organiserId = '',
+    this.organiserRating,
+    this.organiserReviews = 0,
+    this.canMessage = false,
+  });
+
+  factory TournamentSummary.fromJson(Map<String, dynamic> json) {
+    final organiser = json['organiser'] is Map
+        ? Map<String, dynamic>.from(json['organiser'] as Map)
+        : const <String, dynamic>{};
+    return TournamentSummary(
+      status: json['status']?.toString() ?? 'ongoing',
+      followerCount: (json['followerCount'] as num?)?.toInt() ?? 0,
+      isFollowing: json['isFollowing'] == true,
+      organiserName: organiser['name']?.toString() ?? '',
+      organiserCity: organiser['city']?.toString() ?? '',
+      tournamentsOrganised:
+          (organiser['tournamentsOrganised'] as num?)?.toInt() ?? 0,
+      shareUrl: json['shareUrl']?.toString() ?? '',
+      viewCount: (json['viewCount'] as num?)?.toInt() ?? 0,
+      organiserId: organiser['userId']?.toString() ?? '',
+      organiserRating: (organiser['rating'] as num?)?.toDouble(),
+      organiserReviews: (organiser['reviewCount'] as num?)?.toInt() ?? 0,
+      canMessage: json['canMessage'] == true,
+    );
+  }
+
+  final String status;
+  final int followerCount;
+  final bool isFollowing;
+  final String organiserName;
+  final String organiserCity;
+  final int tournamentsOrganised;
+  final String shareUrl;
+
+  /// How often the page was opened; each person counts once a day.
+  final int viewCount;
+
+  /// Empty on an older server.
+  final String organiserId;
+
+  /// Average of the reviews; null while there are none.
+  final double? organiserRating;
+  final int organiserReviews;
+
+  /// There is an organiser to write to, and it is not this person.
+  final bool canMessage;
+
+  TournamentSummary withFollow({
+    required int followerCount,
+    required bool isFollowing,
+  }) => TournamentSummary(
+    status: status,
+    followerCount: followerCount,
+    isFollowing: isFollowing,
+    organiserName: organiserName,
+    organiserCity: organiserCity,
+    tournamentsOrganised: tournamentsOrganised,
+    shareUrl: shareUrl,
+    viewCount: viewCount,
+    organiserId: organiserId,
+    organiserRating: organiserRating,
+    organiserReviews: organiserReviews,
+    canMessage: canMessage,
+  );
 }
 
 class TournamentApiException implements Exception {
@@ -292,6 +448,136 @@ class TournamentApi {
     final data = await _json('/me/tournaments?limit=$limit', token);
     return _list(data['items']).map(Tournament.fromJson).toList();
   }
+
+  /// The Tournaments tab of "Your cricket". [filter] is all, your,
+  /// following, join or near (near needs [city]); [status] is ongoing,
+  /// upcoming, past or empty for all.
+  Future<BrowsePage> browse({
+    String? token,
+    String filter = 'all',
+    String status = '',
+    String city = '',
+    String ballType = '',
+    String category = '',
+    String query = '',
+    int offset = 0,
+    int limit = 20,
+  }) async {
+    final params = <String, String>{
+      'filter': filter,
+      if (status.isNotEmpty) 'status': status,
+      if (city.isNotEmpty) 'city': city,
+      if (ballType.isNotEmpty) 'ballType': ballType,
+      if (category.isNotEmpty) 'category': category,
+      if (query.trim().isNotEmpty) 'q': query.trim(),
+      'offset': '$offset',
+      'limit': '$limit',
+    };
+    try {
+      final data = await _json(
+        '/tournaments/browse?${Uri(queryParameters: params).query}',
+        token,
+      );
+      return BrowsePage(
+        _list(data['items']).map(BrowseTournament.fromJson).toList(),
+        (data['nextOffset'] as num?)?.toInt(),
+      );
+    } on TournamentApiException catch (error) {
+      // An older server reads "browse" as a tournament id and answers 404.
+      if (error.statusCode != 404) rethrow;
+      return _browseOnOlderServer(
+        token: token,
+        filter: filter,
+        status: status,
+        city: city,
+        ballType: ballType,
+        category: category,
+        query: query,
+      );
+    }
+  }
+
+  Future<BrowsePage> _browseOnOlderServer({
+    required String? token,
+    required String filter,
+    required String status,
+    required String city,
+    required String ballType,
+    required String category,
+    required String query,
+  }) async {
+    if (filter == 'following') {
+      return const BrowsePage([], null, followSupported: false);
+    }
+    final List<Tournament> rows;
+    if (filter == 'your') {
+      if (token == null || token.isEmpty) {
+        throw const TournamentApiException('Log in to see your tournaments', 401);
+      }
+      rows = await list(token, limit: 50);
+    } else {
+      final data = await _json('/tournaments?limit=50', null);
+      rows = _list(data['items']).map(Tournament.fromJson).toList();
+    }
+    final now = DateTime.now();
+    final words = query.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    bool same(String a, String b) => a.trim().toLowerCase() == b.trim().toLowerCase();
+    final items = <BrowseTournament>[
+      for (final t in rows)
+        if ((filter != 'join' || t.registrationOpen) &&
+            (city.isEmpty || same(t.city, city)) &&
+            (ballType.isEmpty || same(t.ballType, ballType)) &&
+            (category.isEmpty || same(t.category, category)) &&
+            words.every(
+              (w) => '${t.name} ${t.city} ${t.ground}'.toLowerCase().contains(w),
+            ) &&
+            (status.isEmpty || tournamentStatusOf(t, now) == status))
+          BrowseTournament(
+            tournament: t,
+            status: tournamentStatusOf(t, now),
+            canManage: filter == 'your' && t.membershipRole == 'owner',
+          ),
+    ];
+    const order = {'ongoing': 0, 'upcoming': 1, 'past': 2};
+    items.sort((a, b) => order[a.status]!.compareTo(order[b.status]!));
+    return BrowsePage(items, null, followSupported: false);
+  }
+
+  /// Follows or unfollows; returns whether the person now follows it, and
+  /// the new follower count.
+  Future<({bool following, int followerCount})> setFollow(
+    String token,
+    String id, {
+    required bool follow,
+  }) async {
+    final data = await _json(
+      '/tournaments/${Uri.encodeComponent(id)}/follow',
+      token,
+      method: follow ? 'POST' : 'DELETE',
+    );
+    return (
+      following: data['following'] == true,
+      followerCount: (data['followerCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  /// Null on an older server that has no tournament summary yet.
+  Future<TournamentSummary?> summary(String? token, String id) async {
+    try {
+      final data = await _json(
+        '/tournaments/${Uri.encodeComponent(id)}/summary',
+        token,
+      );
+      return TournamentSummary.fromJson(data);
+    } on TournamentApiException catch (error) {
+      if (error.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// Address of the tournament's QR code picture.
+  Future<String> qrImageUrl(String id) async =>
+      '${await _base()}/api/v1/tournaments/${Uri.encodeComponent(id)}/qr.png';
 
   /// Every published tournament that is taking team entries right now.
   Future<List<Tournament>> openForEntries() async {
@@ -545,6 +831,33 @@ class TournamentApi {
       token,
       method: 'PATCH',
       body: body,
+    );
+    return Map<String, dynamic>.from(data['registration'] as Map? ?? const {});
+  }
+
+  /// The organiser adds a new team by hand; the server approves it at once.
+  /// [teamId] comes from the app so a retried request adds nothing twice.
+  Future<Map<String, dynamic>> addTeamManually(
+    String token,
+    String id, {
+    required String teamId,
+    required String name,
+    String shortName = '',
+    required List<({String name, String role})> players,
+  }) async {
+    final data = await _json(
+      '/tournaments/${Uri.encodeComponent(id)}/teams/manual',
+      token,
+      method: 'POST',
+      body: {
+        'id': teamId,
+        'name': name,
+        if (shortName.isNotEmpty) 'shortName': shortName,
+        'players': [
+          for (final player in players)
+            {'name': player.name, 'role': player.role},
+        ],
+      },
     );
     return Map<String, dynamic>.from(data['registration'] as Map? ?? const {});
   }

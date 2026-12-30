@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../data/api.dart';
+import '../data/shared_link.dart';
 import '../data/cricket_career.dart';
 import '../data/badge_api.dart';
 import '../data/discovery_api.dart';
@@ -201,7 +201,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
     final handle = _username.isEmpty
         ? Uri.encodeComponent(_name.trim().toLowerCase())
         : _username;
-    return '$kPublicBaseUrl/p/$handle';
+    return publicLink('/p/$handle');
   }
 
   Future<void> _share() async {

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Match — ActiScore</title>
+<meta name="description" content="Match on ActiScore." />
+<style>
+  :root { color-scheme: dark; --bg:#0b0b0d; --card:#17181b; --line:#2a2c31; --text:#f4f5f0; --muted:#9aa0a6; --accent:#c8f92e; --accent-ink:#161f00; --live:#ff6b61; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; padding:20px; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.45; }
+  main { width:100%; max-width:440px; background:var(--card); border:1px solid var(--line); border-radius:18px; padding:22px; }
+  .brand { font-weight:800; font-size:17px; margin-bottom:16px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .team { display:flex; justify-content:space-between; gap:14px; align-items:baseline; padding:9px 0; border-bottom:1px solid var(--line); }
+  .team span { min-width:0; overflow-wrap:anywhere; font-weight:600; }
+  .team b { font-size:20px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .status { margin:12px 0 0; font-weight:600; font-size:14px; }
+  .status.live { color:var(--live); }
+  a.btn { display:block; margin-top:18px; padding:13px 16px; border-radius:12px; background:var(--accent); color:var(--accent-ink); font-weight:700; text-align:center; text-decoration:none; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">ActiScore</div>
+  <div id="match" class="muted">Loading the score…</div>
+  <a class="btn" id="open" href="#">Open in the app</a>
+</main>
+<script>
+(() => {
+  const id = decodeURIComponent(location.pathname.split('/')[2] || '');
+  const box = document.getElementById('match');
+  const add = (parent, tag, text, cls) => {
+    const el = document.createElement(tag);
+    if (text != null) el.textContent = text;
+    if (cls) el.className = cls;
+    parent.append(el);
+    return el;
+  };
+  const pkg = 'com.actiscore.acticos';
+  const store = `https://play.google.com/store/apps/details?id=${pkg}`;
+  document.getElementById('open').href = /android/i.test(navigator.userAgent)
+    ? `intent://${location.host}${location.pathname}#Intent;scheme=${location.protocol.replace(':', '')};package=${pkg};S.browser_fallback_url=${encodeURIComponent(store)};end`
+    : store;
+
+  let done = false;
+  async function load() {
+    if (document.hidden || done) return;
+    try {
+      const res = await fetch(`/api/v1/matches/${encodeURIComponent(id)}/score`);
+      if (res.status === 404) { box.textContent = 'This match is not available.'; done = true; return; }
+      if (!res.ok) throw new Error();
+      const m = await res.json();
+      box.className = '';
+      box.replaceChildren();
+      if (m.tournament) add(box, 'div', m.tournament, 'muted');
+      for (const team of m.teams) {
+        const row = add(box, 'div', null, 'team');
+        add(row, 'span', team.name);
+        add(row, 'b', team.score || '–');
+      }
+      if (m.statusText) add(box, 'p', m.statusText, m.status === 'live' ? 'status live' : 'status');
+      done = m.status === 'completed' || m.status === 'abandoned';
+    } catch {
+      if (!box.children.length) box.textContent = 'The score could not be loaded. Trying again…';
+    }
+  }
+  load();
+  setInterval(load, 15000);
+  document.addEventListener('visibilitychange', load);
+})();
+</script>
+</body>
+</html>

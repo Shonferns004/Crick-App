@@ -1,3 +1,5 @@
+import { countsAsWicket, isBowlersWicket, runsSwapStrike } from './score.js';
+
 /**
  * Broadcast scorebar data: who is batting, who is bowling, this over, partnership.
  * Replayed from ball_events so it always matches the scorecard.
@@ -8,6 +10,8 @@ export function buildOverlayStats(events, playerName, battingOrder = []) {
   const thisOver = [];
   const order = Array.isArray(battingOrder) ? battingOrder.filter(Boolean) : [];
   const dismissed = new Set();
+  // Retired hurt: off the field, but may bat again when nobody else is left.
+  const retired = new Set();
 
   let runs = 0;
   let wickets = 0;
@@ -19,7 +23,6 @@ export function buildOverlayStats(events, playerName, battingOrder = []) {
   let strikerId = null;
   let nonStrikerId = null;
   let bowlerId = null;
-  let lastTotal = 0;
   let lastWasWicket = false;
   let prevOverCompleted = false;
   let rows = [];
@@ -39,6 +42,8 @@ export function buildOverlayStats(events, playerName, battingOrder = []) {
     }
 
     if (e.extra_type !== 'penalty') runs += total;
+    retired.delete(e.batter_id);
+    retired.delete(e.non_striker_id);
 
     const bat = batters.get(e.batter_id) ?? { runs: 0, balls: 0, fours: 0, sixes: 0 };
     bat.runs += batRuns;
@@ -50,7 +55,7 @@ export function buildOverlayStats(events, playerName, battingOrder = []) {
     const bowl = bowlers.get(e.bowler_id) ?? { balls: 0, runs: 0, wickets: 0 };
     if (!isWide && !isNoBall) bowl.balls += 1;
     if (!['bye', 'legBye', 'penalty'].includes(e.extra_type)) bowl.runs += total;
-    if (e.is_wicket) bowl.wickets += 1;
+    if (isBowlersWicket(e)) bowl.wickets += 1;
     bowlers.set(e.bowler_id, bowl);
 
     if (!isWide && !isNoBall) {
@@ -83,14 +88,14 @@ export function buildOverlayStats(events, playerName, battingOrder = []) {
     else if (e.extra_type === 'bye') display = `${e.extra_runs}b`;
     else if (e.extra_type === 'legBye') display = `${e.extra_runs}lb`;
     else if (batRuns) display = `${batRuns}`;
-    if (e.is_wicket) display = 'W';
+    if (countsAsWicket(e)) display = 'W';
     thisOver.push(display);
 
     // What the overlay celebrates: a wicket beats a boundary off the same ball.
     // Retiring hurt is not a wicket to celebrate.
     const wicketType = e.wicket_type ?? e.wicketType ?? null;
     let kind = 'ball';
-    if (e.is_wicket) kind = wicketType === 'retiredHurt' ? 'ball' : 'wicket';
+    if (countsAsWicket(e)) kind = 'wicket';
     else if (batRuns === 6) kind = 'six';
     else if (batRuns === 4) kind = 'four';
     lastBall = {
@@ -107,16 +112,20 @@ export function buildOverlayStats(events, playerName, battingOrder = []) {
     };
 
     if (e.is_wicket) {
-      wickets += 1;
+      const leftId = e.dismissed_player_id || e.batter_id;
+      if (countsAsWicket(e)) {
+        wickets += 1;
+        dismissed.add(leftId);
+      } else {
+        retired.add(leftId);
+      }
       partnershipRuns = 0;
       partnershipBalls = 0;
-      dismissed.add(e.dismissed_player_id || e.batter_id);
     }
 
     strikerId = e.batter_id;
     nonStrikerId = e.non_striker_id;
     bowlerId = e.bowler_id;
-    lastTotal = total;
     lastWasWicket = Boolean(e.is_wicket);
   }
 
@@ -151,9 +160,9 @@ export function buildOverlayStats(events, playerName, battingOrder = []) {
   let finalNonStrikerId = nonStrikerId;
   if (lastWasWicket && lastEvent) {
     const dismissedId = lastEvent.dismissed_player_id || lastEvent.batter_id;
-    const incoming = order.find(
-      (id) => id && !dismissed.has(id) && id !== finalStrikerId && id !== finalNonStrikerId,
-    );
+    const free = (id) => !dismissed.has(id) && id !== finalStrikerId && id !== finalNonStrikerId;
+    const fresh = (id) => free(id) && !retired.has(id) && !batters.get(id)?.balls;
+    const incoming = order.find(fresh) ?? order.find(free);
     if (dismissedId === lastEvent.batter_id) finalStrikerId = incoming || null;
     else finalNonStrikerId = incoming || null;
 
@@ -164,10 +173,8 @@ export function buildOverlayStats(events, playerName, battingOrder = []) {
       if (rowIndex >= 0) rows[rowIndex] = incoming;
     }
   }
-  if (!lastEvent || lastEvent.extra_type !== 'penalty') {
-    if (lastTotal % 2 === 1) {
-      [finalStrikerId, finalNonStrikerId] = [finalNonStrikerId, finalStrikerId];
-    }
+  if (lastEvent && runsSwapStrike(lastEvent)) {
+    [finalStrikerId, finalNonStrikerId] = [finalNonStrikerId, finalStrikerId];
   }
   if (overEnd) {
     [finalStrikerId, finalNonStrikerId] = [finalNonStrikerId, finalStrikerId];

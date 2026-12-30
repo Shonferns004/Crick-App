@@ -39,7 +39,7 @@ Future<void> openSharedLink(BuildContext context) async {
                 if (found == null) {
                   setDialogState(
                     () => error =
-                        'Paste one ActiScore tournament or registration link. If the message has several links, use only yours.',
+                        'Paste one ActiScore tournament, match or registration link. If the message has several links, use only yours.',
                   );
                   return;
                 }

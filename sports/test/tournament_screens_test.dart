@@ -64,7 +64,8 @@ void main() {
     expect(find.text('Add logo'), findsOneWidget);
     expect(find.text('Tournament / series name'), findsOneWidget);
     expect(find.text('City'), findsOneWidget);
-    expect(find.text('Ground'), findsOneWidget);
+    expect(find.text('Grounds'), findsOneWidget);
+    expect(find.text('Select ground'), findsOneWidget);
     expect(find.text('Organiser name'), findsOneWidget);
     expect(find.text('Organiser number'), findsOneWidget);
     expect(find.text('Organiser email'), findsOneWidget);

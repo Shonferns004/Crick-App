@@ -7,6 +7,7 @@ import 'package:actiscore/data/repository.dart';
 import 'package:actiscore/data/scoring_lock.dart';
 import 'package:actiscore/data/scoring_results.dart';
 import 'package:actiscore/state/app_state.dart';
+import 'package:actiscore/state/match_controller.dart';
 import 'package:actiscore/ui/scorecard_screen.dart';
 import 'package:actiscore/ui/scoring_screen.dart';
 import 'package:actiscore/ui/theme.dart';
@@ -381,6 +382,71 @@ void main() {
     expect(find.text('Take over scoring'), findsNothing);
     expect(find.text('View scorecard'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a batter who retires hurt is replaced and returns last', (
+    tester,
+  ) async {
+    final server = _Server();
+    await _open(tester, server, const ScoringScreen(matchId: 'm1'));
+
+    Future<void> wicket(WicketType type) async {
+      await tester.tap(find.widgetWithText(InkWell, 'W'));
+      await _settle(tester);
+      if (type != WicketType.bowled) {
+        await tester.tap(find.text('Bowled'));
+        await _settle(tester);
+        await tester.tap(find.text(type.label).last);
+        await _settle(tester);
+      }
+      await tester.tap(find.text('Confirm'));
+      await _settle(tester);
+    }
+
+    List<String> nextBatters() => [
+      for (final tile in tester.widgetList<ListTile>(find.byType(ListTile)))
+        if (tile.title case Text(:final data?)) data,
+    ];
+
+    await wicket(WicketType.retiredHurt);
+    expect(find.text('Next batter'), findsOneWidget);
+    expect(nextBatters(), ['Player a3'], reason: 'not the one who just left');
+    await tester.tap(find.widgetWithText(ListTile, 'Player a3'));
+    await _settle(tester);
+    var last = (server.saves.last['events'] as List).last as Map;
+    expect(last['wicketType'], 'retiredHurt');
+    expect(find.text('/0'), findsOneWidget, reason: 'no wicket fell');
+
+    // Nobody else is left in this side of three, so they bat again.
+    await wicket(WicketType.bowled);
+    expect(nextBatters(), ['Player a1']);
+    await tester.tap(find.widgetWithText(ListTile, 'Player a1'));
+    await _settle(tester);
+    await tester.tap(find.widgetWithText(InkWell, '1'));
+    await _settle(tester);
+    last = (server.saves.last['events'] as List).last as Map;
+    expect([last['batterId'], last['nonStrikerId']], ['a1', 'a2']);
+    expect(find.text('/1'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test('an innings that is over takes no more balls', () async {
+    final server = _Server()
+      ..balls = [_ball(1, 0, wicket: true), {..._ball(2, 0, wicket: true), 'batter_id': 'a3'}];
+    final repo = CricketRepository(client: server);
+    await repo.refresh();
+    final controller = MatchController(repo, 'm1');
+    addTearDown(controller.dispose);
+    await controller.load();
+    expect(controller.state!.isComplete, isTrue);
+    await controller.recordBall(
+      strikerId: 'a1',
+      nonStrikerId: 'a2',
+      bowlerId: 'b1',
+      runsBat: 6,
+    );
+    expect(controller.events.length, 2);
+    expect(controller.state!.runs, 0);
   });
 
   testWidgets('a bowler stops at his overs and the Power Play is shown', (

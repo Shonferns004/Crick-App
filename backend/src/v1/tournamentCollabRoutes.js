@@ -96,13 +96,8 @@ export function registerTournamentCollabRoutes(
     }
   }
 
-  async function drainOutbox() {
-    if (!outbox) return;
-    try {
-      await outbox.drain({ limit: 25 });
-    } catch {
-      // Best-effort drain; durable rows remain for the worker.
-    }
+  function drainOutbox() {
+    outbox?.kick();
   }
 
   async function activeMemberRecipientIds(tournament) {

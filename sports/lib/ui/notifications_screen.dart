@@ -4,6 +4,8 @@ import '../data/discovery_api.dart';
 import '../data/tournament_api.dart';
 import '../data/v1_auth_retry.dart';
 import '../state/app_state.dart';
+import '../state/unread.dart';
+import 'chat_screen.dart';
 import 'discover_screen.dart';
 import 'public_tournament_screen.dart';
 import 'registration_status_screen.dart';
@@ -23,6 +25,17 @@ bool isScheduleUpdate(SocialNotification item) =>
     }.contains(item.type) &&
     item.title.isNotEmpty &&
     (item.entityId ?? '').isNotEmpty;
+
+/// A message request, its acceptance or a new message.
+bool isMessageUpdate(SocialNotification item) =>
+    item.type.startsWith('message.') && (item.entityId ?? '').isNotEmpty;
+
+Future<void> openMessageUpdate(BuildContext context, SocialNotification item) =>
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ChatScreen(conversationId: item.entityId!),
+      ),
+    );
 
 bool isTournamentUpdate(SocialNotification item) =>
     isRegistrationUpdate(item) || isScheduleUpdate(item);
@@ -114,7 +127,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         _loading = false;
         _error = null;
       });
-      _api.markNotificationsRead(token).catchError((_) {});
+      _api
+          .markNotificationsRead(token)
+          .then((_) => refreshUnread())
+          .catchError((_) {});
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -126,7 +142,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
-  Future<void> _open(SocialNotification item) => isTournamentUpdate(item)
+  Future<void> _open(SocialNotification item) => isMessageUpdate(item)
+      ? openMessageUpdate(context, item)
+      : isTournamentUpdate(item)
       ? openRegistrationUpdate(context, item)
       : _openActor(item);
 
@@ -239,6 +257,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                         ? Icon(
                                             isFollow
                                                 ? Icons.person_add_alt_1_rounded
+                                                : isMessageUpdate(item)
+                                                ? Icons.chat_bubble_outline_rounded
                                                 : Icons.notifications_rounded,
                                             color: scheme.primary,
                                             size: 20,

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data/friendly_error.dart';
 import '../data/api_client.dart';
+import '../data/highlight_api.dart';
 import '../data/models.dart';
 import '../data/replay_api.dart';
 import '../data/scoring_lock.dart';
@@ -12,7 +13,9 @@ import '../domain/scoring_engine.dart';
 import '../state/app_state.dart';
 import '../state/match_controller.dart';
 import 'delete_match.dart';
+import 'highlight_widgets.dart';
 import 'match_center_screen.dart';
+import 'match_highlights_screen.dart';
 import 'overlay_event_map.dart';
 import 'scorecard_screen.dart';
 import 'skeletons.dart';
@@ -434,9 +437,95 @@ class _ScoringScreenState extends State<ScoringScreen> {
     );
   }
 
+  /// Highlights marked on this phone, by ball: an undone ball loses them.
+  final Map<String, List<String>> _marked = {};
+
+  /// Marks the last ball as a highlight. It has its own request that nothing
+  /// waits for, so the next ball can be entered straight away.
+  Future<void> _markHighlight() async {
+    final c = _controller!;
+    final ball = c.events.lastOrNull;
+    if (ball == null) return;
+    final at = c.lastBallAt;
+    final guess = suggestHighlight(
+      ball,
+      batterRuns: c.state?.batters[ball.batterId]?.runs ?? 0,
+    );
+    final chosen = await showModalBottomSheet<_Marked>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => _MarkHighlightSheet(
+        event: guess?.event,
+        player: (
+          id: guess?.playerId ?? ball.batterId,
+          name: c.nameOf(guess?.playerId ?? ball.batterId),
+        ),
+        loadPlayers: () =>
+            matchPlayers(AppScope.of(context).repository, widget.matchId),
+      ),
+    );
+    if (chosen != null) unawaited(_sendHighlight(ball.id, at, chosen));
+  }
+
+  Future<void> _sendHighlight(String ballId, DateTime? at, _Marked chosen) async {
+    try {
+      final saved = await const HighlightApi().mark(
+        widget.matchId,
+        event: chosen.event,
+        playerId: chosen.player.id,
+        ballRef: ballId,
+        ago: at == null ? null : DateTime.now().difference(at),
+      );
+      _marked.putIfAbsent(ballId, () => []).add(saved.id);
+      if (!mounted) return;
+      _say(
+        saved.video == null
+            ? 'Marked. Add the YouTube link to show it.'
+            : 'Highlight marked',
+        'View',
+        _openHighlights,
+      );
+    } catch (err) {
+      if (!mounted) return;
+      _say(
+        friendlyError(err),
+        'Try again',
+        () => unawaited(_sendHighlight(ballId, at, chosen)),
+      );
+    }
+  }
+
+  void _say(String text, String action, VoidCallback onAction) =>
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(text),
+            persist: false,
+            action: SnackBarAction(label: action, onPressed: onAction),
+          ),
+        );
+
+  void _openHighlights() {
+    final c = _controller;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => MatchHighlightsScreen(
+          matchId: widget.matchId,
+          title: '${c?.teamA?.name ?? 'Team A'} vs ${c?.teamB?.name ?? 'Team B'}',
+        ),
+      ),
+    );
+  }
+
   Future<void> _undo() async {
     _batterCardTimer?.cancel();
     _wicketAt = null;
+    // The next ball gets the same id, so its highlight has to go.
+    for (final id in _marked.remove(_controller?.events.lastOrNull?.id) ?? const <String>[]) {
+      unawaited(const HighlightApi().remove(id).catchError((_) {}));
+    }
     await _controller?.undo();
     _syncFromState();
     // Back before the first ball: the opening players may be chosen again.
@@ -452,15 +541,21 @@ class _ScoringScreenState extends State<ScoringScreen> {
   }) async {
     final c = _controller!;
     final survivingId = _survivingBatterId(before, dismissedId);
+    final autoId = state.strikerId == survivingId
+        ? state.nonStrikerId
+        : state.strikerId;
+    if (autoId == null) return;
+    // Someone who retired hurt earlier bats again only when nobody else is left.
+    final returning = state.batters[autoId]?.retiredHurt ?? false;
     final available = <String>[
       for (final id in c.battingOrder)
-        if (id != survivingId && !(state.batters[id]?.isOut ?? true)) id,
+        if (state.batters[id] case final batter?
+            when id != survivingId &&
+                id != dismissedId &&
+                !batter.isOut &&
+                (returning || !batter.retiredHurt))
+          id,
     ];
-    if (available.isEmpty) return;
-    final autoId = <String>[
-      if (state.strikerId != null) state.strikerId!,
-      if (state.nonStrikerId != null) state.nonStrikerId!,
-    ].firstWhere((id) => id != survivingId, orElse: () => available.first);
     final choice = await _pickNextBatter(available, autoId);
     if (choice != autoId) {
       await c.chooseIncomingBatter(choice, autoId);
@@ -778,7 +873,9 @@ class _ScoringScreenState extends State<ScoringScreen> {
     if (!mounted) return;
     _syncFromState();
     setState(() => _busy = false);
-    if (wicketType != null) _wicketAt = DateTime.now();
+    final isWicket =
+        wicketType != null && wicketType != WicketType.retiredHurt;
+    if (isWicket) _wicketAt = DateTime.now();
 
     final after = c.state;
     final afterBatterRuns = after?.batters[striker]?.runs ?? 0;
@@ -788,7 +885,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
           bowlerId: bowler,
           runsBat: runsBat,
           extraType: extraType,
-          isWicket: wicketType != null,
+          isWicket: isWicket,
           beforeBatterRuns: beforeBatterRuns,
           afterBatterRuns: afterBatterRuns,
           beforeBowlerWickets: beforeBowlerWickets,
@@ -923,6 +1020,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
               children: [
                 DropdownButtonFormField<WicketType>(
                   initialValue: type,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'How out?'),
                   items: WicketType.values
                       .map(
@@ -1165,10 +1263,12 @@ class _ScoringScreenState extends State<ScoringScreen> {
           ),
           PopupMenuButton<String>(
             onSelected: (v) {
+              if (v == 'highlights') _openHighlights();
               if (v == 'end') _endInningsManually();
               if (v == 'delete') _deleteMatch();
             },
             itemBuilder: (_) => const [
+              PopupMenuItem(value: 'highlights', child: Text('Highlights')),
               PopupMenuItem(value: 'end', child: Text('End innings')),
               PopupMenuItem(value: 'delete', child: Text('Delete match')),
             ],
@@ -1219,6 +1319,19 @@ class _ScoringScreenState extends State<ScoringScreen> {
           ),
           const SizedBox(height: 14),
           _ThisOver(events: c.events, state: s),
+          if (c.events.isNotEmpty)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _markHighlight,
+                icon: const Icon(
+                  Icons.star_rounded,
+                  size: 20,
+                  color: AppColors.amber,
+                ),
+                label: const Text('Mark highlight'),
+              ),
+            ),
           const SizedBox(height: 12),
           if (s.isComplete)
             Card(
@@ -1306,6 +1419,63 @@ class _ScoringScreenState extends State<ScoringScreen> {
   }
 }
 
+typedef _Marked = ({HighlightEvent event, Named player});
+
+/// What the last ball was, filled in already; one tap saves it.
+class _MarkHighlightSheet extends StatefulWidget {
+  const _MarkHighlightSheet({
+    required this.event,
+    required this.player,
+    required this.loadPlayers,
+  });
+
+  final HighlightEvent? event;
+  final Named player;
+  final Future<List<Named>> Function() loadPlayers;
+
+  @override
+  State<_MarkHighlightSheet> createState() => _MarkHighlightSheetState();
+}
+
+class _MarkHighlightSheetState extends State<_MarkHighlightSheet> {
+  late HighlightEvent? _event = widget.event;
+  late Named _player = widget.player;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Mark the last ball',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 12),
+          HighlightWhat(
+            event: _event,
+            player: _player,
+            loadPlayers: widget.loadPlayers,
+            onEvent: (event) => setState(() => _event = event),
+            onPlayer: (player) => setState(() => _player = player),
+          ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: _event == null
+                ? null
+                : () => Navigator.pop(context, (event: _event!, player: _player)),
+            icon: const Icon(Icons.star_rounded, size: 20),
+            label: const Text('Mark highlight'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class _ScoreHeader extends StatelessWidget {
   const _ScoreHeader({
     required this.state,
@@ -1337,15 +1507,19 @@ class _ScoreHeader extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text(
-                battingTeam?.name ?? 'Batting',
-                style: TextStyle(
-                  color: scheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
+              Expanded(
+                child: Text(
+                  battingTeam?.name ?? 'Batting',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               if (state.target != null)
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -1487,11 +1661,14 @@ class _CreaseCard extends StatelessWidget {
           Expanded(
             child: Text(
               name.isEmpty ? '—' : name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontWeight: star ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
           ),
+          const SizedBox(width: 8),
           Text(
             stat == null ? '—' : '${stat.runs} (${stat.balls})',
             style: const TextStyle(
@@ -1542,9 +1719,12 @@ class _BowlerCard extends StatelessWidget {
             Expanded(
               child: Text(
                 name.isEmpty ? 'Bowler not chosen yet' : name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
             ),
+            const SizedBox(width: 8),
             if (bowler != null)
               Text(
                 '${bowler!.oversText}-${bowler!.maidens}-${bowler!.runs}-${bowler!.wickets}',
@@ -1597,7 +1777,7 @@ class _ThisOver extends StatelessWidget {
             itemBuilder: (context, i) {
               final e = inOver[i];
               final isBoundary =
-                  !e.isWicket &&
+                  !e.countsAsWicket &&
                   e.extraType == ExtraType.none &&
                   (e.runsBat == 4 || e.runsBat == 6);
               return Container(
@@ -1605,7 +1785,7 @@ class _ThisOver extends StatelessWidget {
                 height: 38,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: e.isWicket
+                  color: e.countsAsWicket
                       ? scheme.error
                       : isBoundary
                       ? scheme.primary
@@ -1617,7 +1797,7 @@ class _ThisOver extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
-                    color: e.isWicket || isBoundary
+                    color: e.countsAsWicket || isBoundary
                         ? scheme.onPrimary
                         : scheme.onSurface,
                   ),

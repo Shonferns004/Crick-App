@@ -168,13 +168,20 @@ class FloatingTabBar extends StatelessWidget {
                   color: active ? activeColor : inactiveColor,
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  tab.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.labelMd.copyWith(
-                    color: inactiveColor,
-                    fontWeight: FontWeight.w600,
+                // "Community" gets a little smaller on narrow phones, not cut.
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      tab.label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: AppText.labelMd.copyWith(
+                        color: inactiveColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ),
               ],

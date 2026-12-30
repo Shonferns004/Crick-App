@@ -40,6 +40,9 @@ class MatchController extends ChangeNotifier {
   List<Innings> inningsList = [];
   Innings? currentInnings;
   List<BallEvent> events = [];
+
+  /// When the last ball was entered here; null after an undo or a restart.
+  DateTime? lastBallAt;
   InningsState? state;
   InningsState? firstInningsState;
   Map<String, Player> players = {};
@@ -177,7 +180,7 @@ class MatchController extends ChangeNotifier {
     String? dismissedPlayerId,
   }) async {
     final innings = currentInnings;
-    if (innings == null) return;
+    if (innings == null || (state?.isComplete ?? false)) return;
     final seq = await _repo.nextSequence(innings.id);
     final event = BallEvent(
       id: '${innings.id}_$seq',
@@ -194,6 +197,7 @@ class MatchController extends ChangeNotifier {
       dismissedPlayerId: dismissedPlayerId,
     );
     await _repo.addEvent(event);
+    lastBallAt = DateTime.now();
     await _loadInnings();
     _scheduleSync();
   }
@@ -201,6 +205,7 @@ class MatchController extends ChangeNotifier {
   Future<void> undo() async {
     final innings = currentInnings;
     if (innings == null) return;
+    lastBallAt = null;
     await _repo.deleteLastEvent(innings.id);
     await _loadInnings();
     _scheduleSync();

@@ -129,7 +129,7 @@ test('OTP send stores only a digest, clears queue payload, verifies and onboards
 });
 
 test('OTP resend supersedes the old challenge and enforces expiry and attempt limits', async () => {
-  const { store, app, advance } = await setup();
+  const { store, app, advance } = await setup({ OTP_LIMITS: '1' });
   const first = await app.request('POST', '/auth/otp/send', { body: { phone: '9876543210' } });
   assert.equal(first.status, 202);
 
@@ -187,7 +187,7 @@ test('OTP resend supersedes the old challenge and enforces expiry and attempt li
 });
 
 test('a number gets at most 5 codes an hour, and a network 15', async (t) => {
-  const { app, advance } = await setup();
+  const { app, advance } = await setup({ OTP_LIMITS: '1' });
   t.after(() => app.close());
   const send = (phone) => app.request('POST', '/auth/otp/send', { body: { phone } });
   for (let i = 0; i < 5; i += 1) {
@@ -215,7 +215,7 @@ test('a number gets at most 5 codes an hour, and a network 15', async (t) => {
 });
 
 test('a code that was never delivered or was used does not hold back the next one', async () => {
-  const { store, app } = await setup();
+  const { store, app } = await setup({ OTP_LIMITS: '1' });
   const sent = await app.request('POST', '/auth/otp/send', { body: { phone: '9876543210' } });
   assert.equal(sent.status, 202);
   const verified = await app.request('POST', '/auth/otp/verify', {
@@ -229,8 +229,22 @@ test('a code that was never delivered or was used does not hold back the next on
   await app.close();
 });
 
+test('limits are off unless OTP_LIMITS=1: codes and resends right away', async () => {
+  const { app } = await setup();
+  let last;
+  for (let i = 0; i < 8; i += 1) {
+    last = await app.request('POST', '/auth/otp/send', { body: { phone: '9876543210' } });
+    assert.equal(last.status, 202, `send ${i + 1} failed: ${JSON.stringify(last.body)}`);
+  }
+  const resent = await app.request('POST', '/auth/otp/resend', { body: { challengeId: last.body.challengeId } });
+  assert.equal(resent.status, 202, JSON.stringify(resent.body));
+  // The app may offer "Resend" at once: resendAt is the moment the code was sent.
+  assert.equal(resent.body.expiresAt - resent.body.resendAt, 300_000);
+  await app.close();
+});
+
 test('test numbers are never limited', async () => {
-  const { app } = await setup({ TEST_LOGIN_CODE: '246810' });
+  const { app } = await setup({ TEST_LOGIN_CODE: '246810', OTP_LIMITS: '1' });
   for (let i = 0; i < 8; i += 1) {
     const res = await app.request('POST', '/auth/otp/send', { body: { phone: '1000000001' } });
     assert.equal(res.status, 202, `send ${i + 1}`);
@@ -257,6 +271,19 @@ test('production without a routed provider fails closed and never verifies', asy
     body: { challengeId: challenge.id, code: '123456' },
   });
   assert.equal(verify.status, 400);
+  await app.close();
+});
+
+test('a live server with the test switch logs in test numbers only', async () => {
+  const { app } = await setup({ APP_ENV: 'production', TEST_LOGIN_CODE: '246810', TEST_LOGIN_IN_PRODUCTION: '1' });
+  const sent = await app.request('POST', '/auth/otp/send', { body: { phone: '1000000001' } });
+  assert.equal(sent.status, 202, JSON.stringify(sent.body));
+  const verify = await app.request('POST', '/auth/otp/verify', { body: { challengeId: sent.body.challengeId, code: '246810' } });
+  assert.equal(verify.status, 200, JSON.stringify(verify.body));
+  assert.ok(verify.body.accessToken);
+  // A real number still needs a real WhatsApp code; without a provider it fails closed.
+  const real = await app.request('POST', '/auth/otp/send', { body: { phone: '9876543210' } });
+  assert.equal(real.status, 503);
   await app.close();
 });
 
@@ -301,6 +328,12 @@ test('test numbers do not work on a production server or without the setting', (
   assert.equal(testLoginCode({}), '');
   assert.equal(testLoginCode({ TEST_LOGIN_CODE: '12' }), '');
   assert.equal(testLoginCode({ TEST_LOGIN_CODE: '246810', APP_ENV: 'development' }), '246810');
+  // A live server allows them only with its own switch, for a test round.
+  assert.equal(
+    testLoginCode({ TEST_LOGIN_CODE: '246810', APP_ENV: 'production', TEST_LOGIN_IN_PRODUCTION: '1' }),
+    '246810',
+  );
+  assert.equal(testLoginCode({ TEST_LOGIN_CODE: '246810', APP_ENV: 'production', TEST_LOGIN_IN_PRODUCTION: '0' }), '');
   for (const phone of ['+919876543210', '+911000000000', '+9110000000010', '+9211000000001']) {
     assert.equal(isTestPhone(phone), false, phone);
   }

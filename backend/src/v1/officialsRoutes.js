@@ -189,7 +189,7 @@ export function registerPhase8Routes(
           },
           dedupeKey: `official.assigned:${row.id}`,
         });
-        await notifier.drain({ limit: 5 });
+        notifier.kick();
       }
       res.status(201).json({ assignment: publicAssignment(row) });
     }),
@@ -239,7 +239,7 @@ export function registerPhase8Routes(
             },
             dedupeKey: `official.${target}:${assignment.id}`,
           });
-          await notifier.drain({ limit: 5 });
+          notifier.kick();
         }
         res.json({ assignment: publicAssignment(updated) });
       }),

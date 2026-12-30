@@ -404,6 +404,19 @@ class BallEvent {
   final String? fielderId;
 
   int get totalRuns => runsBat + extraRuns;
+
+  /// False for a batter who retires hurt: they leave, but nobody is out.
+  bool get countsAsWicket => isWicket && wicketType != WicketType.retiredHurt;
+
+  /// Runs the batters ran between the ends. One run of every wide and no-ball
+  /// is the penalty, which nobody runs.
+  int get runsRun => switch (extraType) {
+    ExtraType.none || ExtraType.bye || ExtraType.legBye => totalRuns,
+    ExtraType.wide => extraRuns > 1 ? extraRuns - 1 : 0,
+    ExtraType.noBall => runsBat + (extraRuns > 1 ? extraRuns - 1 : 0),
+    ExtraType.penalty => 0,
+  };
+
   bool get isLegalDelivery =>
       extraType != ExtraType.wide && extraType != ExtraType.noBall;
 
@@ -461,10 +474,10 @@ class BallEvent {
     } else if (runsBat > 0) {
       parts.add('$runsBat');
     } else {
-      if (isWicket) return 'W';
+      if (countsAsWicket) return 'W';
       parts.add('•');
     }
-    if (isWicket) parts.add('W');
+    if (countsAsWicket) parts.add('W');
     return parts.join('+');
   }
 }

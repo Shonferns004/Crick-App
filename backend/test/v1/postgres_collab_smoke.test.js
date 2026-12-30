@@ -17,12 +17,15 @@ test(
   async (t) => {
     process.env.DATABASE_URL = TEST_DATABASE_URL;
     process.env.PGSSL = process.env.PGSSL ?? '0';
-    const { initDb, pool } = await import('../../src/db.js');
+    const { closeDb, initDb, pool } = await import('../../src/db.js');
     const { createPgStore } = await import('../../src/v1/store.js');
     await initDb();
     const store = createPgStore();
     const app = await startTestApp({ store });
-    t.after(() => app.close());
+    t.after(async () => {
+      await app.close();
+      await closeDb();
+    });
 
     const suffix = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
     const PASSWORD = 'correct horse battery staple';

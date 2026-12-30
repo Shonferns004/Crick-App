@@ -151,5 +151,31 @@ export function createOutboxService({
     return summary;
   }
 
-  return { enqueue, drain };
+  /**
+   * Sends what is waiting without keeping anybody waiting: whoever scores a
+   * ball or registers a team never waits for somebody else's notification.
+   * Rows are already saved, so the sweep every minute sends what is left after
+   * a restart.
+   */
+  let running = null;
+  let again = false;
+  function kick() {
+    again = true;
+    running ??= (async () => {
+      try {
+        while (again) {
+          again = false;
+          // A full batch means that more may be waiting.
+          if ((await drain({ limit: 20 })).claimed === 20) again = true;
+        }
+      } catch {
+        // The next kick or sweep tries again.
+      } finally {
+        running = null;
+      }
+    })();
+    return running;
+  }
+
+  return { enqueue, drain, kick };
 }

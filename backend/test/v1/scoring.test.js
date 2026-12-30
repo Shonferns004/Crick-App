@@ -386,6 +386,56 @@ test('innings break, auto completion, undo across innings and match result', asy
   await app.close();
 });
 
+test('a finished match takes no more balls, a tie is a tie, and a short side is all out', async (tctx) => {
+  const { app, alice, store } = await setup(tctx);
+  store.seedMatch({ id: '7654321', team_a_id: 'ta', team_b_id: 'tb', overs: 1, status: 'live', created_by: 'u_alice' });
+  store.seedInnings({ id: '7654321_i1', match_id: '7654321', number: 1, batting_team_id: 'ta', bowling_team_id: 'tb', target: null });
+  store.__state.matchPlayers.push(
+    ...['a1', 'a2', 'a3'].map((id, i) => ({ match_id: '7654321', team_id: 'ta', player_id: id, batting_order: i })),
+    ...['b1', 'b2', 'b3', 'b4'].map((id, i) => ({ match_id: '7654321', team_id: 'tb', player_id: id, batting_order: i })),
+  );
+  await app.request('POST', '/matches/7654321/lease', { token: alice.accessToken });
+  let revision = 0;
+  const send = async (payload, type = 'DELIVERY') => {
+    const res = await app.request('POST', '/matches/7654321/commands', {
+      token: alice.accessToken,
+      body: { ...delivery(revision, 1, payload, `cmd-short-${revision}-${Math.random().toString(36).slice(2)}`), type },
+    });
+    revision = res.body.revision ?? revision;
+    return res;
+  };
+
+  await send({ batRuns: 2 });
+  const hurt = await send({ dismissal: { type: 'retiredHurt' } });
+  assert.equal(hurt.body.result.score.wickets, 0);
+  await send({ dismissal: { type: 'bowled' } });
+  const allOut = await send({ dismissal: { type: 'bowled' } });
+  assert.equal(allOut.body.result.score.complete, true, 'two wickets end a side of three');
+  let card = (await app.request('GET', '/matches/7654321/scorecard')).body;
+  assert.equal(card.innings[0].score.complete, true);
+  assert.equal(card.innings[1].target, 3);
+
+  await send({ batRuns: 2 });
+  for (let i = 0; i < 4; i += 1) await send({ batRuns: 0 });
+  const tied = await send({ batRuns: 0 });
+  assert.equal(tied.body.result.matchStatus, 'completed');
+  assert.equal(tied.body.result.resultText, 'Match tied');
+
+  const late = await send({ batRuns: 6 });
+  assert.equal(late.status, 409);
+  assert.equal(late.body.error.code, 'MATCH_FINISHED');
+  card = (await app.request('GET', '/matches/7654321/scorecard')).body;
+  assert.equal(card.innings[1].score.runs, 2);
+
+  // An undo opens the match again.
+  assert.equal((await app.request('POST', '/matches/7654321/commands', {
+    token: alice.accessToken,
+    body: { commandId: 'cmd-short-undo', type: 'UNDO', expectedRevision: revision, leaseEpoch: 1, payload: {} },
+  })).status, 201);
+  revision += 1;
+  assert.equal((await send({ batRuns: 1 })).body.result.resultText, 'BRV won');
+});
+
 function openSse(url, headers = {}) {
   return new Promise((resolve, reject) => {
     const req = http.get(url, { headers }, (res) => {

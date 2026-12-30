@@ -1,13 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../state/app_state.dart';
+import '../state/chat_outbox.dart';
+import '../state/gallery_uploads.dart';
+import '../state/unread.dart';
+import 'app_link.dart';
 import 'community_screen.dart';
 import 'cricket_screen.dart';
 import 'floating_tab_bar.dart';
 import 'home_screen.dart';
-import 'public_tournament_screen.dart';
+import 'poll_while_visible.dart';
 import 'store_screen.dart';
-import 'tournament_collab_screens.dart';
 import 'watch_screen.dart';
 
 class HomeShell extends StatefulWidget {
@@ -17,11 +22,10 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with PollWhileVisible {
   int _index = 0;
   final ValueNotifier<bool> _navCompact = ValueNotifier(false);
   AppState? _state;
-  bool _openingPending = false;
 
   @override
   void didChangeDependencies() {
@@ -35,54 +39,34 @@ class _HomeShellState extends State<HomeShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _openPendingRoute());
   }
 
+  @override
+  Duration get pollEvery => const Duration(minutes: 1);
+
+  /// The badges, and whatever still has to be sent: at the start, each time
+  /// the person comes back here or to the app, and once a minute.
+  @override
+  Future<void> poll() async {
+    unawaited(ChatOutbox.instance.wake());
+    unawaited(GalleryUploads.instance.wake());
+    await refreshUnread();
+  }
+
   void _onStateChanged() {
     if (_state?.pendingRoute != null) _openPendingRoute();
   }
 
   /// Opens an allowlisted deep-link destination after login/onboarding.
   Future<void> _openPendingRoute() async {
-    if (!mounted || _openingPending) return;
+    if (!mounted) return;
     final state = _state;
     if (state == null) return;
     final route = state.pendingRoute;
     if (route == null) return;
-    final typedInvite = RegExp(
-      r'^/invite/(team|tournament)/([A-Za-z0-9_-]{1,128})$',
-    ).firstMatch(route);
-    final legacyInvite = RegExp(
-      r'^/invite/([A-Za-z0-9_-]{1,128})$',
-    ).firstMatch(route);
-    if (typedInvite != null || legacyInvite != null) {
-      final inviteType = typedInvite?.group(1) ?? 'legacy';
-      final inviteToken = typedInvite?.group(2) ?? legacyInvite!.group(1)!;
-      _openingPending = true;
-      state.consumePendingRoute();
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => TournamentInvitationAcceptScreen(
-            inviteToken: inviteToken,
-            inviteType: inviteType,
-          ),
-        ),
-      );
-      _openingPending = false;
-      return;
-    }
-    final tournament = RegExp(r'^/t/([A-Za-z0-9_-]{1,64})$').firstMatch(route);
-    if (tournament == null) {
-      // Other shared links (/p, /m) have no in-app destination yet; consume
-      // them so they do not loop.
-      state.consumePendingRoute();
-      return;
-    }
-    _openingPending = true;
+    final page = pageForLink(route);
+    // Consumed in any case, so that a link without a page does not loop.
     state.consumePendingRoute();
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => PublicTournamentScreen(tournamentId: tournament.group(1)!),
-      ),
-    );
-    _openingPending = false;
+    if (page == null) return;
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
   }
 
   @override

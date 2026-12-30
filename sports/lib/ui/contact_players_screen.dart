@@ -32,8 +32,12 @@ Future<PickedContact?> pickPhoneContact() async {
 Future<bool> openOutside(Uri link) =>
     launchUrl(link, mode: LaunchMode.externalApplication);
 
-/// Opens WhatsApp with [text] ready to send to [phone]. Without a number, or
-/// without WhatsApp, the text is copied instead. Nothing is sent by itself.
+/// Test logins +91 10000 00001 to 00999: never a real phone, so never on WhatsApp.
+bool isTestNumber(String phone) => RegExp(r'^\+911000000(?!000)\d{3}$').hasMatch(phone);
+
+/// Opens WhatsApp with [text] ready to send to [phone]. Without a number, for
+/// a test number, or without WhatsApp, the text is copied instead. Nothing is
+/// sent by itself.
 Future<void> shareWithPlayer(
   BuildContext context, {
   required String? phone,
@@ -42,6 +46,19 @@ Future<void> shareWithPlayer(
   Future<bool> Function(Uri link) open = openOutside,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
+  if (phone != null && isTestNumber(phone)) {
+    await Clipboard.setData(ClipboardData(text: text));
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Test number, so the link was copied. Paste it on the other phone.',
+          ),
+        ),
+      );
+    return;
+  }
   if (phone != null) {
     try {
       // Spaces as %20: a "+" would show up in the message on some phones.

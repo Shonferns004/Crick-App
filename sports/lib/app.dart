@@ -20,10 +20,13 @@ class _CricketAppState extends State<CricketApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     // Cold-start deep link (Android App Links / initial route).
-    final initial = WidgetsBinding.instance.platformDispatcher.defaultRouteName;
-    if (initial.isNotEmpty && initial != '/' && initial.startsWith('/')) {
+    // Android hands over the whole address, https://…/t/<id>.
+    final initial = Uri.tryParse(
+      WidgetsBinding.instance.platformDispatcher.defaultRouteName,
+    )?.path;
+    if (initial != null && initial.length > 1) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _state?.setPendingRoute(Uri.parse(initial).path);
+        _state?.setPendingRoute(initial);
       });
     }
   }

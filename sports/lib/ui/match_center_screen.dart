@@ -6,13 +6,18 @@ import '../data/badge_api.dart';
 import '../data/match_notes_api.dart';
 import '../data/match_video.dart';
 import '../data/mvp_api.dart';
+import '../data/organiser_api.dart';
+import '../data/repository.dart';
+import '../data/shared_link.dart';
 import '../domain/scoring_engine.dart';
 import '../state/app_state.dart';
 import 'achievement_badge.dart';
 import 'delete_match.dart';
+import 'match_highlights_screen.dart';
 import 'match_video_screen.dart';
 import 'mvp_breakdown_sheet.dart';
 import 'partnership_section.dart';
+import 'share_sheet.dart';
 import 'theme.dart';
 import 'video_link_screen.dart';
 import 'widgets.dart';
@@ -67,6 +72,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
+    countView(matchId: widget.matchId);
     _load();
   }
 
@@ -76,19 +82,44 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
     if (mounted) setState(() => _refreshing = false);
   }
 
+  /// Shows the match as it is on the phone at once, then what the server adds:
+  /// newer balls, MVP points, badges, notes and the video, each on its own.
   Future<void> _load() async {
     final repo = AppScope.of(context).repository;
-    var found = await repo.getMatch(widget.matchId);
-    if (found?.status != MatchStatus.completed) {
+    final extras = _loadExtras();
+    if (!await _showMatch(repo) || _match?.status != MatchStatus.completed) {
       // Somebody else may be scoring, so the copy on this phone can be old.
       await repo.refresh();
-      found = await repo.getMatch(widget.matchId);
-    }
-    final match = found;
-    if (match == null) {
+      await _showMatch(repo);
       if (mounted) setState(() => _loading = false);
-      return;
     }
+    await extras;
+  }
+
+  Future<void> _loadExtras() async {
+    // The match page works without any of these.
+    Future<void> part<T>(Future<T> Function() load, void Function(T) show) async {
+      try {
+        final value = await load();
+        if (mounted) setState(() => show(value));
+      } catch (_) {}
+    }
+
+    await Future.wait([
+      part(() => MvpApi().forMatch(widget.matchId), (v) => _mvp = v),
+      part(() => BadgeApi().forMatch(widget.matchId), (v) => _badges = v),
+      part(() => MatchNotesApi().forMatch(widget.matchId), (v) {
+        _noteGroups = v.groups;
+        _notesAi = v.ai;
+      }),
+      _loadVideo(),
+    ]);
+  }
+
+  /// False when this phone does not have the match.
+  Future<bool> _showMatch(CricketRepository repo) async {
+    final match = await repo.getMatch(widget.matchId);
+    if (match == null) return false;
     final teams = await repo.getTeams();
     final players = await repo.getPlayers();
     final squad = await repo.getMatchPlayers(match.id);
@@ -117,25 +148,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
         ),
       );
     }
-    MatchMvpResult mvp = MatchMvpResult.empty;
-    try {
-      mvp = await MvpApi().forMatch(match.id);
-    } catch (_) {
-      // MVP comes from the backend engine; the match page still works without.
-    }
-    var badges = <AwardedBadge>[];
-    try {
-      badges = await BadgeApi().forMatch(match.id);
-    } catch (_) {
-      // Badge awards are optional context.
-    }
-    var notes = MatchNotes.empty;
-    try {
-      notes = await MatchNotesApi().forMatch(match.id);
-    } catch (_) {
-      // Notes fall back to the local summary.
-    }
-    if (!mounted) return;
+    if (!mounted) return true;
     setState(() {
       _match = match;
       _teamA = teams.where((t) => t.id == match.teamAId).firstOrNull;
@@ -143,13 +156,9 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
       _players = names;
       _innings = views;
       _squad = squad;
-      _mvp = mvp;
-      _badges = badges;
-      _noteGroups = notes.groups;
-      _notesAi = notes.ai;
       _loading = false;
     });
-    await _loadVideo();
+    return true;
   }
 
   Future<void> _loadVideo() async {
@@ -181,16 +190,16 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
   Future<void> _share() async {
     final match = _match;
     if (match == null) return;
-    final lines = <String>[
-      '${_teamA?.name ?? 'Team A'} vs ${_teamB?.name ?? 'Team B'}',
-      for (final view in _innings)
-        '${view.team?.name ?? 'Team'}: ${view.state.runs}/${view.state.wickets} (${view.state.oversText})',
-      if (match.resultText.isNotEmpty) match.resultText,
-    ];
-    await Clipboard.setData(ClipboardData(text: lines.join('\n')));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Match summary copied')));
+    await showShareSheet(
+      context,
+      title: _title,
+      lines: [
+        for (final view in _innings)
+          '${view.team?.name ?? 'Team'}: ${view.state.runs}/${view.state.wickets} (${view.state.oversText})',
+        match.resultText,
+      ],
+      link: publicLink('/m/${widget.matchId}'),
+    );
   }
 
   @override
@@ -233,7 +242,19 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
                 icon: const Icon(Icons.refresh_rounded),
               ),
             IconButton(
-              tooltip: 'Share summary',
+              tooltip: 'Highlights',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => MatchHighlightsScreen(
+                    matchId: widget.matchId,
+                    title: _title,
+                  ),
+                ),
+              ),
+              icon: const Icon(Icons.star_outline_rounded),
+            ),
+            IconButton(
+              tooltip: 'Share match',
               onPressed: _share,
               icon: const Icon(Icons.ios_share_rounded),
             ),
@@ -1494,7 +1515,9 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
                                 ),
                                 if (!batter.isOut)
                                   Text(
-                                    'not out',
+                                    batter.retiredHurt && !batter.atCrease
+                                        ? 'retired hurt'
+                                        : 'not out',
                                     style: TextStyle(
                                       fontSize: 8.5,
                                       color: scheme.onSurfaceVariant,
@@ -1892,7 +1915,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
       final number = legal ~/ 6 + 1;
       final group = groups.putIfAbsent(number, () => _OverGroup(number));
       runs += event.totalRuns;
-      if (event.isWicket) wickets += 1;
+      if (event.countsAsWicket) wickets += 1;
       group.runs += event.totalRuns;
       group.wickets = wickets;
       group.score = runs;
@@ -1901,7 +1924,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
       group.balls.add(
         _BallChip(
           label: _ballChipLabel(event),
-          kind: event.isWicket
+          kind: event.countsAsWicket
               ? _BallKind.wicket
               : event.runsBat == 6
               ? _BallKind.six
@@ -1918,7 +1941,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
   }
 
   String _ballChipLabel(BallEvent event) {
-    if (event.isWicket) return 'W';
+    if (event.countsAsWicket) return 'W';
     if (event.extraType == ExtraType.wide) return 'wd';
     if (event.extraType == ExtraType.noBall) return 'nb';
     if (event.extraType == ExtraType.bye) return 'b';

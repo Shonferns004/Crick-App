@@ -24,25 +24,31 @@ class _TickerStripState extends State<TickerStrip> {
   int _index = 0;
   int _seenRevision = -1;
 
+  /// False while another tab or page covers this one: nothing is fetched then.
+  bool _onScreen = false;
+
   @override
   void initState() {
     super.initState();
-    _load();
     _rotate = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (!mounted || _items.length < 2) return;
+      if (!_onScreen || _items.length < 2) return;
       setState(() => _index = (_index + 1) % _items.length);
     });
-    _reload = Timer.periodic(const Duration(seconds: 10), (_) => _load());
+    _reload = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (_onScreen && appInFront()) _load();
+    });
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final revision = AppScope.of(context).backendRevision;
-    if (revision != _seenRevision) {
+    final onScreen = TickerMode.valuesOf(context).enabled;
+    if (onScreen && (!_onScreen || revision != _seenRevision)) {
       _seenRevision = revision;
       _load();
     }
+    _onScreen = onScreen;
   }
 
   @override
@@ -53,31 +59,11 @@ class _TickerStripState extends State<TickerStrip> {
   }
 
   Future<void> _load() async {
-    // Fetch both lists together: the live score is merged into the ticker even
-    // when the backend only returns admin lines (older deployments).
-    final tickersFuture = _client.tickers();
-    final liveFuture = _client.live();
-    final items = await tickersFuture;
-    final live = await liveFuture;
+    // The server puts the live scores in front of the admin's lines.
+    final items = await _client.tickers();
     if (!mounted) return;
-
-    final hasServerLive = items.any((i) => i.id.startsWith('live:'));
-    final liveItems = hasServerLive
-        ? const <RemoteTicker>[]
-        : live
-              .take(3)
-              .map(
-                (m) => RemoteTicker(
-                  id: 'live:${m.matchId}',
-                  text:
-                      '${m.teamA} ${m.runs}/${m.wickets} (${m.overs}) vs ${m.teamB}',
-                  kind: 'score',
-                ),
-              )
-              .toList();
-
     setState(() {
-      _items = [...liveItems, ...items];
+      _items = items;
       if (_index >= _items.length) _index = 0;
     });
   }

@@ -15,6 +15,7 @@ export async function startTestApp({
   otpRandomInt,
   onScoreCommitted,
   onPointsChanged,
+  mediaStorage,
 } = {}) {
   const app = express();
   const mergedEnv = {
@@ -37,6 +38,7 @@ export async function startTestApp({
       otpRandomInt,
       onScoreCommitted,
       onPointsChanged,
+      mediaStorage,
       logger: { error() {}, warn() {}, log() {} },
     });
   app.use('/api/v1', router);
@@ -77,6 +79,7 @@ export async function startTestApp({
   return {
     request,
     fixtureHooks: router.fixtureHooks,
+    background: router.background,
     secret,
     base,
     env: mergedEnv,

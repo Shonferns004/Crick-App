@@ -47,7 +47,10 @@ export async function api(base, path, options = {}) {
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.error || `HTTP ${res.status}`);
+    const error = new Error(body.error || `HTTP ${res.status}`);
+    error.status = res.status;
+    error.code = body.code;
+    throw error;
   }
   return res.json();
 }

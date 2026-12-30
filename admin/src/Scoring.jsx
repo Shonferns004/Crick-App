@@ -80,16 +80,29 @@ export default function Scoring({ base, notify }) {
     return () => { cancelled = true; };
   }, [base]);
 
-  const score = async (payload) => {
+  // While a phone scores the match, the server asks before this page takes over.
+  const change = async (action, payload, done) => {
     if (!matchId) return;
+    const send = (body) => api(base, `/broadcast/${matchId}/${action}`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
     setBusy(true);
     try {
-      const next = await api(base, `/broadcast/${matchId}/score`, {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
+      let next;
+      try {
+        next = await send(payload);
+      } catch (err) {
+        if (err.code !== 'SCORING_ON_PHONE') throw err;
+        const sure = window.confirm(
+          `${err.message}\n\nScore it here instead? Scoring stops on the phone, and a ball it has not saved yet has to be entered again.`,
+        );
+        if (!sure) return;
+        next = await send({ ...payload, takeOver: true });
+      }
       setLive(next);
-      notify('Score updated');
+      notify(done);
+      if (next?.status !== current?.status) void loadMatches();
     } catch (err) {
       notify(err.message);
     } finally {
@@ -97,19 +110,8 @@ export default function Scoring({ base, notify }) {
     }
   };
 
-  const undo = async () => {
-    if (!matchId) return;
-    setBusy(true);
-    try {
-      const next = await api(base, `/broadcast/${matchId}/undo`, { method: 'POST' });
-      setLive(next);
-      notify('Last ball undone');
-    } catch (err) {
-      notify(err.message);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const score = (payload) => change('score', payload, 'Score updated');
+  const undo = () => change('undo', {}, 'Last ball undone');
 
   const current = matches.find((m) => m.matchId === matchId);
   const scoreText = live ? `${live.score?.runs ?? 0}/${live.score?.wickets ?? 0} (${live.score?.overs ?? '0.0'})` : '—';
@@ -129,16 +131,7 @@ export default function Scoring({ base, notify }) {
   async function endInnings() {
     if (!matchId || !canEndInnings) return;
     if (!window.confirm('End the first innings now and start the chase? The target is set from the current total.')) return;
-    setBusy(true);
-    try {
-      const next = await api(base, `/broadcast/${matchId}/end-innings`, { method: 'POST' });
-      setLive(next);
-      notify('Second innings started');
-    } catch (err) {
-      notify(err.message);
-    } finally {
-      setBusy(false);
-    }
+    await change('end-innings', {}, 'Second innings started');
   }
 
   async function startReplay(eventType = '', speed = replaySpeed) {
@@ -200,8 +193,8 @@ export default function Scoring({ base, notify }) {
     }
   }
 
-  const striker = live?.batters?.[0];
-  const nonStriker = live?.batters?.[1];
+  const striker = live?.batters?.find((b) => b.onStrike);
+  const nonStriker = live?.batters?.find((b) => !b.onStrike);
 
   return (
     <div className="stack">

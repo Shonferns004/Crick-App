@@ -615,6 +615,9 @@ class V1Api {
   /// A page anyone may read, also without an account.
   Future<Map<String, dynamic>> fetchPublic(String path) => _send('GET', path);
 
+  Future<void> postPublic(String path, Map<String, dynamic> body) =>
+      _send('POST', path, body: body);
+
   Future<List<Map<String, dynamic>>> fetchLiveStreams() async {
     final json = await _send('GET', '/streams');
     return _items(json['items']);

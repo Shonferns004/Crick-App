@@ -29,6 +29,7 @@ const tournamentPermissionKeys = [
   'manage_announcements',
   'approve_announcements',
   'score_matches',
+  'manage_gallery',
 ];
 
 const announcementCategories = [
@@ -61,6 +62,7 @@ String permissionLabel(String key) => switch (key) {
   'manage_announcements' => 'Create & publish announcements',
   'approve_announcements' => 'Approve announcements',
   'score_matches' => 'Score matches',
+  'manage_gallery' => 'Add & delete photos',
   'manage_tournament' => 'Owner settings',
   _ => key.replaceAll('_', ' '),
 };
