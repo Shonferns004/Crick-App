@@ -109,7 +109,7 @@
         <a class="btn ghost" id="store" href="#" rel="noopener">Get the app on Google Play</a>
         <p class="steps">
           New to ActiScore? Install the app, register with your WhatsApp number,
-          then open this link again to join.
+          then open this link again<span id="join"> to join</span>.
         </p>
       </div>
       <p class="hint">
@@ -145,7 +145,9 @@
         }
 
         // Invitations double as the registration link for players.
-        if (path.indexOf("/invite/") === 0) {
+        var invited = path.indexOf("/invite/") === 0;
+        document.getElementById("join").hidden = !invited;
+        if (invited || path.indexOf("/p/") === 0) {
           var pkg = "com.actiscore.acticos";
           var store = "https://play.google.com/store/apps/details?id=" + pkg;
           document.getElementById("store").href = store;

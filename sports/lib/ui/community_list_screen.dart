@@ -573,7 +573,6 @@ class _CommunityListScreenState extends State<CommunityListScreen> {
                 ? _Count('Matches ${role.did}', matches)
                 : Text(workLine(item, role)),
           ],
-          foot: item.fee.isEmpty ? 'Ask for the fee' : item.fee,
           button: item.id == _me ? null : 'Message',
           onButton: () => _message(
             () => messagePerson(context, item, role: role, api: widget.api),
@@ -603,7 +602,6 @@ class _CommunityListScreenState extends State<CommunityListScreen> {
           leading: _PlaceIcon(_category.icon),
           title: item.name,
           lines: [Text(item.where)],
-          foot: item.fee.isEmpty ? 'Ask for the fee' : item.fee,
           button: item.ownerId == _me ? null : 'Message',
           onButton: () =>
               _message(() => messagePlace(context, item, api: widget.api)),

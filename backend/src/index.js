@@ -32,6 +32,8 @@ app.set('trust proxy', 1);
 let appReady = false;
 app.use((req, res, next) => {
   if (appReady) return next();
+  // The app's download page needs no database.
+  if (req.path === '/' || req.path === '/share-logo.png') return next();
   if (req.path === '/api/health') {
     return res.status(200).json({ ok: true, status: 'starting' });
   }
@@ -297,8 +299,9 @@ app.get('/.well-known/assetlinks.json', (_req, res) => {
   );
 });
 
-// Shared links: the tournament page with web registration (/t/<id>) and the
-// match page (/m/<id>), each with its own title and picture for WhatsApp.
+// Shared links: the app's download page (/), the tournament page with web
+// registration (/t/<id>) and the match page (/m/<id>), each with its own title
+// and picture for WhatsApp.
 app.use(
   createSharePages({
     store: watchStore,
@@ -328,15 +331,6 @@ app.get('/:slug/:matchId', async (req, res, next) => {
   } catch (err) {
     next(err);
   }
-});
-
-app.get('/', (_req, res) => {
-  res.json({
-    service: 'crikapp-backend',
-    health: '/api/health',
-    admin: '/admin',
-    docs: 'README.md',
-  });
 });
 
 app.use((err, _req, res, _next) => {

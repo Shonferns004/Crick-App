@@ -38,8 +38,6 @@ Map<String, Object?> _person(
   'days': [1, 6, 7],
   'times': ['morning', 'evening'],
   'experienceYears': 12,
-  'rateMatch': 125000,
-  'rateDay': 160000,
   'about': _long,
   'matches': {'scorer': matches},
 };
@@ -51,7 +49,6 @@ Map<String, Object?> _place(String id, {String? status}) => {
   'city': _city,
   'address': 'Near the old bus stand, opposite the municipal swimming pool',
   'phone': '+919999999999',
-  'price': 250000,
   'about': _long,
   'owner': {'id': 'u9', 'name': _name},
   'status': ?status,
@@ -463,7 +460,7 @@ void main() {
     });
   });
 
-  testWidgets('a card has the place, the matches, the fee and a chat', (
+  testWidgets('a card has the place, the matches and a chat', (
     tester,
   ) async {
     final server = _server(listed: true);
@@ -482,7 +479,7 @@ void main() {
         height: 1000,
       );
       expect(find.text('Matches scored: 1,200'), findsOneWidget);
-      expect(find.text('₹1,60,000/day · ₹1,25,000/match'), findsNWidgets(3));
+      expect(find.textContaining('₹'), findsNothing);
       expect(find.text('1'), findsOneWidget);
       expect(find.text('2'), findsNothing, reason: 'no matches, no place');
 
@@ -644,11 +641,6 @@ void main() {
       await _tap(tester, find.text('Sun'));
       await _tap(tester, find.text('Sat'));
       await _tap(tester, find.text('Evening'));
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Per match'),
-        '1000',
-      );
-      await _settle(tester);
       await _tap(tester, find.text('Save'));
       expect(saved, {
         'roles': ['scorer'],
@@ -656,8 +648,6 @@ void main() {
         'days': [6, 7],
         'times': ['evening'],
         'experienceYears': null,
-        'rateMatch': 1000,
-        'rateDay': null,
         'about': '',
         'visible': true,
       });

@@ -278,13 +278,6 @@ class _PersonListingScreenState extends State<PersonListingScreen> {
                       ),
                   ],
                 ),
-                if (_person.fee.isNotEmpty)
-                  _Section(
-                    title: 'Fee',
-                    children: [
-                      _Line(icon: Icons.payments_outlined, text: _person.fee),
-                    ],
-                  ),
                 _Section(
                   title: 'Free on',
                   children: [
@@ -483,13 +476,6 @@ class _PlaceListingScreenState extends State<PlaceListingScreen> {
                       ),
                   ],
                 ),
-                if (_place.fee.isNotEmpty)
-                  _Section(
-                    title: 'Fee',
-                    children: [
-                      _Line(icon: Icons.payments_outlined, text: _place.fee),
-                    ],
-                  ),
                 if (_place.about.isNotEmpty)
                   _Section(title: 'About', children: [_Prose(_place.about)]),
                 if (_place.ownerName.isNotEmpty)

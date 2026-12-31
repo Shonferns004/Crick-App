@@ -1,5 +1,3 @@
-import 'package:intl/intl.dart';
-
 import 'api_client.dart';
 import 'message_api.dart';
 import 'organiser_api.dart' show readAsViewer;
@@ -48,17 +46,14 @@ enum CommunityRole {
 }
 
 enum PlaceKind {
-  academy('academy', 'Academy', 'month'),
-  boxCricket('box_cricket', 'Box cricket / nets', 'hour');
+  academy('academy', 'Academy'),
+  boxCricket('box_cricket', 'Box cricket / nets');
 
-  const PlaceKind(this.id, this.label, this.per);
+  const PlaceKind(this.id, this.label);
 
   /// The server's name.
   final String id;
   final String label;
-
-  /// What the price is for.
-  final String per;
 }
 
 /// The order of a list. The names are the server's.
@@ -73,10 +68,6 @@ enum CommunitySort {
 
   final String id;
 }
-
-/// "₹1,600".
-String rupees(int amount) =>
-    '₹${NumberFormat.decimalPattern('en_IN').format(amount)}';
 
 /// The parts of a day somebody is free. The names are the server's.
 enum DayTime {
@@ -105,8 +96,6 @@ class CommunityPerson {
     this.days = const [],
     this.times = const [],
     this.experienceYears,
-    this.rateMatch,
-    this.rateDay,
     this.about = '',
     this.matches = const {},
     this.visible = true,
@@ -135,8 +124,6 @@ class CommunityPerson {
             time,
       ],
       experienceYears: (json['experienceYears'] as num?)?.toInt(),
-      rateMatch: (json['rateMatch'] as num?)?.toInt(),
-      rateDay: (json['rateDay'] as num?)?.toInt(),
       about: _text(json['about']),
       matches: {
         for (final role in CommunityRole.values)
@@ -163,20 +150,10 @@ class CommunityPerson {
 
   /// What they say themselves.
   final int? experienceYears;
-
-  /// What they ask for, in rupees.
-  final int? rateMatch;
-  final int? rateDay;
   final String about;
 
   /// Finished matches in the app, counted by the server.
   final Map<CommunityRole, int> matches;
-
-  /// "₹1,600/day · ₹1,000/match", or nothing.
-  String get fee => [
-    if (rateDay case final rate?) '${rupees(rate)}/day',
-    if (rateMatch case final rate?) '${rupees(rate)}/match',
-  ].join(' · ');
 
   /// Only told to the person themselves.
   final bool visible;
@@ -226,7 +203,6 @@ class CommunityPlace {
     this.address = '',
     this.phone = '',
     this.about = '',
-    this.price,
     this.ownerId = '',
     this.ownerName = '',
     this.status = PlaceStatus.approved,
@@ -243,7 +219,6 @@ class CommunityPlace {
     address: _text(json['address']),
     phone: _text(json['phone']),
     about: _text(json['about']),
-    price: (json['price'] as num?)?.toInt(),
     ownerId: _text(_map(json['owner'])['id']),
     ownerName: _text(_map(json['owner'])['name']),
     status:
@@ -257,17 +232,11 @@ class CommunityPlace {
   final String address;
   final String phone;
   final String about;
-
-  /// In rupees, for a month or an hour ([PlaceKind.per]).
-  final int? price;
   final String ownerId;
   final String ownerName;
 
   /// Only told to the owner; everybody else sees approved places only.
   final PlaceStatus status;
-
-  /// "₹2,500/month", or nothing.
-  String get fee => price == null ? '' : '${rupees(price!)}/${kind.per}';
 
   /// "Station Road, Pune".
   String get where =>
@@ -454,8 +423,6 @@ class CommunityApi {
     required List<int> days,
     required List<DayTime> times,
     required int? experienceYears,
-    required int? rateMatch,
-    required int? rateDay,
     required String about,
     required bool visible,
   }) => ApiClient().v1('PUT', '/me/community', {
@@ -464,8 +431,6 @@ class CommunityApi {
     'days': days,
     'times': [for (final time in times) time.name],
     'experienceYears': experienceYears,
-    'rateMatch': rateMatch,
-    'rateDay': rateDay,
     'about': about,
     'visible': visible,
   });
@@ -478,7 +443,6 @@ class CommunityApi {
     required String city,
     required String address,
     required String phone,
-    required int? price,
     required String about,
   }) => ApiClient().v1(
     id == null ? 'POST' : 'PUT',
@@ -489,7 +453,6 @@ class CommunityApi {
       'city': city,
       'address': address,
       'phone': phone,
-      'price': price,
       'about': about,
     },
   );

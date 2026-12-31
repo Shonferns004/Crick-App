@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createSharedCache } from './v1/sharedCache.js';
 
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
+const PLAY_STORE = 'https://play.google.com/store/apps/details?id=com.actiscore.acticos';
 
 const escapeHtml = (value) =>
   String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -20,8 +21,9 @@ function dates(row) {
 }
 
 /**
- * Web pages behind shared links: /t/<tournament> and /m/<match>. Each carries
- * its own title and picture, which WhatsApp and others show under the link.
+ * Web pages behind shared links: / (get the app), /t/<tournament> and
+ * /m/<match>. Each carries its own title and picture, which WhatsApp and others
+ * show under the link.
  */
 export function createSharePages({ store, publicBase, now = () => Date.now(), logger = console }) {
   const templates = {
@@ -88,7 +90,22 @@ export function createSharePages({ store, publicBase, now = () => Date.now(), lo
     res.set('Cache-Control', 'public, max-age=60').type('html').send(html);
   };
 
+  const appPage = withPreview(readFileSync(join(PUBLIC, 'app.html'), 'utf8'), {
+    title: 'ActiScore: live cricket scores',
+    description: 'Get the app for live cricket scores, tournaments and stats.',
+    image: logo,
+    path: '/',
+  });
+
   const router = express.Router();
+  // "Invite friends" sends this link. An Android phone goes straight to Google
+  // Play; the services that draw the preview under the link get the page.
+  router.get('/', (req, res) => {
+    const agent = String(req.get('user-agent') || '');
+    res.vary('User-Agent').set('Cache-Control', 'no-store');
+    if (/android/i.test(agent) && !/whatsapp|bot\b/i.test(agent)) return res.redirect(302, PLAY_STORE);
+    return res.type('html').send(appPage);
+  });
   const known = (req, _res, next) => (/^[A-Za-z0-9_-]{1,64}$/.test(req.params.id) ? next() : next('route'));
   router.get('/t/:id', known, page('tournament', 't', tournamentPreview));
   router.get('/m/:id', known, page('match', 'm', matchPreview));
