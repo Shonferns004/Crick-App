@@ -299,21 +299,20 @@ app.get('/.well-known/assetlinks.json', (_req, res) => {
   );
 });
 
+// Ready-made banners and logos, profile avatars, and the films of the "Go live" pages.
+for (const folder of ['designs', 'avatars', 'guides']) {
+  app.use(`/${folder}`, express.static(join(__dirname, '..', 'public', folder), { maxAge: '30d', index: false }));
+}
+
 // Shared links: the app's download page (/), the tournament page with web
-// registration (/t/<id>) and the match page (/m/<id>), each with its own title
-// and picture for WhatsApp.
+// registration (/t/<id>), the match page (/m/<id>), invitations and profiles.
+// A phone that has the app opens the app instead.
 app.use(
   createSharePages({
     store: watchStore,
     publicBase: String(process.env.PUBLIC_BASE_URL || 'https://ticker.acticossportsandevents.com').replace(/\/+$/, ''),
   }),
 );
-
-// Other share links copied from the app: /invite/<x>, /p/<handle>.
-// The app owns the data, so these just explain how to open it.
-app.get(['/invite/team/:token', '/invite/tournament/:token', '/invite/:id', '/p/:handle'], (_req, res) => {
-  res.sendFile(join(__dirname, '..', 'public', 'share.html'));
-});
 
 // Short OBS link: /<slug>/<match-id>
 // New matches use a 7-digit id, so the whole URL stays tiny in OBS.

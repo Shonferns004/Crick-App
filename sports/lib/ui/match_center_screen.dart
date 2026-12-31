@@ -13,6 +13,7 @@ import '../domain/scoring_engine.dart';
 import '../state/app_state.dart';
 import 'achievement_badge.dart';
 import 'delete_match.dart';
+import 'live_videos.dart';
 import 'match_highlights_screen.dart';
 import 'match_video_screen.dart';
 import 'mvp_breakdown_sheet.dart';
@@ -291,7 +292,13 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
         ),
         body: Column(
           children: [
-            if (_video case final video?) _videoCard(context, video),
+            // It may go live, or change, while this page is open.
+            LiveVideosBuilder(
+              builder: (context, videos) => switch (videos[widget.matchId] ?? _video) {
+                final video? => _videoCard(context, video),
+                null => const SizedBox.shrink(),
+              },
+            ),
             Expanded(
               child: TabBarView(
                 children: [
@@ -321,7 +328,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
         clipBehavior: Clip.antiAlias,
         child: ListTile(
           onTap: () => openMatchVideo(context, video),
-          leading: const Icon(
+          leading: Icon(
             Icons.play_circle_fill_rounded,
             color: AppColors.red,
             size: 34,
@@ -339,7 +346,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
             style: const TextStyle(fontSize: 11.5),
           ),
           trailing: video.isLive
-              ? const Pill(text: 'LIVE', color: AppColors.red, dot: true)
+              ? Pill(text: 'LIVE', color: AppColors.red, dot: true)
               : const Icon(Icons.chevron_right_rounded),
         ),
       ),
@@ -438,10 +445,10 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: AppColors.teal.withValues(alpha: 0.16),
+                  color: AppColors.neonSoft,
                   borderRadius: BorderRadius.circular(6),
                 ),
-                child: const Text(
+                child: Text(
                   'AI',
                   style: TextStyle(
                     fontSize: 9,
@@ -747,7 +754,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            color: AppColors.teal.withValues(alpha: 0.16),
+            color: AppColors.neonSoft,
             borderRadius: BorderRadius.circular(10),
           ),
           child: Row(
@@ -863,7 +870,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
                                     ),
                                     borderRadius: BorderRadius.circular(4),
                                   ),
-                                  child: const Text(
+                                  child: Text(
                                     'POTM',
                                     style: TextStyle(
                                       fontSize: 7.5,
@@ -1437,7 +1444,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
               }
             }),
             child: Container(
-              color: AppColors.teal.withValues(alpha: 0.22),
+              color: AppColors.neonSoft,
               padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
               child: Row(
                 children: [
@@ -1769,7 +1776,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: selected
-              ? AppColors.teal.withValues(alpha: 0.2)
+              ? AppColors.neonSoft
               : scheme.surfaceContainer,
           borderRadius: BorderRadius.circular(9),
         ),

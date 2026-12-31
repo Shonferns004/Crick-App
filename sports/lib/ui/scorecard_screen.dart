@@ -215,7 +215,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.military_tech_rounded,
                 size: 18,
                 color: AppColors.amber,
@@ -655,7 +655,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
       children: [
         Row(
           children: [
-            const Icon(Icons.auto_awesome, size: 18, color: AppColors.amber),
+            Icon(Icons.auto_awesome, size: 18, color: AppColors.amber),
             const SizedBox(width: 8),
             const Expanded(
               child: Text(

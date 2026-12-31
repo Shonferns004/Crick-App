@@ -25,13 +25,28 @@ class TeamBadge extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => team.logoUrl.isEmpty
+      ? _initials()
+      : ClipRRect(
+          borderRadius: BorderRadius.circular(size * 0.375),
+          child: Image.network(
+            team.logoUrl,
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => _initials(),
+          ),
+        );
+
+  Widget _initials() {
     final initials = team.shortName.isNotEmpty
         ? team.shortName
         : (team.name.isEmpty ? '?' : team.name.substring(0, 1));
     final brightness =
         0.299 * team.color.r + 0.587 * team.color.g + 0.114 * team.color.b;
-    final onBadge = brightness > 0.55 ? AppColors.iosBg : AppColors.textPrimary;
+    final onBadge = brightness > 0.55 ? const Color(0xFF0B0B0D) : Colors.white;
     return Container(
       width: size,
       height: size,
@@ -160,7 +175,7 @@ class StatTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: accent ? scheme.primary : scheme.surfaceContainerLow,
+        color: accent ? AppColors.neon : scheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -172,7 +187,7 @@ class StatTile extends StatelessWidget {
             style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w800,
-              color: accent ? scheme.onPrimary : scheme.onSurface,
+              color: accent ? AppColors.onNeon : scheme.onSurface,
               letterSpacing: -0.4,
             ),
           ),
@@ -183,7 +198,7 @@ class StatTile extends StatelessWidget {
               fontSize: 11,
               fontWeight: FontWeight.w500,
               color: accent
-                  ? scheme.onPrimary.withValues(alpha: 0.85)
+                  ? AppColors.onNeon.withValues(alpha: 0.85)
                   : scheme.onSurfaceVariant,
             ),
           ),
@@ -211,12 +226,12 @@ class Pill extends StatelessWidget {
     final background = color == AppColors.red
         ? AppColors.liveRedContainer
         : color == AppColors.teal
-        ? AppColors.resultTealContainer
+        ? AppColors.neonSoft
         : color.withValues(alpha: 0.12);
     final foreground = color == AppColors.red
         ? AppColors.onLiveRedContainer
         : color == AppColors.teal
-        ? AppColors.onResultTealContainer
+        ? AppColors.limeVolt
         : color;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -370,11 +385,11 @@ class MatchCard extends StatelessWidget {
               child: Row(
                 children: [
                   if (live)
-                    const Pill(text: 'LIVE', color: AppColors.red, dot: true)
+                    Pill(text: 'LIVE', color: AppColors.red, dot: true)
                   else if (completed)
-                    const Pill(text: 'RESULT', color: AppColors.teal)
+                    Pill(text: 'RESULT', color: AppColors.teal)
                   else if (match.status == MatchStatus.setup)
-                    const Pill(text: 'SCHEDULED', color: AppColors.amber)
+                    Pill(text: 'SCHEDULED', color: AppColors.amber)
                   else
                     Pill(
                       text: match.status.name.toUpperCase(),
@@ -529,7 +544,7 @@ class MatchCard extends StatelessWidget {
                   ),
                   if (isWinner) ...[
                     const SizedBox(width: 4),
-                    const Icon(
+                    Icon(
                       Icons.emoji_events_rounded,
                       size: 13,
                       color: AppColors.amber,
@@ -620,7 +635,7 @@ class LiveMatchCard extends StatelessWidget {
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: Colors.black,
+        color: Appearance.palette.isDark ? Colors.black : AppColors.iosCard,
         borderRadius: BorderRadius.circular(18),
       ),
       child: Material(
@@ -755,7 +770,7 @@ class LiveMatchCard extends StatelessWidget {
                     ),
                     const Spacer(),
                     Material(
-                      color: scheme.primary,
+                      color: AppColors.neon,
                       borderRadius: BorderRadius.circular(999),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(999),
@@ -768,7 +783,7 @@ class LiveMatchCard extends StatelessWidget {
                           child: Text(
                             'View match',
                             style: TextStyle(
-                              color: scheme.onPrimary,
+                              color: AppColors.onNeon,
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
                             ),
@@ -793,16 +808,17 @@ class QuickActionTile extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
-    this.color = AppColors.teal,
+    this.color,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
+    final color = this.color ?? AppColors.teal;
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: onTap,

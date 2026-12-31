@@ -22,6 +22,11 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
+      # Settings > Support in the app: mail address, and WhatsApp number like +919800000000.
+      - key: SUPPORT_EMAIL
+        sync: false
+      - key: SUPPORT_PHONE
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       # Never commit the real key: set it in the Render dashboard.

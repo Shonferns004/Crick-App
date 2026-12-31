@@ -180,7 +180,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(tester.takeException(), isNull);
     expect(
-      find.text('Select a player to analyse your performance against them.'),
+      find.text('Select a player to see how the two did in the same matches.'),
       findsOneWidget,
     );
   });

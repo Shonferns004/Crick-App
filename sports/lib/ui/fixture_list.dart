@@ -189,7 +189,7 @@ class FixtureCard extends StatelessWidget {
         ),
         if (won) ...[
           const SizedBox(width: 6),
-          const Icon(Icons.emoji_events_rounded, size: 15, color: AppColors.amber),
+          Icon(Icons.emoji_events_rounded, size: 15, color: AppColors.amber),
         ],
       ],
     );

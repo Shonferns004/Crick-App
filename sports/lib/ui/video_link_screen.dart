@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../data/api_client.dart';
 import '../data/friendly_error.dart';
 import '../data/match_video.dart';
+import 'live_videos.dart';
 import 'match_video_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -142,7 +145,9 @@ class _VideoLinkScreenState extends State<VideoLinkScreen> {
       ) ??
       false;
 
-  Future<void> _saveLink() async {
+  /// Saves the link. With [live] everybody sees the match as live video at
+  /// once; otherwise that waits until it is marked as live.
+  Future<void> _saveLink({required bool live}) async {
     final id = _checkLink();
     if (id == null) return;
     final replacing = _video != null;
@@ -150,9 +155,20 @@ class _VideoLinkScreenState extends State<VideoLinkScreen> {
       replacing ? 'Replace the video?' : 'Show this video in ActiScore?',
       'Everyone who opens ${widget.title} can watch it here, even if it is '
           'unlisted on YouTube.',
-      replacing ? 'Replace' : 'Save',
+      live
+          ? 'Go live'
+          : replacing
+          ? 'Replace'
+          : 'Save',
     );
-    if (sure) await _save(url: youtubeWatchUrl(id), done: 'Video link saved');
+    if (!sure) return;
+    await _save(
+      url: youtubeWatchUrl(id),
+      state: live ? 'live' : 'scheduled',
+      done: live
+          ? 'The match is now shown as live video'
+          : 'Link saved. Mark it as live when the stream begins.',
+    );
   }
 
   Future<void> _end() async {
@@ -178,6 +194,7 @@ class _VideoLinkScreenState extends State<VideoLinkScreen> {
       if (!mounted) return;
       setState(() => _show(next));
       _toast(done);
+      unawaited(LiveVideos.refresh(force: true));
     } catch (error) {
       if (!mounted) return;
       _toast(friendlyError(error));
@@ -306,9 +323,24 @@ class _VideoLinkScreenState extends State<VideoLinkScreen> {
             label: const Text('Preview'),
           ),
           const SizedBox(height: 8),
-          FilledButton(
-            onPressed: _saving ? null : _saveLink,
-            child: Text(video == null ? 'Save link' : 'Replace link'),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.red,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: _saving ? null : () => _saveLink(live: true),
+            icon: const Icon(Icons.sensors_rounded, size: 20),
+            label: const Text('Go live now'),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: _saving ? null : () => _saveLink(live: false),
+            child: Text(video == null ? 'Save for later' : 'Replace the link, not live yet'),
+          ),
+          Text(
+            'Go live now: people see "Watch live" on Home, in the Cricket and Watch tabs and on the match page.',
+            textAlign: TextAlign.center,
+            style: muted,
           ),
         ] else ...[
           if (!video.isLive)
@@ -341,7 +373,7 @@ class _VideoLinkScreenState extends State<VideoLinkScreen> {
           const SizedBox(height: 12),
           Text(
             video.isLive
-                ? 'It is in the Watch tab and on the match page.'
+                ? 'People see it on Home, in the Cricket and Watch tabs and on the match page.'
                 : 'Mark it as live when the picture is running in YouTube.',
             style: muted,
           ),

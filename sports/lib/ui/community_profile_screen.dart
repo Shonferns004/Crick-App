@@ -9,6 +9,7 @@ import 'chat_screen.dart';
 import 'community_forms.dart';
 import 'community_request.dart';
 import 'contact_players_screen.dart' show openOutside;
+import 'person_avatar.dart';
 import 'report_dialog.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -55,7 +56,7 @@ class VerifiedTick extends StatelessWidget {
   const VerifiedTick({super.key});
 
   @override
-  Widget build(BuildContext context) => const Tooltip(
+  Widget build(BuildContext context) => Tooltip(
     message: 'Verified',
     child: Icon(Icons.verified_rounded, size: 17, color: AppColors.teal),
   );
@@ -332,7 +333,7 @@ class _PersonListingScreenState extends State<PersonListingScreen> {
             if (_person.city.isNotEmpty)
               Text(
                 _person.city,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13.5,
                   color: AppColors.textMuted,
                 ),
@@ -481,7 +482,7 @@ class _PlaceListingScreenState extends State<PlaceListingScreen> {
                 if (_place.ownerName.isNotEmpty)
                   Text(
                     'Added by ${_place.ownerName}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       color: AppColors.textMuted,
                     ),
@@ -562,7 +563,7 @@ class _Line extends StatelessWidget {
             const SizedBox(width: 10),
             Text(
               action,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
                 color: AppColors.teal,

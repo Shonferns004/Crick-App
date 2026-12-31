@@ -186,7 +186,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                 const SizedBox(height: 10),
                 Text(
                   _error!,
-                  style: const TextStyle(fontSize: 12, color: AppColors.red),
+                  style: TextStyle(fontSize: 12, color: AppColors.red),
                 ),
               ],
               const SizedBox(height: 18),

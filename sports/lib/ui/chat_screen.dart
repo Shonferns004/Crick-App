@@ -13,6 +13,7 @@ import '../state/chat_outbox.dart';
 import '../state/unread.dart';
 import 'community_request.dart';
 import 'message_organiser.dart';
+import 'person_avatar.dart';
 import 'poll_while_visible.dart';
 import 'report_dialog.dart';
 import 'theme.dart';
@@ -361,7 +362,7 @@ class _ChatScreenState extends State<ChatScreen> with PollWhileVisible {
                             chat.tournamentName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11.5,
                               color: AppColors.textMuted,
                             ),
@@ -475,7 +476,7 @@ class _ChatScreenState extends State<ChatScreen> with PollWhileVisible {
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   child: Text(
                     chatDay(message.createdAt),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11.5,
                       color: AppColors.textMuted,
                     ),
@@ -586,7 +587,7 @@ class _ChatScreenState extends State<ChatScreen> with PollWhileVisible {
         IconButton(
           tooltip: 'Send',
           onPressed: _send,
-          color: AppColors.lime,
+          color: AppColors.limeVolt,
           icon: const Icon(Icons.send_rounded),
         ),
       ],
@@ -605,37 +606,6 @@ String chatDay(DateTime time) {
       time.year == now.year ? 'd MMM' : 'd MMM yyyy',
     ).format(time),
   };
-}
-
-/// A person's picture, or the first letter of their name.
-class PersonAvatar extends StatelessWidget {
-  const PersonAvatar({
-    super.key,
-    required this.name,
-    required this.url,
-    this.radius = 18,
-  });
-
-  final String name;
-  final String url;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) {
-    final letter = Text(
-      name.trim().isEmpty ? '?' : name.trim().characters.first.toUpperCase(),
-      style: TextStyle(fontSize: radius * 0.8, fontWeight: FontWeight.w800),
-    );
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: AppColors.teal.withValues(alpha: 0.2),
-      foregroundImage: url.isEmpty
-          ? null
-          : ResizeImage(NetworkImage(url), width: (radius * 6).round()),
-      onForegroundImageError: url.isEmpty ? null : (_, _) {},
-      child: letter,
-    );
-  }
 }
 
 class _OfflineStrip extends StatelessWidget {
@@ -690,7 +660,7 @@ class _Bubble extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(13, 9, 13, 8),
             decoration: BoxDecoration(
               color: fromMe
-                  ? AppColors.resultTealContainer
+                  ? AppColors.neonSoft
                   : AppColors.iosCardElevated,
               borderRadius: BorderRadius.circular(16),
             ),
@@ -732,7 +702,7 @@ class _NumberCard extends StatelessWidget {
         Text(
           text,
           textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+          style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
         ),
         if (number != null)
           TextButton(
@@ -755,7 +725,7 @@ class _Notice extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: double.infinity,
     padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-    decoration: const BoxDecoration(
+    decoration: BoxDecoration(
       border: Border(top: BorderSide(color: AppColors.iosHairline)),
     ),
     child: Column(

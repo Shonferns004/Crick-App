@@ -23,6 +23,9 @@ export const LEAD_SECONDS = 12;
 export const CLIP_SECONDS = 20;
 const MAX_CLIP_SECONDS = 300;
 
+const leadOf = (row) => Number(row.lead_seconds ?? LEAD_SECONDS);
+const lengthOf = (row) => Number(row.clip_seconds ?? CLIP_SECONDS);
+
 const newId = (prefix) => `${prefix}_${randomBytes(8).toString('hex')}`;
 const numberOrNull = (value) => (value == null ? null : Number(value));
 
@@ -34,12 +37,13 @@ const numberOrNull = (value) => (value == null ? null : Number(value));
 export function clipOf(row) {
   if (row.start_seconds != null) {
     const start = Number(row.start_seconds);
-    return { start, end: Number(row.end_seconds ?? start + CLIP_SECONDS), automatic: false };
+    return { start, end: Number(row.end_seconds ?? start + lengthOf(row)), automatic: false };
   }
   if (row.happened_at == null || row.started_at == null) return { start: null, end: null, automatic: true };
   const into = Math.round((Number(row.happened_at) - Number(row.started_at)) / 1000);
-  const start = Math.max(0, into - LEAD_SECONDS + Number(row.offset_seconds || 0));
-  return { start, end: start + CLIP_SECONDS, automatic: true };
+  const from = into - leadOf(row) + Number(row.offset_seconds || 0);
+  const start = Math.max(0, from);
+  return { start, end: Math.max(start + 1, from + lengthOf(row)), automatic: true };
 }
 
 const publicVideo = (row) => ({
@@ -51,6 +55,10 @@ const publicVideo = (row) => ({
   offsetSeconds: Number(row.offset_seconds || 0),
 });
 
+/** The ball a highlight belongs to, like the scorecard writes it: 4.3. */
+const overOf = (row) =>
+  row.legal_before == null ? null : `${Math.floor(row.legal_before / 6)}.${(row.legal_before % 6) + 1}`;
+
 const publicHighlight = (row) => {
   const clip = clipOf(row);
   return {
@@ -58,12 +66,16 @@ const publicHighlight = (row) => {
     matchId: row.match_id,
     event: row.event,
     ballRef: row.ball_ref || null,
+    over: overOf(row),
+    innings: numberOrNull(row.innings_number),
     source: row.source,
     createdAt: Number(row.created_at),
     video: row.youtube_id ? { id: row.video_id, youtubeId: row.youtube_id, kind: row.video_kind } : null,
     startSeconds: clip.start,
     endSeconds: clip.end,
     automaticTime: clip.automatic,
+    leadSeconds: leadOf(row),
+    clipSeconds: lengthOf(row),
     player: row.player_id ? { id: row.player_id, name: row.player_name || '' } : null,
     team: row.team_id
       ? { id: row.team_id, name: row.team_name || '', shortName: row.team_short_name || '', color: numberOrNull(row.team_color) }
@@ -135,6 +147,16 @@ export function registerHighlightRoutes(router, { store, requireAuth, optionalAu
     return { start, end };
   };
 
+  /** A clip around the ball: it starts "leadSeconds" before it and is "clipSeconds" long. */
+  const readAroundBall = (body) => {
+    const lead = validateInt(body.leadSeconds, 'leadSeconds', { min: 0, max: MAX_CLIP_SECONDS, optional: true });
+    const length = validateInt(body.clipSeconds, 'clipSeconds', { min: 1, max: MAX_CLIP_SECONDS, optional: true });
+    return {
+      ...(lead === undefined ? {} : { lead_seconds: lead }),
+      ...(length === undefined ? {} : { clip_seconds: length }),
+    };
+  };
+
   /** The player, with the team they play for in this match. */
   const readPlayer = async (match, id) => {
     if (id == null || id === '') return { playerId: null, teamId: null };
@@ -178,6 +200,10 @@ export function registerHighlightRoutes(router, { store, requireAuth, optionalAu
       for (const key of ['player', 'team', 'tournament', 'match']) {
         if (req.query[key]) filter[key] = String(req.query[key]).slice(0, 128);
       }
+      // "event=wicket,catch" shows both; "ids" is what somebody saved on their phone.
+      const listed = (value) => [...new Set(String(value).split(',').map((v) => v.trim()).filter(Boolean))].slice(0, 40).sort();
+      if (req.query.event) filter.events = listed(req.query.event).filter((event) => EVENTS.has(event));
+      if (req.query.ids) filter.ids = listed(req.query.ids).map((id) => id.slice(0, 64));
       const limit = parseLimit(req.query.limit, { fallback: 20, max: 40 });
       const raw = decodeCursor(req.query.cursor);
       const after = Array.isArray(raw) && Number.isFinite(raw[0]) && typeof raw[1] === 'string' ? raw : null;
@@ -225,7 +251,8 @@ export function registerHighlightRoutes(router, { store, requireAuth, optionalAu
         store.listHighlights({ match: match.id, playable: !canScore, limit: 200 }),
       ]);
       res.set('Cache-Control', 'no-store');
-      res.json({ canEdit: canScore, videos: videos.map(publicVideo), items: rows.map(publicHighlight) });
+      // "now" lets the phone work out how far into a live video a ball is, whatever its own clock says.
+      res.json({ canEdit: canScore, now: now(), videos: videos.map(publicVideo), items: rows.map(publicHighlight) });
     }),
   );
 
@@ -302,6 +329,7 @@ export function registerHighlightRoutes(router, { store, requireAuth, optionalAu
       const event = readEvent(body.event);
       const ballRef = body.ballRef ? String(body.ballRef).slice(0, 128) : null;
       const clip = body.startSeconds == null ? null : readClip(body);
+      const around = readAroundBall(body);
       if (!ballRef && !clip) {
         throw ApiError.validation('Choose the time in the video.', { field: 'startSeconds' });
       }
@@ -327,6 +355,7 @@ export function registerHighlightRoutes(router, { store, requireAuth, optionalAu
         happened_at: ago !== undefined ? at - ago * 1000 : numberOrNull(ball?.created_at),
         start_seconds: clip?.start ?? null,
         end_seconds: clip?.end ?? null,
+        ...around,
         source: 'manual',
         created_by: req.user.sub,
         created_at: at,
@@ -334,8 +363,10 @@ export function registerHighlightRoutes(router, { store, requireAuth, optionalAu
       cache.forget();
       if (saved.created) {
         await audit(req, 'highlight.created', 'match', match.id, { highlightId: saved.id, event });
+      } else if (Object.keys(around).length) {
+        await store.updateHighlight(saved.id, around);
       }
-      // Marking the same ball twice gives the highlight that is already there.
+      // Marking the same ball twice gives the highlight that is already there, with the new clip.
       res.status(saved.created ? 201 : 200).json({ highlight: await show(saved.id) });
     }),
   );
@@ -362,6 +393,7 @@ export function registerHighlightRoutes(router, { store, requireAuth, optionalAu
           : null;
       if (body.videoId !== undefined) fields.video_id = video.id;
       const clip = body.startSeconds === undefined ? null : readClip(body);
+      Object.assign(fields, readAroundBall(body));
       if (clip) {
         if (!video) throw ApiError.validation('Add the YouTube link of this match first.', { field: 'videoId' });
         Object.assign(fields, { start_seconds: clip.start, end_seconds: clip.end });
@@ -370,11 +402,12 @@ export function registerHighlightRoutes(router, { store, requireAuth, optionalAu
       if (clip && body.applyToVideo === true && current.happened_at != null) {
         const happened = Number(current.happened_at);
         const known = video.started_at != null;
-        const startedAt = known ? Number(video.started_at) : happened - (clip.start + LEAD_SECONDS) * 1000;
+        const lead = leadOf({ ...current, ...fields });
+        const startedAt = known ? Number(video.started_at) : happened - (clip.start + lead) * 1000;
         const into = Math.round((happened - startedAt) / 1000);
         await store.setMatchVideoTiming(video.id, {
           startedAt,
-          offsetSeconds: clip.start + LEAD_SECONDS - into,
+          offsetSeconds: clip.start + lead - into,
         });
       }
       await store.updateHighlight(current.id, fields);

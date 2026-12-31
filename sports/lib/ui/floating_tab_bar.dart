@@ -62,9 +62,9 @@ class FloatingTabBar extends StatelessWidget {
   final bool compact;
   final ValueChanged<int> onSelect;
 
-  static const barColor = Color(0xE61C1C1E);
-  static const activeColor = AppColors.limeVolt;
-  static const inactiveColor = AppColors.textMuted;
+  static Color get barColor => AppColors.iosCard.withValues(alpha: 0.9);
+  static Color get activeColor => AppColors.limeVolt;
+  static Color get inactiveColor => AppColors.textMuted;
 
   @override
   Widget build(BuildContext context) {
@@ -94,9 +94,11 @@ class FloatingTabBar extends StatelessWidget {
                       child: Container(
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(AppRadii.full),
-                          boxShadow: const [
+                          boxShadow: [
                             BoxShadow(
-                              color: Color(0x66000000),
+                              color: Appearance.palette.isDark
+                                  ? const Color(0x80000000)
+                                  : const Color(0x24101820),
                               blurRadius: 18,
                               offset: Offset(0, 8),
                             ),
@@ -162,12 +164,26 @@ class FloatingTabBar extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  active ? tab.activeIcon : tab.icon,
-                  size: 20,
-                  color: active ? activeColor : inactiveColor,
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 13,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: active
+                        ? AppColors.neon
+                        : AppColors.neon.withValues(alpha: 0),
+                    borderRadius: BorderRadius.circular(AppRadii.full),
+                  ),
+                  child: Icon(
+                    active ? tab.activeIcon : tab.icon,
+                    size: 20,
+                    color: active ? AppColors.onNeon : inactiveColor,
+                  ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 // "Community" gets a little smaller on narrow phones, not cut.
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 2),
@@ -178,8 +194,8 @@ class FloatingTabBar extends StatelessWidget {
                       maxLines: 1,
                       softWrap: false,
                       style: AppText.labelMd.copyWith(
-                        color: inactiveColor,
-                        fontWeight: FontWeight.w600,
+                        color: active ? activeColor : inactiveColor,
+                        fontWeight: active ? FontWeight.w700 : FontWeight.w600,
                       ),
                     ),
                   ),

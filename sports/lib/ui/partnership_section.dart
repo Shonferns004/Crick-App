@@ -102,8 +102,8 @@ class _PartnershipRow extends StatelessWidget {
                 children: [
                   Text('${_ordinal(partnership.wicket)} wicket', style: muted),
                   if (!partnership.isBroken)
-                    const Pill(text: 'NOT OUT', color: AppColors.teal),
-                  if (isBest) const Pill(text: 'BEST', color: AppColors.amber),
+                    Pill(text: 'NOT OUT', color: AppColors.teal),
+                  if (isBest) Pill(text: 'BEST', color: AppColors.amber),
                 ],
               ),
             ),

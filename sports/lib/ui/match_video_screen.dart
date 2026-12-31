@@ -224,7 +224,7 @@ class _MatchVideoScreenState extends State<MatchVideoScreen> {
         title: Text(widget.title),
         actions: [
           if (video != null && video.isLive)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(right: 12),
               child: Center(
                 child: Pill(text: 'LIVE', color: AppColors.red, dot: true),

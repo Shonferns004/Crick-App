@@ -14,6 +14,8 @@ import '../state/app_state.dart';
 import '../state/match_controller.dart';
 import 'delete_match.dart';
 import 'highlight_widgets.dart';
+import 'live_videos.dart';
+import 'mark_highlight_sheet.dart';
 import 'match_center_screen.dart';
 import 'match_highlights_screen.dart';
 import 'overlay_event_map.dart';
@@ -245,6 +247,11 @@ class _ScoringScreenState extends State<ScoringScreen> {
                   onPressed: () => unawaited(_begin()),
                   child: const Text('Try again'),
                 ),
+              // Another phone of the same person usually only wants to watch.
+              WatchLiveButton(
+                matchId: widget.matchId,
+                padding: const EdgeInsets.only(top: 8),
+              ),
               if (lock.state == ScoringLockState.held) ...[
                 const SizedBox(height: 8),
                 OutlinedButton(
@@ -451,24 +458,38 @@ class _ScoringScreenState extends State<ScoringScreen> {
       ball,
       batterRuns: c.state?.batters[ball.batterId]?.runs ?? 0,
     );
-    final chosen = await showModalBottomSheet<_Marked>(
+    final team = c.teamFor(c.currentInnings?.battingTeamId ?? '')?.name ?? '';
+    final chosen = await showModalBottomSheet<MarkedMoment>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (_) => _MarkHighlightSheet(
+      useSafeArea: true,
+      builder: (_) => MarkHighlightSheet(
         event: guess?.event,
         player: (
           id: guess?.playerId ?? ball.batterId,
           name: c.nameOf(guess?.playerId ?? ball.batterId),
         ),
+        where: [
+          if (c.state case final state?) ...[
+            'After ${state.oversText} overs',
+            '$team ${state.runs}/${state.wickets}'.trim(),
+          ],
+        ].join(' · '),
+        scoredAt: at,
         loadPlayers: () =>
             matchPlayers(AppScope.of(context).repository, widget.matchId),
+        loadMatch: () => const HighlightApi().ofMatch(widget.matchId),
       ),
     );
     if (chosen != null) unawaited(_sendHighlight(ball.id, at, chosen));
   }
 
-  Future<void> _sendHighlight(String ballId, DateTime? at, _Marked chosen) async {
+  Future<void> _sendHighlight(
+    String ballId,
+    DateTime? at,
+    MarkedMoment chosen,
+  ) async {
     try {
       final saved = await const HighlightApi().mark(
         widget.matchId,
@@ -476,6 +497,8 @@ class _ScoringScreenState extends State<ScoringScreen> {
         playerId: chosen.player.id,
         ballRef: ballId,
         ago: at == null ? null : DateTime.now().difference(at),
+        leadSeconds: chosen.leadSeconds,
+        clipSeconds: chosen.clipSeconds,
       );
       _marked.putIfAbsent(ballId, () => []).add(saved.id);
       if (!mounted) return;
@@ -1284,7 +1307,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
                 padding: const EdgeInsets.all(14),
                 child: Row(
                   children: [
-                    const Icon(Icons.cloud_off_rounded, color: AppColors.amber),
+                    Icon(Icons.cloud_off_rounded, color: AppColors.amber),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
@@ -1324,7 +1347,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
                 onPressed: _markHighlight,
-                icon: const Icon(
+                icon: Icon(
                   Icons.star_rounded,
                   size: 20,
                   color: AppColors.amber,
@@ -1417,63 +1440,6 @@ class _ScoringScreenState extends State<ScoringScreen> {
       ),
     );
   }
-}
-
-typedef _Marked = ({HighlightEvent event, Named player});
-
-/// What the last ball was, filled in already; one tap saves it.
-class _MarkHighlightSheet extends StatefulWidget {
-  const _MarkHighlightSheet({
-    required this.event,
-    required this.player,
-    required this.loadPlayers,
-  });
-
-  final HighlightEvent? event;
-  final Named player;
-  final Future<List<Named>> Function() loadPlayers;
-
-  @override
-  State<_MarkHighlightSheet> createState() => _MarkHighlightSheetState();
-}
-
-class _MarkHighlightSheetState extends State<_MarkHighlightSheet> {
-  late HighlightEvent? _event = widget.event;
-  late Named _player = widget.player;
-
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'Mark the last ball',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 12),
-          HighlightWhat(
-            event: _event,
-            player: _player,
-            loadPlayers: widget.loadPlayers,
-            onEvent: (event) => setState(() => _event = event),
-            onPlayer: (player) => setState(() => _player = player),
-          ),
-          const SizedBox(height: 8),
-          FilledButton.icon(
-            onPressed: _event == null
-                ? null
-                : () => Navigator.pop(context, (event: _event!, player: _player)),
-            icon: const Icon(Icons.star_rounded, size: 20),
-            label: const Text('Mark highlight'),
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 class _ScoreHeader extends StatelessWidget {
@@ -1788,7 +1754,7 @@ class _ThisOver extends StatelessWidget {
                   color: e.countsAsWicket
                       ? scheme.error
                       : isBoundary
-                      ? scheme.primary
+                      ? AppColors.neon
                       : scheme.surfaceContainerHighest,
                   shape: BoxShape.circle,
                 ),
@@ -1798,7 +1764,7 @@ class _ThisOver extends StatelessWidget {
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
                     color: e.countsAsWicket || isBoundary
-                        ? scheme.onPrimary
+                        ? AppColors.onNeon
                         : scheme.onSurface,
                   ),
                 ),
@@ -1889,14 +1855,14 @@ class _Pad extends StatelessWidget {
             key(
               '6',
               onTap: () => onRun(6),
-              color: AppColors.teal,
-              textColor: Colors.white,
+              color: AppColors.neon,
+              textColor: AppColors.onNeon,
             ),
             const SizedBox(width: 8),
             key(
               'W',
               onTap: onWicket,
-              color: AppColors.red,
+              color: AppColors.redDark,
               textColor: Colors.white,
             ),
             const SizedBox(width: 8),
@@ -1914,15 +1880,15 @@ class _Pad extends StatelessWidget {
             key(
               'Wd',
               onTap: () => onExtra(ExtraType.wide),
-              color: const Color(0xFFFFF4DE),
-              textColor: const Color(0xFF9A6A00),
+              color: AppColors.amberSoft,
+              textColor: AppColors.onAmberSoft,
             ),
             const SizedBox(width: 8),
             key(
               'Nb',
               onTap: () => onExtra(ExtraType.noBall),
-              color: const Color(0xFFFFF4DE),
-              textColor: const Color(0xFF9A6A00),
+              color: AppColors.amberSoft,
+              textColor: AppColors.onAmberSoft,
             ),
             const SizedBox(width: 8),
             key(

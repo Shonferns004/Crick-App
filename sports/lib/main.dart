@@ -20,6 +20,7 @@ Future<void> main() async {
   CricketRepository.account = () => state.userId;
   ApiClient.accessToken = () => state.session?.token ?? '';
   ApiClient.renewToken = state.renewAccessToken;
+  await Appearance.load();
   await state.load();
   await repository.loadUnsaved();
   runApp(Bootstrap(repository: repository, state: state));

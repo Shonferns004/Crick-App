@@ -282,7 +282,7 @@ class GalleryScreen extends StatelessWidget {
                       child: Text(
                         'Adding $sending photo${sending == 1 ? '' : 's'}. '
                         'You can leave this page.',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
                           color: AppColors.textMuted,
                         ),
@@ -333,7 +333,7 @@ class GalleryScreen extends StatelessWidget {
   );
 }
 
-const _grey = ColoredBox(color: AppColors.iosCardElevated);
+Widget get _grey => ColoredBox(color: AppColors.iosCardElevated);
 
 class _PhotoTile extends StatelessWidget {
   const _PhotoTile({required this.model, required this.photo});
@@ -362,7 +362,7 @@ class _PhotoTile extends StatelessWidget {
           gaplessPlayback: true,
           loadingBuilder: (_, child, progress) =>
               progress == null ? child : _grey,
-          errorBuilder: (_, _, _) => const ColoredBox(
+          errorBuilder: (_, _, _) => ColoredBox(
             color: AppColors.iosCardElevated,
             child: Icon(Icons.broken_image_outlined, color: AppColors.grey),
           ),
@@ -426,7 +426,7 @@ class _WaitingTile extends StatelessWidget {
                     height: 22,
                     child: CircularProgressIndicator(strokeWidth: 2.4),
                   )
-                : const Icon(Icons.error_outline_rounded, color: AppColors.red),
+                : Icon(Icons.error_outline_rounded, color: AppColors.red),
           ),
         ],
       ),
@@ -644,7 +644,7 @@ class _PhotoViewerState extends State<PhotoViewer> {
                               'Added by ${photo.addedBy}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 color: AppColors.textMuted,
                               ),

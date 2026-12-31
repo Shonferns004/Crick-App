@@ -2,9 +2,11 @@
  * In-memory implementation of the v1 store contract for HTTP/service tests.
  * Mirrors the snake_case row shapes returned by the PostgreSQL store.
  */
+import { deletedAccount } from '../../../src/v1/accountStore.js';
 import { matchAccess } from '../../../src/v1/matchAccess.js';
 import { memoryCommunity } from './memoryCommunity.js';
 import { memorySocial } from './memorySocial.js';
+import { memoryTeams } from './memoryTeams.js';
 
 const clone = (value) => (value == null ? value : JSON.parse(JSON.stringify(value)));
 
@@ -21,7 +23,7 @@ const USER_FIELDS = {
   termsAcceptedAt: 'terms_accepted_at',
 };
 
-const TEAM_FIELDS = { name: 'name', shortName: 'short_name', color: 'color' };
+const TEAM_FIELDS = { name: 'name', shortName: 'short_name', color: 'color', city: 'city', logoUrl: 'logo_url' };
 
 const TOURNAMENT_FIELDS = {
   name: 'name',
@@ -131,6 +133,7 @@ export function createMemoryStore() {
   const store = {
     ...memorySocial(state),
     ...memoryCommunity(state),
+    ...memoryTeams(state),
     __state: state,
 
     /* test fixtures */
@@ -319,6 +322,17 @@ export function createMemoryStore() {
       if (index < 0) return null;
       state.users[index] = applyFields(state.users[index], fields, USER_FIELDS);
       return clone(state.users[index]);
+    },
+    async deleteAccount(id, timestamp) {
+      const user = state.users.find((u) => u.id === id);
+      Object.assign(user, deletedAccount(id), {
+        password_hash: '!', phone_e164: null, phone_verified_at: null, avatar_url: '', bio: '', city: '', is_private: 1,
+        deleted_at: timestamp,
+      });
+      state.sessions = state.sessions.filter((s) => s.user_id !== id);
+      const photos = state.pictures.filter((p) => p.owner_user_id === id && p.kind === 'avatar').map((p) => p.path);
+      state.pictures = state.pictures.filter((p) => !photos.includes(p.path));
+      return photos;
     },
 
     /* players */
@@ -740,7 +754,7 @@ export function createMemoryStore() {
       if (!state.registrations.some((r) => r.id === registrationId)) return false;
       state.registrationRoster[registrationId] = [...playerIds];
       const reg = state.registrations.find((r) => r.id === registrationId);
-      if (reg) reg.updated_at = timestamp;
+      if (reg) Object.assign(reg, { updated_at: timestamp, follows_team: false });
       return true;
     },
     async listApprovedRegistrations(tournamentId) {
@@ -1465,6 +1479,12 @@ export function createMemoryStore() {
       return clone(row) || null;
     },
     async removePlayerFromTeam(teamId, playerId, timestamp) {
+      const team = state.teams.find((t) => t.id === teamId);
+      if (team?.captain_player_id === playerId) team.captain_player_id = null;
+      for (const r of state.registrations) {
+        if (!r.follows_team || state.tournaments.find((t) => t.id === r.tournament_id)?.state === 'completed') continue;
+        state.registrationRoster[r.id] = (state.registrationRoster[r.id] || []).filter((id) => id !== playerId);
+      }
       for (const m of state.teamMemberships) {
         if (m.team_id !== teamId || m.player_id !== playerId || m.state !== 'active') continue;
         if (m.role === 'player') Object.assign(m, { state: 'removed', left_at: timestamp });
@@ -2609,6 +2629,8 @@ export function createMemoryStore() {
       const match = named(state.matches, h.match_id);
       const video = named(state.matchVideos || [], h.video_id);
       const team = named(state.teams, h.team_id);
+      const ball = named(state.events, h.ball_ref);
+      const innings = ball && state.innings.find((i) => i.id === ball.innings_id && i.match_id === h.match_id);
       return clone({
         ...h,
         youtube_id: video?.youtube_id ?? null,
@@ -2624,9 +2646,14 @@ export function createMemoryStore() {
         team_b_name: named(state.teams, match?.team_b_id)?.name ?? null,
         result_text: match?.result_text ?? '',
         match_created_at: match?.created_at ?? null,
+        innings_number: innings?.number ?? null,
+        legal_before: innings
+          ? state.events.filter((e) => e.innings_id === innings.id && e.seq < ball.seq && !e.voided_at &&
+              !['wide', 'noBall'].includes(e.extra_type)).length
+          : null,
       });
     },
-    async listHighlights({ player, team, tournament, match, playable = false, after = null, limit }) {
+    async listHighlights({ player, team, tournament, match, events, ids, playable = false, after = null, limit }) {
       state.highlightReads = (state.highlightReads || 0) + 1;
       const rows = await Promise.all((state.highlights || []).map((h) => this.getHighlight(h.id)));
       return rows
@@ -2635,6 +2662,8 @@ export function createMemoryStore() {
           (!team || h.team_id === team) &&
           (!tournament || h.tournament_id === tournament) &&
           (!match || h.match_id === match) &&
+          (!events || events.includes(h.event)) &&
+          (!ids || ids.includes(h.id)) &&
           (!playable || (h.youtube_id && (h.start_seconds != null || (h.happened_at != null && h.started_at != null)))) &&
           (!after || h.created_at < after[0] || (h.created_at === after[0] && h.id < after[1])))
         .sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? 1 : -1))

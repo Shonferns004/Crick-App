@@ -80,6 +80,7 @@ class Tournament {
     this.squadLockAt,
     this.registrationClosesAt,
     this.membershipRole = '',
+    this.canAddTeams = false,
   });
 
   final String id;
@@ -117,6 +118,9 @@ class Tournament {
   /// Last moment for team entries, null when the organiser set none.
   final DateTime? registrationClosesAt;
   final String membershipRole;
+
+  /// The signed-in person may enter teams here (only told by [TournamentApi.list]).
+  final bool canAddTeams;
 
   /// Every ground of the tournament; the server keeps them in one field.
   List<String> get grounds => splitGrounds(ground);
@@ -171,6 +175,7 @@ class Tournament {
     squadLockAt: _date(json['squadLockAt']),
     registrationClosesAt: _date(json['registrationClosesAt']),
     membershipRole: json['membershipRole']?.toString() ?? '',
+    canAddTeams: json['canAddTeams'] == true,
   );
 
   static DateTime? _date(Object? value) {
@@ -861,6 +866,20 @@ class TournamentApi {
     );
     return Map<String, dynamic>.from(data['registration'] as Map? ?? const {});
   }
+
+  /// Enters a team that was just created with "Create your team". Its players
+  /// come later and join the tournament squad by themselves.
+  Future<void> enterNewTeam(
+    String token,
+    String id, {
+    required String teamId,
+    required String name,
+  }) => _json(
+    '/tournaments/${Uri.encodeComponent(id)}/teams/manual',
+    token,
+    method: 'POST',
+    body: {'id': teamId, 'name': name, 'existingTeam': true},
+  );
 
   Future<Map<String, dynamic>> updateSquad(
     String token,

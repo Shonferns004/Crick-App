@@ -10,7 +10,7 @@ class FriendlyErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const base = TextStyle(
+    final base = TextStyle(
       decoration: TextDecoration.none,
       fontWeight: FontWeight.w400,
       color: AppTheme.onSurfaceVariant,
@@ -30,7 +30,7 @@ class FriendlyErrorView extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   Icons.sports_cricket_rounded,
                   size: 36,
                   color: AppTheme.onSurfaceVariant,
@@ -46,7 +46,7 @@ class FriendlyErrorView extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'Please go back and try again.',
                   textAlign: TextAlign.center,
                   style: base,

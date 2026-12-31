@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/picture_api.dart';
 import '../data/tournament_api.dart';
 import '../data/v1_auth_retry.dart';
 import '../state/app_state.dart';
 import 'ball_icon.dart';
 import 'city_picker_screen.dart';
 import 'ground_picker_screen.dart';
+import 'picture_picker.dart';
 import 'theme.dart';
 import 'tournament_detail_screen.dart';
 
@@ -216,7 +218,7 @@ class _TournamentFormScreenState extends State<TournamentFormScreen> {
                 'Grounds',
                 style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
               ),
-              const Text(
+              Text(
                 ' *',
                 style: TextStyle(fontSize: 11, color: AppColors.red),
               ),
@@ -239,7 +241,7 @@ class _TournamentFormScreenState extends State<TournamentFormScreen> {
                   ),
                 ),
               ActionChip(
-                avatar: const Icon(
+                avatar: Icon(
                   Icons.add_location_alt_outlined,
                   size: 16,
                   color: AppColors.teal,
@@ -264,41 +266,17 @@ class _TournamentFormScreenState extends State<TournamentFormScreen> {
   }
 
   Future<void> _pickImage({required bool banner}) async {
-    final controller = TextEditingController(
-      text: banner ? _bannerUrl : _logoUrl,
+    final url = await pickPicture(
+      context,
+      banner ? PictureKind.banner : PictureKind.logo,
+      hasOne: (banner ? _bannerUrl : _logoUrl).isNotEmpty,
     );
-    final value = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(banner ? 'Banner image URL' : 'Logo image URL'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.url,
-          decoration: const InputDecoration(
-            hintText: 'https://…',
-            helperText: 'Paste a link to the image',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, controller.text.trim()),
-            child: const Text('Use image'),
-          ),
-        ],
-      ),
-    );
-    if (!mounted || value == null) return;
+    if (!mounted || url == null) return;
     setState(() {
       if (banner) {
-        _bannerUrl = value;
+        _bannerUrl = url;
       } else {
-        _logoUrl = value;
+        _logoUrl = url;
       }
     });
   }
@@ -397,10 +375,7 @@ class _TournamentFormScreenState extends State<TournamentFormScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: const Color(0xFF101214),
       appBar: AppBar(
-        backgroundColor: AppColors.red,
-        foregroundColor: Colors.white,
         title: Text(
           _editing ? 'Edit tournament / series' : 'Add a tournament / series',
           style: const TextStyle(fontWeight: FontWeight.w700),
@@ -598,20 +573,20 @@ class _TournamentFormScreenState extends State<TournamentFormScreen> {
             height: 50,
             child: FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.teal,
-                foregroundColor: Colors.white,
+                backgroundColor: AppColors.neon,
+                foregroundColor: AppColors.onNeon,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(6),
                 ),
               ),
               onPressed: _saving ? null : _next,
               child: _saving
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 20,
                       height: 20,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: Colors.white,
+                        color: AppColors.onNeon,
                       ),
                     )
                   : const Text(
@@ -701,14 +676,14 @@ class _TournamentFormScreenState extends State<TournamentFormScreen> {
                 child: Container(
                   width: 24,
                   height: 24,
-                  decoration: const BoxDecoration(
-                    color: AppColors.red,
+                  decoration: BoxDecoration(
+                    color: AppColors.neon,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.photo_camera_rounded,
                     size: 13,
-                    color: Colors.white,
+                    color: AppColors.onNeon,
                   ),
                 ),
               ),
@@ -749,7 +724,7 @@ class _TournamentFormScreenState extends State<TournamentFormScreen> {
                 style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
               ),
               if (required)
-                const Text(
+                Text(
                   ' *',
                   style: TextStyle(fontSize: 11, color: AppColors.red),
                 ),
@@ -773,7 +748,7 @@ class _TournamentFormScreenState extends State<TournamentFormScreen> {
               enabledBorder: UnderlineInputBorder(
                 borderSide: BorderSide(color: scheme.outlineVariant),
               ),
-              focusedBorder: const UnderlineInputBorder(
+              focusedBorder: UnderlineInputBorder(
                 borderSide: BorderSide(color: AppColors.teal),
               ),
             ),
@@ -808,7 +783,7 @@ class _TournamentFormScreenState extends State<TournamentFormScreen> {
               style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
             ),
             if (required)
-              const Text(
+              Text(
                 ' *',
                 style: TextStyle(fontSize: 11, color: AppColors.red),
               ),
@@ -905,11 +880,11 @@ class _TournamentFormScreenState extends State<TournamentFormScreen> {
                   bottom: -2,
                   child: CircleAvatar(
                     radius: 11,
-                    backgroundColor: scheme.primary,
+                    backgroundColor: AppColors.neon,
                     child: Icon(
                       Icons.check_rounded,
                       size: 16,
-                      color: scheme.onPrimary,
+                      color: AppColors.onNeon,
                     ),
                   ),
                 ),
@@ -990,7 +965,7 @@ class _SectionLabel extends StatelessWidget {
           style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
         ),
         if (required)
-          const Text(
+          Text(
             ' *',
             style: TextStyle(fontSize: 12.5, color: AppColors.red),
           ),

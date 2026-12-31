@@ -32,7 +32,7 @@ class ObsTournamentScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: Colors.black,
+              color: Appearance.palette.isDark ? Colors.black : AppColors.iosCard,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: scheme.outlineVariant),
             ),
@@ -45,7 +45,7 @@ class ObsTournamentScreen extends StatelessWidget {
                     color: AppColors.amber.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(13),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.emoji_events_rounded,
                     color: AppColors.amber,
                     size: 25,
@@ -218,7 +218,7 @@ class _MatchCard extends StatelessWidget {
                     child: _TeamRow(
                       name: match.teamAName,
                       short: match.teamAShort,
-                      color: AppColors.teal,
+                      color: AppColors.neon,
                     ),
                   ),
                   Padding(
@@ -301,8 +301,8 @@ class _TeamRow extends StatelessWidget {
             (short.isEmpty ? name : short).toUpperCase(),
             maxLines: 1,
             overflow: TextOverflow.clip,
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: AppColors.textOn(color),
               fontSize: 10,
               fontWeight: FontWeight.w800,
             ),

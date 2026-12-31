@@ -6,6 +6,7 @@ import '../state/app_state.dart';
 import 'add_players_screen.dart';
 import 'captain_roles_screen.dart';
 import 'start_match_shared.dart';
+import 'theme.dart';
 
 /// Opens the squad editor used by both the team selection screen and the
 /// match details screen. Mutates [draft] in place.
@@ -148,7 +149,7 @@ class _SquadSheetState extends State<_SquadSheet> {
                           '${keeperName == null ? '' : ' · WK: $keeperName'}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 10.5,
                             color: flowMuted,
                           ),
@@ -163,7 +164,7 @@ class _SquadSheetState extends State<_SquadSheet> {
             const Divider(height: 1),
             Expanded(
               child: _busy
-                  ? const Center(
+                  ? Center(
                       child: SizedBox(
                         width: 22,
                         height: 22,
@@ -180,7 +181,7 @@ class _SquadSheetState extends State<_SquadSheet> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.person_add_alt_1_rounded,
                               size: 34,
                               color: flowMuted,
@@ -199,7 +200,7 @@ class _SquadSheetState extends State<_SquadSheet> {
                                   ? 'Add at least two players to include this squad.'
                                   : 'Ask the captain of this team to add at least two players.',
                               textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 12, color: flowMuted),
+                              style: TextStyle(fontSize: 12, color: flowMuted),
                             ),
                             if (TeamAccess.canEdit(widget.team.id)) ...[
                               const SizedBox(height: 14),
@@ -236,7 +237,7 @@ class _SquadSheetState extends State<_SquadSheet> {
                             padding: const EdgeInsets.fromLTRB(10, 9, 12, 9),
                             decoration: BoxDecoration(
                               color: checked
-                                  ? flowTeal.withValues(alpha: 0.07)
+                                  ? AppColors.neonSoft
                                   : flowSurface,
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
@@ -274,7 +275,7 @@ class _SquadSheetState extends State<_SquadSheet> {
                                 ),
                                 Text(
                                   player.role.label,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 10,
                                     color: flowMuted,
                                   ),
@@ -285,7 +286,7 @@ class _SquadSheetState extends State<_SquadSheet> {
                                   height: 22,
                                   decoration: BoxDecoration(
                                     color: checked
-                                        ? flowTeal
+                                        ? AppColors.neon
                                         : Colors.transparent,
                                     shape: BoxShape.circle,
                                     border: Border.all(
@@ -294,10 +295,10 @@ class _SquadSheetState extends State<_SquadSheet> {
                                     ),
                                   ),
                                   child: checked
-                                      ? const Icon(
+                                      ? Icon(
                                           Icons.check_rounded,
                                           size: 14,
-                                          color: Colors.white,
+                                          color: AppColors.onNeon,
                                         )
                                       : null,
                                 ),

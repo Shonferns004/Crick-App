@@ -8,6 +8,7 @@ import '../data/discovery_api.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import 'cricket_profile_screen.dart';
+import 'person_avatar.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -18,11 +19,15 @@ class PlayerPerformanceScreen extends StatefulWidget {
     super.key,
     this.initialCareer,
     this.initialProfile,
+    this.compare = false,
   });
 
-  /// Test seam: render a known career without replaying the repository.
+  /// Somebody else's career, already counted. Left out for the own one.
   final CricketCareer? initialCareer;
   final Map<String, dynamic>? initialProfile;
+
+  /// Opens on "Compare", beside the signed-in person's own numbers.
+  final bool compare;
 
   @override
   State<PlayerPerformanceScreen> createState() =>
@@ -93,6 +98,7 @@ class _PlayerPerformanceScreenState extends State<PlayerPerformanceScreen> {
             playerId: profile['playerId']?.toString(),
             fallbackName: profile['name']?.toString() ?? app.userName,
           );
+      final myProfile = profile;
       if (widget.initialProfile != null) {
         profile = widget.initialProfile!;
       }
@@ -107,7 +113,10 @@ class _PlayerPerformanceScreenState extends State<PlayerPerformanceScreen> {
         var runs = 0;
         progression.add(const FlSpot(0, 0));
         for (final event in events) {
-          if (event.batterId != career.linkedPlayerId) continue;
+          if (event.batterId != career.linkedPlayerId &&
+              !career.playerIds.contains(event.batterId)) {
+            continue;
+          }
           final faced = event.extraType != ExtraType.wide;
           final batRuns =
               (event.extraType == ExtraType.none ||
@@ -123,12 +132,20 @@ class _PlayerPerformanceScreenState extends State<PlayerPerformanceScreen> {
       }
 
       if (!mounted) return;
+      final me = myProfile['playerId']?.toString() ?? '';
       setState(() {
         _profile = profile;
         _career = career;
         _teams = {for (final t in teams) t.id: t};
         _players = {for (final p in players) p.id: p};
-        _roster = players.where((p) => p.id != career.linkedPlayerId).toList()
+        _roster =
+            players
+                .where(
+                  (p) =>
+                      p.id != career.linkedPlayerId &&
+                      !career.playerIds.contains(p.id),
+                )
+                .toList()
           ..sort(
             (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
           );
@@ -138,6 +155,9 @@ class _PlayerPerformanceScreenState extends State<PlayerPerformanceScreen> {
         _loading = false;
         _error = null;
       });
+      if (widget.compare && _roster.any((player) => player.id == me)) {
+        await _setOpponent(me);
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -253,7 +273,10 @@ class _PlayerPerformanceScreenState extends State<PlayerPerformanceScreen> {
         );
       },
     );
-    if (selected == null || !mounted) return;
+    if (selected != null && mounted) await _setOpponent(selected);
+  }
+
+  Future<void> _setOpponent(String selected) async {
     setState(() {
       _opponentId = selected;
       _opponentCareer = null;
@@ -303,12 +326,13 @@ class _PlayerPerformanceScreenState extends State<PlayerPerformanceScreen> {
     return Scaffold(
       body: DefaultTabController(
         length: 4,
+        initialIndex: widget.compare ? 2 : 0,
         child: NestedScrollView(
           headerSliverBuilder: (context, innerScrolled) => [
             SliverAppBar(
               pinned: true,
               expandedHeight: headerHeight,
-              backgroundColor: AppColors.redDark,
+              backgroundColor: AppColors.hero[1],
               foregroundColor: Colors.white,
               leading: IconButton(
                 tooltip: 'Back',
@@ -356,7 +380,7 @@ class _PlayerPerformanceScreenState extends State<PlayerPerformanceScreen> {
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
                   ),
-                  indicatorColor: Colors.white,
+                  indicatorColor: AppColors.neon,
                   indicatorWeight: 2.4,
                   indicatorSize: TabBarIndicatorSize.tab,
                   dividerColor: Colors.black26,
@@ -368,7 +392,7 @@ class _PlayerPerformanceScreenState extends State<PlayerPerformanceScreen> {
                   ],
                 ),
                 height: 46,
-                color: AppColors.redDark,
+                color: AppColors.hero.last,
               ),
             ),
           ],
@@ -387,11 +411,11 @@ class _PlayerPerformanceScreenState extends State<PlayerPerformanceScreen> {
 
   Widget _headerBanner() {
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [AppColors.red, AppColors.redDark, Color(0xFF3A0A0D)],
+          colors: AppColors.hero,
         ),
       ),
       padding: const EdgeInsets.fromLTRB(16, 56, 16, 10),
@@ -435,18 +459,19 @@ class _PlayerPerformanceScreenState extends State<PlayerPerformanceScreen> {
   }
 
   Widget _avatar() {
-    final url = _profile['avatarUrl']?.toString() ?? '';
-    if (url.isNotEmpty) {
-      return Image.network(url, fit: BoxFit.cover);
-    }
     final initial = _name.isEmpty ? '?' : _name.substring(0, 1).toUpperCase();
-    return Center(
-      child: Text(
-        initial,
-        style: const TextStyle(
-          fontSize: 38,
-          fontWeight: FontWeight.w900,
-          color: Colors.white70,
+    return PersonPicture(
+      url: _profile['avatarUrl']?.toString() ?? '',
+      animate: true,
+      cacheWidth: 400,
+      fallback: Center(
+        child: Text(
+          initial,
+          style: const TextStyle(
+            fontSize: 38,
+            fontWeight: FontWeight.w900,
+            color: Colors.white70,
+          ),
         ),
       ),
     );
@@ -592,7 +617,7 @@ class _PlayerPerformanceScreenState extends State<PlayerPerformanceScreen> {
       return _unavailableCard(
         scheme,
         title: 'No innings to graph',
-        body: 'Ball-by-ball progression appears after your next scored match.',
+        body: 'Ball-by-ball progression appears after the next scored match.',
       );
     }
     final maxBall = math.max(1, _progressionBalls);
@@ -854,7 +879,7 @@ class _PlayerPerformanceScreenState extends State<PlayerPerformanceScreen> {
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Text(
-              'Select a player to analyse your performance against them.',
+              'Select a player to see how the two did in the same matches.',
               style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
             ),
           ),
@@ -911,7 +936,7 @@ class _PlayerPerformanceScreenState extends State<PlayerPerformanceScreen> {
                   const SizedBox(height: 4),
                   Text(
                     commonMatches.isEmpty
-                        ? 'You have not played a scored match together yet.'
+                        ? 'No scored match with both of them yet.'
                         : '${commonMatches.length} scored match${commonMatches.length == 1 ? '' : 'es'} together',
                     style: TextStyle(
                       fontSize: 11,
@@ -920,7 +945,7 @@ class _PlayerPerformanceScreenState extends State<PlayerPerformanceScreen> {
                   ),
                   if (commonMatches.isNotEmpty) ...[
                     const SizedBox(height: 10),
-                    _kv(scheme, 'Your runs in those matches', '$myCommonRuns'),
+                    _kv(scheme, '$_name runs', '$myCommonRuns'),
                     _kv(
                       scheme,
                       '${opponent.linkedPlayerName} runs',
@@ -980,10 +1005,12 @@ class _PlayerPerformanceScreenState extends State<PlayerPerformanceScreen> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                if (url.isNotEmpty)
-                  Image.network(url, fit: BoxFit.cover)
-                else if (me)
-                  _initialBlock(context, _name)
+                if (me)
+                  PersonPicture(
+                    url: url,
+                    cacheWidth: 600,
+                    fallback: _initialBlock(context, _name),
+                  )
                 else if (player != null)
                   _initialBlock(context, player.name)
                 else

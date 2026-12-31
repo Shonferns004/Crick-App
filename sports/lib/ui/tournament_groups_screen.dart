@@ -181,10 +181,7 @@ class _TournamentGroupsScreenState extends State<TournamentGroupsScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: const Color(0xFF101214),
       appBar: AppBar(
-        backgroundColor: AppColors.red,
-        foregroundColor: Colors.white,
         title: const Text('Rounds & groups'),
         actions: [
           IconButton(
@@ -375,8 +372,8 @@ class _TournamentGroupsScreenState extends State<TournamentGroupsScreen> {
                 height: 46,
                 child: FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.teal,
-                    foregroundColor: Colors.white,
+                    backgroundColor: AppColors.neon,
+                    foregroundColor: AppColors.onNeon,
                   ),
                   onPressed: _addGroup,
                   child: const Text('Add groups'),

@@ -1,12 +1,17 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/friendly_error.dart';
 import '../data/highlight_api.dart';
+import '../data/saved_highlights.dart';
 import '../state/app_state.dart';
 import 'highlight_screen.dart';
 import 'highlight_widgets.dart';
+import 'highlights_guide_screen.dart';
 import 'match_highlights_screen.dart';
 import 'phone_go_live_screen.dart';
+import 'share_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -56,7 +61,20 @@ class _HighlightListState extends State<HighlightList>
     ('match', 'matches', 'Match'),
   ];
 
+  static const _events = [
+    ('Sixes', 'six'),
+    ('Fours', 'four'),
+    ('Wickets', 'wicket,catch'),
+    ('Milestones', 'milestone'),
+  ];
+
   final Map<String, Named> _chosen = {};
+
+  /// One of [_events]; null for every kind.
+  String? _event;
+
+  /// Only what this person keeps on the phone.
+  bool _saved = false;
   List<Highlight> _items = [];
   String? _next;
   bool _loading = true;
@@ -70,11 +88,14 @@ class _HighlightListState extends State<HighlightList>
   @override
   void initState() {
     super.initState();
+    if (widget.showFilters) SavedHighlights.load().ignore();
     _load();
   }
 
   Map<String, String> get _filter => {
     ...widget.fixed,
+    'event': ?_event,
+    if (_saved) 'ids': SavedHighlights.ids.value.join(','),
     for (final entry in _chosen.entries) entry.key: entry.value.id,
   };
 
@@ -87,7 +108,11 @@ class _HighlightListState extends State<HighlightList>
       _error = null;
     });
     try {
-      final page = await widget.api.list(filter: _filter);
+      if (_saved) await SavedHighlights.load();
+      // Nothing is saved: an empty list would give everything.
+      final page = _saved && SavedHighlights.ids.value.isEmpty
+          ? (items: const <Highlight>[], nextCursor: null)
+          : await widget.api.list(filter: _filter);
       if (!mounted || request != _request) return;
       setState(() {
         _items = page.items;
@@ -155,12 +180,87 @@ class _HighlightListState extends State<HighlightList>
     await _load();
   }
 
-  Future<void> _open(Widget page) async {
+  Future<void> _open(Highlight highlight) async {
+    final saved = SavedHighlights.ids.value;
     final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => page),
+      MaterialPageRoute(
+        builder: (_) => HighlightScreen(
+          matchId: highlight.matchId,
+          highlight: highlight,
+          queue: _items,
+          api: widget.api,
+        ),
+      ),
     );
-    if (mounted && changed == true) _load(quiet: true);
+    if (!mounted) return;
+    final others = _saved && !listEquals(saved, SavedHighlights.ids.value);
+    if (changed == true || others) _load(quiet: true);
   }
+
+  Future<void> _share(Highlight highlight) async {
+    if (await shareWithPhone(highlight.shareText)) return;
+    await Clipboard.setData(ClipboardData(text: highlight.shareText));
+    if (mounted) _toast('Highlight link copied');
+  }
+
+  void _pickKind({String? event, bool saved = false}) {
+    if (_event == event && _saved == saved) return;
+    setState(() {
+      _event = event;
+      _saved = saved;
+    });
+    _load();
+  }
+
+  /// All, saved, and the kinds of moments.
+  Widget _kinds() {
+    Widget chip(String label, bool selected, VoidCallback onTap, [IconData? icon]) =>
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: ChoiceChip(
+            avatar: icon == null
+                ? null
+                : Icon(
+                    icon,
+                    size: 17,
+                    color: selected ? AppColors.teal : AppColors.textMuted,
+                  ),
+            label: Text(label),
+            selected: selected,
+            showCheckmark: false,
+            selectedColor: AppColors.neonSoft,
+            side: BorderSide(
+              color: selected ? AppColors.teal : AppColors.iosHairline,
+            ),
+            onSelected: (_) => onTap(),
+          ),
+        );
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(16, 6, 8, 0),
+      child: Row(
+        children: [
+          chip('All', _event == null && !_saved, _pickKind),
+          chip(
+            'Saved',
+            _saved,
+            () => _pickKind(saved: true),
+            Icons.bookmark_rounded,
+          ),
+          for (final (label, code) in _events)
+            chip(label, _event == code, () => _pickKind(event: code)),
+        ],
+      ),
+    );
+  }
+
+  void _howItWorks() => Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => HighlightsGuideScreen(
+        onStart: AppScope.of(context).accessToken.isEmpty ? null : _add,
+      ),
+    ),
+  );
 
   Future<void> _add() async {
     await Navigator.of(context).push(
@@ -198,7 +298,7 @@ class _HighlightListState extends State<HighlightList>
               ),
               selected: _chosen.containsKey(key),
               showCheckmark: false,
-              selectedColor: AppColors.teal.withValues(alpha: 0.22),
+              selectedColor: AppColors.neonSoft,
               onPressed: () => _choose(key, kind, title),
               onDeleted: _chosen.containsKey(key)
                   ? () {
@@ -217,6 +317,39 @@ class _HighlightListState extends State<HighlightList>
     physics: const AlwaysScrollableScrollPhysics(),
     padding: EdgeInsets.fromLTRB(16, 48, 16, widget.bottomPadding),
     children: [child],
+  );
+
+  bool get _canAdd =>
+      widget.showFilters && AppScope.of(context).accessToken.isNotEmpty;
+
+  /// Plays the whole list one after the other, or adds to it.
+  Widget _listHead() => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Wrap(
+      spacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (_items.length > 1)
+          FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 42)),
+            onPressed: () => _open(_items.first),
+            icon: const Icon(Icons.play_arrow_rounded, size: 21),
+            label: const Text('Play all'),
+          ),
+        if (_canAdd)
+          TextButton.icon(
+            onPressed: _add,
+            icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+            label: const Text('Add highlights'),
+          ),
+        if (widget.showFilters)
+          IconButton(
+            tooltip: 'How it works',
+            onPressed: _howItWorks,
+            icon: const Icon(Icons.help_outline_rounded, size: 21),
+          ),
+      ],
+    ),
   );
 
   Widget _body() {
@@ -239,36 +372,59 @@ class _HighlightListState extends State<HighlightList>
     if (_items.isEmpty) {
       return _only(
         EmptyState(
-          icon: Icons.video_library_outlined,
-          title: 'No highlights yet',
-          body: _chosen.isEmpty
+          icon: _saved
+              ? Icons.bookmark_border_rounded
+              : Icons.video_library_outlined,
+          title: _saved ? 'Nothing saved yet' : 'No highlights yet',
+          body: _saved
+              ? 'Tap the bookmark on a highlight to find it here again.'
+              : _chosen.isEmpty && _event == null
               ? 'Fours, sixes and wickets show here with their video, once '
                     'the organiser adds the YouTube link of a match and the '
                     'scorer marks them.'
               : 'Nothing is marked for this choice yet.',
+          action: _saved
+              ? null
+              : Column(
+                  children: [
+                    FilledButton(
+                      onPressed: _howItWorks,
+                      child: const Text('See how it works'),
+                    ),
+                    if (_canAdd)
+                      TextButton.icon(
+                        onPressed: _add,
+                        icon: const Icon(
+                          Icons.add_circle_outline_rounded,
+                          size: 18,
+                        ),
+                        label: const Text('Add highlights'),
+                      ),
+                  ],
+                ),
         ),
       );
     }
+    final head = widget.showFilters || _items.length > 1 ? 1 : 0;
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(16, 8, 16, widget.bottomPadding),
-      itemCount: _items.length + (_next == null ? 0 : 1),
-      itemBuilder: (context, i) {
+      itemCount: head + _items.length + (_next == null ? 0 : 1),
+      itemBuilder: (context, row) {
+        if (row < head) return _listHead();
+        final i = row - head;
         if (i == _items.length) {
           return const Padding(
             padding: EdgeInsets.all(16),
             child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
           );
         }
+        final item = _items[i];
         return HighlightCard(
-          highlight: _items[i],
-          onTap: () => _open(
-            HighlightScreen(
-              matchId: _items[i].matchId,
-              highlight: _items[i],
-              api: widget.api,
-            ),
-          ),
+          highlight: item,
+          compact: false,
+          onTap: () => _open(item),
+          onShare: () => _share(item),
         );
       },
     );
@@ -288,19 +444,8 @@ class _HighlightListState extends State<HighlightList>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _chips(),
-        if (AppScope.of(context).accessToken.isNotEmpty)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: TextButton.icon(
-                onPressed: _add,
-                icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
-                label: const Text('Add highlights'),
-              ),
-            ),
-          ),
+        _kinds(),
+        if (!_saved) _chips(),
         Expanded(child: list),
       ],
     );

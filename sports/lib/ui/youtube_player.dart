@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import '../data/match_video.dart';
 
@@ -14,7 +15,12 @@ const _appIdentity = 'https://com.actiscore.acticos';
 /// Page with YouTube's own player. [videoId] has been checked by
 /// [youtubeVideoId], so it cannot carry any markup. [start] and [end] are
 /// seconds: only that part plays.
-String youtubePlayerPage(String videoId, {int? start, int? end}) =>
+String youtubePlayerPage(
+  String videoId, {
+  int? start,
+  int? end,
+  bool autoplay = false,
+}) =>
     '''
 <!DOCTYPE html><html><head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -22,13 +28,27 @@ String youtubePlayerPage(String videoId, {int? start, int? end}) =>
 <style>html,body,#player{margin:0;width:100%;height:100%;background:#000;overflow:hidden}</style>
 </head><body><div id="player"></div><script>
 function tell(text) { ActiScore.postMessage(text); }
-var player;
+var player, stopAt = 0;
+// A clip that is being checked stops at its end.
+setInterval(function () {
+  if (stopAt && player && player.getCurrentTime && player.getCurrentTime() >= stopAt) {
+    stopAt = 0;
+    player.pauseVideo();
+  }
+}, 200);
+function playPart(from, to) {
+  if (!player || !player.seekTo) return;
+  stopAt = to;
+  player.seekTo(from, true);
+  player.playVideo();
+}
 function onYouTubeIframeAPIReady() {
   player = new YT.Player('player', {
     width: '100%', height: '100%', videoId: '$videoId',
-    playerVars: { playsinline: 1, rel: 0, fs: 0,${start == null ? '' : ' start: $start,'}${end == null ? '' : ' end: $end,'} origin: '$_appIdentity' },
+    playerVars: { playsinline: 1, rel: 0, fs: 0,${autoplay ? ' autoplay: 1,' : ''}${start == null ? '' : ' start: $start,'}${end == null ? '' : ' end: $end,'} origin: '$_appIdentity' },
     events: {
       onReady: function () { tell('ready'); },
+      onStateChange: function (e) { if (e.data === 0) tell('ended'); },
       onError: function (e) { tell('error:' + e.data); }
     }
   });
@@ -84,12 +104,10 @@ class YouTubeSeeker {
     }
   }
 
-  /// Plays from [start] without a stop at the end of the clip.
-  Future<void> play(int start) async {
+  /// Plays from [start] and stops at [end].
+  Future<void> play(int start, int end) async {
     try {
-      await _web?.runJavaScript(
-        'if (player && player.seekTo) { player.seekTo($start, true); player.playVideo(); }',
-      );
+      await _web?.runJavaScript('playPart($start, $end);');
     } catch (_) {
       // The page is not ready yet.
     }
@@ -104,6 +122,8 @@ class YouTubePlayer extends StatefulWidget {
     this.start,
     this.end,
     this.seeker,
+    this.autoplay = false,
+    this.onEnded,
   });
 
   final String videoId;
@@ -113,6 +133,12 @@ class YouTubePlayer extends StatefulWidget {
   final int? start;
   final int? end;
   final YouTubeSeeker? seeker;
+
+  /// For a page that was opened to watch this video.
+  final bool autoplay;
+
+  /// The video, or the part of it, has played to its end.
+  final VoidCallback? onEnded;
 
   @override
   State<YouTubePlayer> createState() => _YouTubePlayerState();
@@ -151,6 +177,10 @@ class _YouTubePlayerState extends State<YouTubePlayer>
           },
         ),
       );
+    if (_web.platform case final AndroidWebViewController android) {
+      // The tap that opened the page was the tap to play.
+      android.setMediaPlaybackRequiresUserGesture(!widget.autoplay);
+    }
     widget.seeker?._web = _web;
     _open();
   }
@@ -169,7 +199,12 @@ class _YouTubePlayerState extends State<YouTubePlayer>
       () => widget.onProblem(youtubeProblem('')),
     );
     _web.loadHtmlString(
-      youtubePlayerPage(widget.videoId, start: widget.start, end: widget.end),
+      youtubePlayerPage(
+        widget.videoId,
+        start: widget.start,
+        end: widget.end,
+        autoplay: widget.autoplay,
+      ),
       baseUrl: _appIdentity,
     );
   }
@@ -180,6 +215,7 @@ class _YouTubePlayerState extends State<YouTubePlayer>
       _slow?.cancel();
       setState(() => _ready = true);
     }
+    if (text == 'ended') widget.onEnded?.call();
     if (text.startsWith('error:')) {
       _slow?.cancel();
       widget.onProblem(youtubeProblem(text.substring('error:'.length)));

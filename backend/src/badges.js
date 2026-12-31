@@ -86,7 +86,9 @@ const notifying = async (playerId, badge, matchId) => {
   if (!link?.user_id) return;
   await q(
     `INSERT INTO notifications (id, user_id, actor_id, type, entity_id, is_read, created_at)
-     VALUES ($1,$2,NULL,'badge',$3,0,$4)`,
+     SELECT $1,$2,NULL,'badge',$3,0,$4::bigint
+      WHERE COALESCE((SELECT in_app = 1 AND COALESCE((categories->>'badges')::boolean, TRUE)
+                        FROM user_notification_preferences WHERE user_id = $2), TRUE)`,
     [newId('ntf_'), link.user_id, badge.id, now()],
   );
 };

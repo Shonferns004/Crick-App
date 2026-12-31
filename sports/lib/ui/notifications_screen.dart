@@ -7,6 +7,7 @@ import '../state/app_state.dart';
 import '../state/unread.dart';
 import 'chat_screen.dart';
 import 'discover_screen.dart';
+import 'person_avatar.dart';
 import 'public_tournament_screen.dart';
 import 'registration_status_screen.dart';
 import 'tournament_detail_screen.dart';
@@ -245,16 +246,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                               padding: const EdgeInsets.all(12),
                               child: Row(
                                 children: [
-                                  CircleAvatar(
+                                  PersonAvatar(
+                                    name: '',
+                                    url: item.actorAvatarUrl,
                                     radius: 21,
-                                    backgroundColor: scheme.primary.withValues(
-                                      alpha: 0.14,
-                                    ),
-                                    backgroundImage: item.actorAvatarUrl.isEmpty
-                                        ? null
-                                        : NetworkImage(item.actorAvatarUrl),
-                                    child: item.actorAvatarUrl.isEmpty
-                                        ? Icon(
+                                    fallback: Icon(
                                             isFollow
                                                 ? Icons.person_add_alt_1_rounded
                                                 : isMessageUpdate(item)
@@ -262,8 +258,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                                 : Icons.notifications_rounded,
                                             color: scheme.primary,
                                             size: 20,
-                                          )
-                                        : null,
+                                          ),
                                   ),
                                   const SizedBox(width: 10),
                                   Expanded(

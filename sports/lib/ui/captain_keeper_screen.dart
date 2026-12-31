@@ -105,9 +105,9 @@ class _CaptainKeeperScreenState extends State<CaptainKeeperScreen> {
   Widget _header(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.iosBg,
-        border: Border(bottom: BorderSide(color: Color(0x6638383A))),
+        border: Border(bottom: BorderSide(color: AppColors.iosHairline.withValues(alpha: 0.4))),
       ),
       child: Column(
         children: [
@@ -160,7 +160,7 @@ class _CaptainKeeperScreenState extends State<CaptainKeeperScreen> {
               fillColor: AppColors.iosCard,
               hintText: 'Search players',
               hintStyle: AppText.bodyMd.copyWith(color: AppColors.textMuted),
-              prefixIcon: const Icon(
+              prefixIcon: Icon(
                 Icons.search_rounded,
                 size: 20,
                 color: AppColors.textMuted,
@@ -197,7 +197,7 @@ class _CaptainKeeperScreenState extends State<CaptainKeeperScreen> {
       final selected = _role == value;
       return Expanded(
         child: Material(
-          color: selected ? AppColors.limeVolt : Colors.transparent,
+          color: selected ? AppColors.neon : Colors.transparent,
           borderRadius: BorderRadius.circular(AppRadii.lg),
           child: InkWell(
             borderRadius: BorderRadius.circular(AppRadii.lg),
@@ -210,7 +210,7 @@ class _CaptainKeeperScreenState extends State<CaptainKeeperScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppText.labelLg.copyWith(
-                  color: selected ? AppColors.onLimeVolt : AppColors.textMuted,
+                  color: selected ? AppColors.onNeon : AppColors.textMuted,
                 ),
               ),
             ),
@@ -280,14 +280,14 @@ class _CaptainKeeperScreenState extends State<CaptainKeeperScreen> {
     final canContinue = _captainId != null && _keeperId != null;
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.iosBg,
-        border: Border(top: BorderSide(color: Color(0x6638383A))),
+        border: Border(top: BorderSide(color: AppColors.iosHairline.withValues(alpha: 0.4))),
       ),
       child: Opacity(
         opacity: canContinue ? 1 : 0.5,
         child: Material(
-          color: AppColors.limeVolt,
+          color: AppColors.neon,
           borderRadius: BorderRadius.circular(AppRadii.full),
           child: InkWell(
             borderRadius: BorderRadius.circular(AppRadii.full),
@@ -300,14 +300,14 @@ class _CaptainKeeperScreenState extends State<CaptainKeeperScreen> {
                   Text(
                     'Next',
                     style: AppText.titleMd.copyWith(
-                      color: AppColors.onLimeVolt,
+                      color: AppColors.onNeon,
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const Icon(
+                  Icon(
                     Icons.arrow_forward_rounded,
                     size: 17,
-                    color: AppColors.onLimeVolt,
+                    color: AppColors.onNeon,
                   ),
                 ],
               ),
@@ -387,7 +387,7 @@ class _RolePlayerRow extends StatelessWidget {
                     shape: BoxShape.circle,
                     border: Border.all(color: AppColors.iosHairline),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.person_rounded,
                     size: 20,
                     color: AppColors.textMuted,
@@ -405,7 +405,7 @@ class _RolePlayerRow extends StatelessWidget {
                         shape: BoxShape.circle,
                         border: Border.all(color: AppColors.iosBg, width: 2),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.verified_rounded,
                         size: 10,
                         color: AppColors.textPrimary,
@@ -441,7 +441,7 @@ class _RolePlayerRow extends StatelessWidget {
               width: 24,
               height: 24,
               decoration: BoxDecoration(
-                color: selected ? AppColors.limeVolt : Colors.transparent,
+                color: selected ? AppColors.neon : Colors.transparent,
                 shape: BoxShape.circle,
                 border: Border.all(
                   color: selected ? AppColors.limeVolt : AppColors.iosHairline,
@@ -449,10 +449,10 @@ class _RolePlayerRow extends StatelessWidget {
                 ),
               ),
               child: selected
-                  ? const Icon(
+                  ? Icon(
                       Icons.check_rounded,
                       size: 16,
-                      color: AppColors.onLimeVolt,
+                      color: AppColors.onNeon,
                     )
                   : null,
             ),

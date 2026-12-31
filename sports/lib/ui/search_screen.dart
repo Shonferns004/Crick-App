@@ -7,6 +7,7 @@ import 'matches_screen.dart';
 import 'skeletons.dart';
 import 'staggered.dart';
 import 'stats_screen.dart';
+import 'team_detail_screen.dart';
 import 'teams_screen.dart';
 import 'match_page.dart';
 import 'theme.dart';

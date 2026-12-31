@@ -160,14 +160,14 @@ class _UsernameFieldState extends State<UsernameField> {
                     ),
                   )
                 : (free && error == null
-                      ? const Icon(
+                      ? Icon(
                           Icons.check_circle_rounded,
                           color: AppColors.teal,
                         )
                       : null),
             errorText: error,
             errorMaxLines: 2,
-            errorStyle: const TextStyle(fontSize: 12, color: AppColors.red),
+            errorStyle: TextStyle(fontSize: 12, color: AppColors.red),
           ),
         ),
         if (error == null && (free || widget.helperText != null)) ...[

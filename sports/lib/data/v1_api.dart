@@ -34,6 +34,7 @@ class V1User {
     this.role = 'player',
     this.onboardingCompleted = false,
     this.termsVersion,
+    this.avatarUrl = '',
   });
 
   final String id;
@@ -45,6 +46,9 @@ class V1User {
   final bool onboardingCompleted;
   final String? termsVersion;
 
+  /// A photo or one of the cartoon cricketers; empty without a picture.
+  final String avatarUrl;
+
   factory V1User.fromJson(Map<String, dynamic> json) => V1User(
     id: json['id']?.toString() ?? '',
     name: json['name']?.toString() ?? '',
@@ -54,6 +58,7 @@ class V1User {
     role: json['role']?.toString() ?? 'player',
     onboardingCompleted: json['onboardingCompleted'] == true,
     termsVersion: json['termsVersion']?.toString(),
+    avatarUrl: json['avatarUrl']?.toString() ?? '',
   );
 
   Map<String, dynamic> toJson() => {
@@ -65,10 +70,15 @@ class V1User {
     'role': role,
     'onboardingCompleted': onboardingCompleted,
     'termsVersion': termsVersion,
+    'avatarUrl': avatarUrl,
   };
 
-  V1User copyWith({String? name, String? username, bool? onboardingCompleted}) =>
-      V1User(
+  V1User copyWith({
+    String? name,
+    String? username,
+    bool? onboardingCompleted,
+    String? avatarUrl,
+  }) => V1User(
         id: id,
         name: name ?? this.name,
         username: username ?? this.username,
@@ -77,6 +87,7 @@ class V1User {
         role: role,
         onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
         termsVersion: termsVersion,
+        avatarUrl: avatarUrl ?? this.avatarUrl,
       );
 }
 

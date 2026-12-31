@@ -654,7 +654,7 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
                 leading: const Icon(Icons.crop_16_9_rounded),
                 title: const Text('Simple score bug'),
                 trailing: _packageSlug == null
-                    ? const Icon(Icons.check_rounded, color: AppColors.teal)
+                    ? Icon(Icons.check_rounded, color: AppColors.teal)
                     : null,
                 onTap: () => Navigator.pop(sheetContext, 'none'),
               ),
@@ -678,7 +678,7 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
                     style: const TextStyle(fontSize: 10),
                   ),
                   trailing: package.slug == _packageSlug
-                      ? const Icon(Icons.check_rounded, color: AppColors.teal)
+                      ? Icon(Icons.check_rounded, color: AppColors.teal)
                       : null,
                   onTap: () => Navigator.pop(sheetContext, package.slug),
                 ),
@@ -751,13 +751,13 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
               const SizedBox(height: 8),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const Icon(
+                leading: Icon(
                   Icons.auto_awesome_rounded,
                   color: AppColors.teal,
                 ),
                 title: const Text('Auto · all active lines'),
                 trailing: _customTicker.trim().isEmpty
-                    ? const Icon(Icons.check_rounded, color: AppColors.teal)
+                    ? Icon(Icons.check_rounded, color: AppColors.teal)
                     : null,
                 onTap: () => Navigator.pop(sheetContext, 'auto'),
               ),
@@ -779,7 +779,7 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
                     style: const TextStyle(fontSize: 12.5),
                   ),
                   trailing: _customTicker.trim() == lines[i].text.trim()
-                      ? const Icon(Icons.check_rounded, color: AppColors.teal)
+                      ? Icon(Icons.check_rounded, color: AppColors.teal)
                       : null,
                   onTap: () => Navigator.pop(sheetContext, 'line:$i'),
                 ),
@@ -1132,7 +1132,7 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
-              color: AppColors.teal.withValues(alpha: 0.9),
+              color: AppColors.neon,
               borderRadius: BorderRadius.circular(3),
             ),
             child: const Text(
@@ -1341,7 +1341,7 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.circle, size: 9, color: AppColors.red),
+          Icon(Icons.circle, size: 9, color: AppColors.red),
           const SizedBox(width: 5),
           Text(
             'REC $_clockText',

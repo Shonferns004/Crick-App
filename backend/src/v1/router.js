@@ -45,6 +45,9 @@ import { registerMatchStreamRoutes } from './matchStreamRoutes.js';
 import { registerHighlightRoutes } from './highlightRoutes.js';
 import { registerMessageRoutes } from './messageRoutes.js';
 import { registerMediaRoutes } from './mediaRoutes.js';
+import { registerPictureRoutes } from './pictureRoutes.js';
+import { registerAppInfoRoutes } from './appInfoRoutes.js';
+import { registerPlayerRoutes } from './playerRoutes.js';
 import { createMediaStorage } from './mediaStorage.js';
 import { registerOrganiserRoutes } from './organiserRoutes.js';
 import { registerMatchScoreRoute } from './matchScoreRoute.js';
@@ -79,6 +82,13 @@ function buildUpdates(body, validators) {
   }
   return fields;
 }
+
+/** Address of a picture on the web, or nothing. */
+const pictureUrl = (field) => (value) => {
+  const url = optionalText(field, 500)(value);
+  if (url && !/^https?:\/\/[^\s"'<>]+$/i.test(url)) throw ApiError.validation(`${field} must be a web address`, { field });
+  return url;
+};
 
 const optionalText = (field, max) => (value) => {
   if (value === '' || value == null) return '';
@@ -222,7 +232,7 @@ export function createV1Router({
   // index.js runs waitlist.sweep() every minute once the database is ready.
   router.waitlist = waitlist;
 
-  registerTeamAndTournamentRoutes(router, {
+  const firstPlayers = registerTeamAndTournamentRoutes(router, {
     store,
     requireAuth: sessions.requireAuth,
     optionalAuth: sessions.optionalAuth,
@@ -282,9 +292,31 @@ export function createV1Router({
     env,
   });
 
+  registerPlayerRoutes(router, {
+    store: watchStore,
+    views,
+    messages: ask,
+    requireAuth: sessions.requireAuth,
+    optionalAuth: sessions.optionalAuth,
+  });
+
+  const publicBase = String(env.PUBLIC_BASE_URL || 'https://ticker.acticossportsandevents.com').replace(/\/+$/, '');
+  registerAppInfoRoutes(router, { env, publicBase });
+
+  const storage = mediaStorage === undefined ? createMediaStorage({ env, logger }) : mediaStorage;
+  const pictures = registerPictureRoutes(router, {
+    store: watchStore,
+    storage,
+    publicBase,
+    requireAuth: sessions.requireAuth,
+    audit: watchAudit,
+    now,
+    logger,
+  });
+
   const gallery = registerMediaRoutes(router, {
     store: watchStore,
-    storage: mediaStorage === undefined ? createMediaStorage({ env, logger }) : mediaStorage,
+    storage,
     requireAuth: sessions.requireAuth,
     optionalAuth: sessions.optionalAuth,
     audit: watchAudit,
@@ -304,7 +336,7 @@ export function createV1Router({
       const tidy = now() - lastTidy > 10 * 60_000;
       if (tidy) lastTidy = now();
       const jobs = [outbox.kick(), views.flush()];
-      if (tidy) jobs.push(gallery.cleanUp(), views.prune(), store.pruneMessageRequestLog(now() - 2 * 24 * 60 * 60 * 1000));
+      if (tidy) jobs.push(gallery.cleanUp(), pictures.cleanUp(), views.prune(), store.pruneMessageRequestLog(now() - 2 * 24 * 60 * 60 * 1000));
       if (now() - lastCount > 24 * 60 * 60_000) {
         lastCount = now();
         jobs.push(store.refreshCommunityStats());
@@ -747,6 +779,29 @@ export function createV1Router({
     }),
   );
 
+  /**
+   * Deletes the account for good. Scorecards keep the names that were typed in
+   * them; everything that says who this person is goes, and the phone number
+   * can start a new account.
+   */
+  router.delete(
+    '/me',
+    sessions.requireAuth,
+    asyncRoute(async (req, res) => {
+      if (req.body?.confirm !== 'DELETE') {
+        throw ApiError.validation('Please confirm that the account should be deleted.', { field: 'confirm' });
+      }
+      const user = await store.findUserById(req.user.sub);
+      if (!user || user.deleted_at) throw ApiError.unauthenticated('Account is not available');
+      const photos = await store.deleteAccount(user.id, now());
+      await audit(req, 'user.deleted', 'user', user.id);
+      if (photos.length && storage) {
+        await storage.remove(photos).catch((err) => logger.error?.('[account] photos are still in storage:', err.message));
+      }
+      res.json({ ok: true });
+    }),
+  );
+
   router.get(
     '/me/teams',
     sessions.requireAuth,
@@ -807,16 +862,23 @@ export function createV1Router({
       const color = validateInt(body.color ?? 0x0b6b3a, 'color', { min: 0, max: 0xffffffff });
       // The app names a new team itself, so a repeated request cannot add it twice.
       const id = body.id === undefined ? `t_${randomBytes(8).toString('hex')}` : clientId(body.id);
+      const first = firstPlayers.readFirstPlayers(body);
       const known = body.id === undefined ? null : await store.getTeam(id);
+      const answer = async (team) => {
+        const done = await firstPlayers.addFirstPlayers(req, team, first);
+        return { team: managerTeam(done.team), ...(done.captainInvite ? { captainInvite: done.captainInvite } : {}) };
+      };
       if (known) {
         if (known.owner_user_id !== req.user.sub) throw ApiError.conflict('ID_IN_USE', 'Please try again.');
-        return res.json({ team: managerTeam(known) });
+        return res.json(await answer(known));
       }
       const teamRow = {
         id,
         name,
         short_name: shortName,
         color,
+        city: optionalText('city', 80)(body.city),
+        logo_url: pictureUrl('logoUrl')(body.logoUrl),
         owner_user_id: req.user.sub,
         created_at: now(),
       };
@@ -835,10 +897,12 @@ export function createV1Router({
         await audit(req, 'team.created', 'team', created.id);
         return { status: 201, body: { team: managerTeam(created) } };
       });
+      // Outside the saved answer above: a captain's link is never stored.
+      const body201 = first.captain || first.me ? await answer(await store.getTeam(result.body.team.id)) : result.body;
       res
         .status(result.status)
         .set('Idempotency-Replayed', String(Boolean(result.replayed)))
-        .json(result.body);
+        .json(body201);
     }),
   );
 
@@ -865,10 +929,22 @@ export function createV1Router({
         name: (v) => validateString(v, 'name', { min: 2, max: 60 }),
         shortName: (v) => validateString(v, 'shortName', { min: 1, max: 6 }).toUpperCase(),
         color: (v) => validateInt(v, 'color', { min: 0, max: 0xffffffff }),
+        city: optionalText('city', 80),
+        logoUrl: pictureUrl('logoUrl'),
       });
-      if (!Object.keys(fields).length) return res.json({ team: managerTeam(team) });
-      const updated = await store.updateTeam(team.id, fields);
-      await audit(req, 'team.updated', 'team', team.id, { fields: Object.keys(fields) });
+      const captainId = req.body?.captainPlayerId;
+      if (captainId) {
+        const player = await store.getPlayer(String(captainId));
+        if (!player || player.team_id !== team.id) {
+          throw ApiError.validation('The captain must be in the squad.', { field: 'captainPlayerId' });
+        }
+      }
+      if (!Object.keys(fields).length && captainId === undefined) return res.json({ team: managerTeam(team) });
+      let updated = await store.updateTeam(team.id, fields);
+      if (captainId !== undefined) updated = await store.setTeamCaptain(team.id, captainId ? String(captainId) : null);
+      await audit(req, 'team.updated', 'team', team.id, {
+        fields: [...Object.keys(fields), ...(captainId === undefined ? [] : ['captainPlayerId'])],
+      });
       res.json({ team: managerTeam(updated) });
     }),
   );

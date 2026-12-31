@@ -441,7 +441,7 @@ class _YourTournamentsTabState extends State<YourTournamentsTab>
           label: Text(label),
           selected: selected,
           showCheckmark: false,
-          selectedColor: AppColors.teal.withValues(alpha: 0.22),
+          selectedColor: AppColors.neonSoft,
           side: BorderSide(color: selected ? AppColors.teal : scheme.outlineVariant),
           onSelected: (_) => _choose(key),
         ),
@@ -741,7 +741,11 @@ class _BannerPlaceholder extends StatelessWidget {
           end: Alignment.bottomRight,
         ),
       ),
-      child: const Icon(Icons.emoji_events_rounded, size: 48, color: AppColors.amber),
+      child: const Icon(
+        Icons.emoji_events_rounded,
+        size: 48,
+        color: Color(0xFFFFB020),
+      ),
     );
   }
 }

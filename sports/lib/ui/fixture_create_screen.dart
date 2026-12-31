@@ -239,7 +239,7 @@ class _FixtureCreateScreenState extends State<FixtureCreateScreen> {
           if (_preview != null) ..._previewList(_preview!),
           if (_error != null) ...[
             const SizedBox(height: 14),
-            Text(_error!, style: const TextStyle(fontSize: 13, color: AppColors.red)),
+            Text(_error!, style: TextStyle(fontSize: 13, color: AppColors.red)),
           ],
         ],
       ),
@@ -361,7 +361,7 @@ class _FixtureCreateScreenState extends State<FixtureCreateScreen> {
       _heading('Preview: ${games.length} match${games.length == 1 ? '' : 'es'}'),
       if (times.isNotEmpty) _note('Last match: ${formatLastDate(times.last)}'),
       if (overruns)
-        const Padding(
+        Padding(
           padding: EdgeInsets.only(top: 6),
           child: Text(
             'The last match is after the tournament end date. Add more matches per day, or change the end date later.',
@@ -369,7 +369,7 @@ class _FixtureCreateScreenState extends State<FixtureCreateScreen> {
           ),
         ),
       if (_clash)
-        const Padding(
+        Padding(
           padding: EdgeInsets.only(top: 6),
           child: Text(
             'Some matches have the same team or ground at the same time as a match already in the schedule. Change the start time or the ground.',

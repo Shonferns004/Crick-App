@@ -148,9 +148,9 @@ class _CityPickerScreenState extends State<CityPickerScreen> {
   Widget _header(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.iosBg,
-        border: Border(bottom: BorderSide(color: Color(0x6638383A))),
+        border: Border(bottom: BorderSide(color: AppColors.iosHairline.withValues(alpha: 0.4))),
       ),
       child: Column(
         children: [
@@ -171,7 +171,7 @@ class _CityPickerScreenState extends State<CityPickerScreen> {
                         shape: BoxShape.circle,
                         border: Border.all(color: AppColors.iosHairline),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.chevron_left_rounded,
                         size: 20,
                         color: AppColors.textPrimary,
@@ -206,7 +206,7 @@ class _CityPickerScreenState extends State<CityPickerScreen> {
               fillColor: AppColors.iosCard,
               hintText: 'Search',
               hintStyle: AppText.bodyMd.copyWith(color: AppColors.textMuted),
-              prefixIcon: const Icon(
+              prefixIcon: Icon(
                 Icons.search_rounded,
                 size: 20,
                 color: AppColors.textMuted,
@@ -267,7 +267,7 @@ class _CityRow extends StatelessWidget {
               ),
             ),
             if (selected)
-              const Icon(
+              Icon(
                 Icons.check_rounded,
                 size: 17,
                 color: AppColors.limeVolt,

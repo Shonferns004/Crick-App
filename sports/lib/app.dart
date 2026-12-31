@@ -38,6 +38,9 @@ class _CricketAppState extends State<CricketApp> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangePlatformBrightness() => Appearance.followPhone();
+
+  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -58,7 +61,7 @@ class _CricketAppState extends State<CricketApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     return AnimatedBuilder(
-      animation: state,
+      animation: Listenable.merge([state, Appearance.changes]),
       builder: (context, _) => MaterialApp(
         title: 'ActiScore',
         debugShowCheckedModeBanner: false,

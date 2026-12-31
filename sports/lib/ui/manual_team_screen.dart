@@ -241,7 +241,7 @@ class _ManualTeamScreenState extends State<ManualTeamScreen> {
             const SizedBox(height: 6),
             Text(
               _error!,
-              style: const TextStyle(fontSize: 12, color: AppColors.red),
+              style: TextStyle(fontSize: 12, color: AppColors.red),
             ),
           ],
           const SizedBox(height: 16),

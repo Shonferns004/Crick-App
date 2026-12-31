@@ -259,13 +259,13 @@ class _ShareCard extends StatelessWidget {
           Text(
             line,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
+            style: TextStyle(fontSize: 13, color: AppColors.textMuted),
           ),
         ],
         const SizedBox(height: 16),
         QrCodeView(data: link),
         const SizedBox(height: 8),
-        const Text(
+        Text(
           'Scan to open',
           style: TextStyle(fontSize: 12, color: AppColors.textMuted),
         ),
@@ -293,11 +293,11 @@ class _Action extends StatelessWidget {
             Container(
               width: 48,
               height: 48,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: AppColors.iosCardElevated,
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, size: 22, color: AppColors.lime),
+              child: Icon(icon, size: 22, color: AppColors.limeVolt),
             ),
             const SizedBox(height: 6),
             FittedBox(

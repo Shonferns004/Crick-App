@@ -159,12 +159,12 @@ class _TournamentsScreenState extends State<TournamentsScreen> {
                                 width: 46,
                                 height: 46,
                                 decoration: BoxDecoration(
-                                  color: AppColors.red.withValues(alpha: 0.14),
+                                  color: AppColors.neonSoft,
                                   borderRadius: BorderRadius.circular(14),
                                 ),
-                                child: const Icon(
+                                child: Icon(
                                   Icons.emoji_events_rounded,
-                                  color: AppColors.red,
+                                  color: AppColors.limeVolt,
                                 ),
                               ),
                               const SizedBox(width: 12),
@@ -195,8 +195,8 @@ class _TournamentsScreenState extends State<TournamentsScreen> {
                             height: 44,
                             child: FilledButton.icon(
                               style: FilledButton.styleFrom(
-                                backgroundColor: AppColors.red,
-                                foregroundColor: Colors.white,
+                                backgroundColor: AppColors.neon,
+                                foregroundColor: AppColors.onNeon,
                               ),
                               onPressed: _create,
                               icon: const Icon(Icons.add_rounded),
@@ -280,7 +280,7 @@ class _TournamentsScreenState extends State<TournamentsScreen> {
                   tournament.bannerUrl,
                   fit: BoxFit.cover,
                   errorBuilder: (_, _, _) =>
-                      Container(height: 54, color: AppColors.redDark),
+                      Container(height: 54, color: AppColors.hero[1]),
                 ),
               ),
             Padding(
@@ -306,10 +306,10 @@ class _TournamentsScreenState extends State<TournamentsScreen> {
                       height: 40,
                       margin: const EdgeInsets.only(right: 10),
                       decoration: BoxDecoration(
-                        color: AppColors.teal.withValues(alpha: 0.16),
+                        color: AppColors.neonSoft,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.emoji_events_rounded,
                         color: AppColors.teal,
                         size: 20,

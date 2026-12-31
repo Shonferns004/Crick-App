@@ -40,7 +40,7 @@ class WelcomeScreen extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final state = AppScope.of(context);
     return Scaffold(
-      backgroundColor: AppColors.black,
+      backgroundColor: AppColors.iosBg,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -283,7 +283,7 @@ class _PhoneScreenState extends State<PhoneScreen> {
                 const SizedBox(height: 12),
                 Text(
                   _error!,
-                  style: const TextStyle(fontSize: 12, color: AppColors.red),
+                  style: TextStyle(fontSize: 12, color: AppColors.red),
                 ),
               ],
               const SizedBox(height: 20),
@@ -498,7 +498,7 @@ class _OtpScreenState extends State<OtpScreen> {
                 const SizedBox(height: 10),
                 Text(
                   _error!,
-                  style: const TextStyle(fontSize: 12, color: AppColors.red),
+                  style: TextStyle(fontSize: 12, color: AppColors.red),
                 ),
               ],
               const SizedBox(height: 18),
@@ -800,7 +800,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                 const SizedBox(height: 6),
                 Text(
                   _error!,
-                  style: const TextStyle(fontSize: 12, color: AppColors.red),
+                  style: TextStyle(fontSize: 12, color: AppColors.red),
                 ),
               ],
               const SizedBox(height: 16),
@@ -974,7 +974,7 @@ class FinishScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.check_circle_rounded,
                     size: 64,
                     color: AppColors.limeVolt,

@@ -119,7 +119,7 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
               child: Text(
                 'The scorer selected ${widget.match.overlayName.trim().isEmpty ? 'a custom theme' : widget.match.overlayName.trim()}, '
                 'but it is not published. The built-in scorebar and ticker link is shown instead.',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 10.5,
                   height: 1.4,
                   color: AppColors.red,
@@ -130,7 +130,7 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
           const SizedBox(height: 18),
           ObsSectionTitle(
             'Single OBS link',
-            trailing: const Pill(text: 'ONE LINK', color: AppColors.red),
+            trailing: Pill(text: 'ONE LINK', color: AppColors.red),
           ),
           const SizedBox(height: 9),
           Container(
@@ -189,7 +189,7 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
                   link.url,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppFonts.mono,
                     fontSize: 9.5,
                     height: 1.35,
@@ -302,7 +302,7 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
                 child: _TeamBlock(
                   name: widget.match.teamAName,
                   short: widget.match.teamAShort,
-                  color: AppColors.teal,
+                  color: AppColors.neon,
                 ),
               ),
               Padding(
@@ -335,7 +335,7 @@ class _ObsOverlayScreenState extends State<ObsOverlayScreen> {
                 color: AppColors.amber.withValues(alpha: 0.10),
                 borderRadius: BorderRadius.circular(9),
               ),
-              child: const Text(
+              child: Text(
                 'This match is not live yet. The link will work once scoring starts.',
                 style: TextStyle(
                   fontSize: 10.5,
@@ -422,7 +422,7 @@ class _AutoRow extends StatelessWidget {
             width: 32,
             height: 32,
             decoration: BoxDecoration(
-              color: scheme.primary.withValues(alpha: 0.10),
+              color: AppColors.neonSoft,
               borderRadius: BorderRadius.circular(9),
             ),
             child: Icon(icon, size: 17, color: scheme.primary),
@@ -486,8 +486,8 @@ class _TeamBlock extends StatelessWidget {
         (short.isEmpty ? name : short).toUpperCase(),
         maxLines: 1,
         overflow: TextOverflow.clip,
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: AppColors.textOn(color),
           fontSize: 11,
           fontWeight: FontWeight.w800,
         ),

@@ -205,6 +205,8 @@ class CricketCareer {
     required this.matchIds,
     required this.winners,
     required this.bowling,
+    this.playerIds = const {},
+    this.teamOf = const {},
   });
 
   final String linkedPlayerId;
@@ -230,6 +232,12 @@ class CricketCareer {
   final Set<String> matchIds;
   final Map<String, String?> winners;
   final BowlingCareer bowling;
+
+  /// Every player this career counts: one person has one in each team.
+  final Set<String> playerIds;
+
+  /// Match id to the team the player was in.
+  final Map<String, String> teamOf;
 
   bool get isLinked => linkedPlayerId.isNotEmpty;
 
@@ -279,9 +287,10 @@ class CricketCareer {
   static Future<CricketCareer> build({
     required CricketRepository repo,
     required String? playerId,
+    Set<String> samePerson = const {},
     String fallbackName = '',
   }) async {
-    final matches = await repo.getMatches();
+    final matches = await repo.getMatches(limit: 1 << 30);
     final teams = {for (final t in await repo.getTeams()) t.id: t};
     final players = {for (final p in await repo.getPlayers()) p.id: p};
 
@@ -297,6 +306,8 @@ class CricketCareer {
     }
     if (resolvedId.isEmpty) return empty;
 
+    final ids = {resolvedId, ...samePerson};
+    final teamOf = <String, String>{};
     const engine = ScoringEngine();
     final collected = <CareerInnings>[];
     final bowlingInnings = <BowlingInnings>[];
@@ -315,9 +326,11 @@ class CricketCareer {
 
     for (final match in matches) {
       final squad = await repo.getMatchPlayers(match.id);
-      final mine = squad.where((entry) => entry.playerId == resolvedId);
+      final mine = squad.where((entry) => ids.contains(entry.playerId));
       if (mine.isEmpty) continue;
       final myTeamId = mine.first.teamId;
+      final myId = mine.first.playerId;
+      teamOf[match.id] = myTeamId;
       matchesPlayed++;
       playedMatchIds.add(match.id);
 
@@ -342,7 +355,7 @@ class CricketCareer {
         );
 
         // Bowling: same ball log, filtered to this player as the bowler.
-        final delivered = events.where((e) => e.bowlerId == resolvedId);
+        final delivered = events.where((e) => e.bowlerId == myId);
         if (delivered.isEmpty) continue;
         var bBalls = 0, bRuns = 0, bWkts = 0, bMaidens = 0;
         var bFours = 0, bSixes = 0, bDots = 0;
@@ -437,7 +450,7 @@ class CricketCareer {
 
       for (final state in states) {
         if (state.innings.battingTeamId != myTeamId) continue;
-        final stat = state.batters[resolvedId];
+        final stat = state.batters[myId];
         if (stat == null || !stat.hasBatted) continue;
         final opponentId = state.innings.bowlingTeamId;
         collected.add(
@@ -529,6 +542,8 @@ class CricketCareer {
       recent: collected,
       matchIds: playedMatchIds,
       winners: winners,
+      playerIds: ids,
+      teamOf: teamOf,
       bowling: BowlingCareer(
         innings: bowlingInnings.length,
         balls: bowlingBalls,

@@ -1,3 +1,8 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:actiscore/data/cricket_career.dart';
+import 'package:actiscore/data/player_api.dart';
 import 'package:actiscore/data/repository.dart';
 import 'package:actiscore/state/app_state.dart';
 import 'package:actiscore/ui/cricket_profile_screen.dart';
@@ -5,6 +10,24 @@ import 'package:actiscore/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// A server that never answers.
+class _SilentServer extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) => _SilentClient();
+}
+
+class _SilentClient implements HttpClient {
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri url) =>
+      Completer<HttpClientRequest>().future;
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
 
 void main() {
   Future<void> pumpProfile(
@@ -95,5 +118,50 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 320));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('another player shows before their followers have come', (
+    tester,
+  ) async {
+    final before = HttpOverrides.current;
+    HttpOverrides.global = _SilentServer();
+    addTearDown(() => HttpOverrides.global = before);
+    SharedPreferences.setMockInitialValues({
+      'auth_role': 'scorer',
+      'auth_id': 'u1',
+      'auth_name': 'Omar',
+      'auth_token': 'token',
+    });
+    final state = AppState(CricketRepository());
+    await state.load();
+    await tester.pumpWidget(
+      AppScope(
+        state: state,
+        child: MaterialApp(
+          theme: AppTheme.build(),
+          home: CricketProfileScreen(
+            player: PlayerCard.fromJson({
+              'player': {'id': 'p1', 'name': 'Bala Murugan', 'role': 'batter'},
+              'team': {'name': 'Tala Warriors', 'city': 'Mumbai'},
+              'playerIds': ['p1'],
+              'views': 4,
+              'user': {'id': 'u9', 'name': 'Bala', 'username': 'bala'},
+            }),
+            career: CricketCareer.empty,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Bala Murugan'), findsOneWidget);
+
+    // Let the waiting requests give up.
+    await tester.pumpWidget(const SizedBox());
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 40));
+    }
   });
 }

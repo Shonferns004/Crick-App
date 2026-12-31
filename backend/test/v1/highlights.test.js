@@ -31,7 +31,13 @@ const world = (tag) => {
       { id: id('m2'), team_a_id: id('ta'), team_b_id: id('tb'), status: 'live', tournament: `test cup ${tag}`, tournament_id: null, created_by: id('u_out') },
       { id: id('m3'), team_a_id: id('ta'), team_b_id: id('tb'), status: 'live', tournament: `Test Cup ${tag}`, tournament_id: null, created_by: id('u_raj') },
     ],
-    ball: { id: id('b9'), innings_id: id('m1i'), seq: 1, batter_id: id('p1'), non_striker_id: id('p1'), bowler_id: id('p2'), runs_bat: 4, created_at: NOW + 60_000 },
+    innings: { id: id('m1i'), match_id: id('m1'), number: 2, batting_team_id: id('ta'), bowling_team_id: id('tb') },
+    // Seven good balls, a wide and one that was taken back come before the marked ball.
+    before: Array.from({ length: 9 }, (_, i) => ({
+      id: id(`e${i}`), innings_id: id('m1i'), seq: i + 1, batter_id: id('p1'), bowler_id: id('p2'),
+      extra_type: i === 3 ? 'wide' : 'none', voided_at: i === 5 ? NOW : null, created_at: NOW,
+    })),
+    ball: { id: id('b9'), innings_id: id('m1i'), seq: 10, batter_id: id('p1'), non_striker_id: id('p1'), bowler_id: id('p2'), runs_bat: 4, created_at: NOW + 60_000 },
     member: { id: id('tm'), tournament_id: id('cup'), user_id: id('u_raj'), role: 'scorer', status: 'active' },
   };
 };
@@ -44,7 +50,8 @@ async function memory() {
   for (const player of w.players) store.seedPlayer(player);
   store.seedTournament(w.cup);
   for (const match of w.matches) store.seedMatch(match);
-  store.__state.events.push({ ...w.ball });
+  store.__state.innings.push({ ...w.innings });
+  store.__state.events.push(...w.before.map((ball) => ({ ...ball })), { ...w.ball });
   store.__state.tournamentMembers.push(w.member);
   return { w, store };
 }
@@ -70,7 +77,8 @@ async function postgres() {
   for (const player of w.players) await insert('players', { ...player, role: 'batter', created_at: NOW });
   await insert('tournaments', { ...w.cup, city: '', created_at: NOW });
   for (const match of w.matches) await insert('matches', { ...match, overs: 20, created_at: NOW, updated_at: NOW });
-  await insert('ball_events', w.ball);
+  await insert('innings', w.innings);
+  for (const ball of [...w.before, w.ball]) await insert('ball_events', ball);
   await insert('tournament_members', { ...w.member, created_at: NOW, updated_at: NOW });
   return { w, store: createPgStore() };
 }
@@ -105,6 +113,10 @@ test('the clip starts a little before the ball was entered', () => {
   // A ball of the first seconds does not start before the video does.
   assert.equal(clipOf({ happened_at: NOW + 3000, started_at: NOW, offset_seconds: 0 }).start, 0);
   assert.deepEqual(clipOf({ happened_at: NOW, started_at: null }), { start: null, end: null, automatic: true });
+  // Beginning and length chosen while scoring.
+  assert.deepEqual(clipOf({ ...row, lead_seconds: 30, clip_seconds: 45 }), { start: 75, end: 120, automatic: true });
+  assert.deepEqual(clipOf({ ...row, happened_at: NOW + 10_000, lead_seconds: 30, clip_seconds: 45 }), { start: 0, end: 30, automatic: true });
+  assert.deepEqual(clipOf({ ...row, happened_at: NOW, lead_seconds: 90, clip_seconds: 20 }), { start: 0, end: 1, automatic: true });
   // A time someone set does not move with the video's correction.
   assert.deepEqual(clipOf({ ...row, start_seconds: 40, end_seconds: 55 }), { start: 40, end: 55, automatic: false });
 });
@@ -158,6 +170,9 @@ for (const [name, make, options] of kinds) {
     clock.at = NOW + 120_000;
     const four = (await call('POST', `${m1}/highlights`, 'org', { ballRef: w.ball.id, event: 'four', playerId: id('p1') })).body.highlight;
     assert.equal(four.startSeconds, 364 - LEAD_SECONDS);
+    assert.deepEqual([four.over, four.innings], ['1.2', 2], 'wides and balls taken back are not counted');
+    assert.deepEqual([six.over, six.innings], [null, null], 'a ball that is not saved has no number yet');
+    assert.equal((await call('GET', `${m1}/highlights`, 'raj')).body.now, NOW + 120_000);
 
     // The stream runs 7 seconds late.
     const late = await call('PATCH', `${m1}/videos/${video.id}`, 'raj', { offsetSeconds: 7 });
@@ -183,6 +198,22 @@ for (const [name, make, options] of kinds) {
     // By hand, without a ball.
     const wicket = await call('POST', `${m1}/highlights`, 'org', { event: 'wicket', playerId: id('p2'), videoId: video.id, startSeconds: 900 });
     assert.deepEqual([wicket.status, wicket.body.highlight.startSeconds, wicket.body.highlight.endSeconds], [201, 900, 900 + CLIP_SECONDS]);
+
+    // A ball with its own beginning and end keeps them, also before the times are worked out.
+    const exact = await call('POST', `${m1}/highlights`, 'raj', {
+      ballRef: id('e6'), event: 'catch', playerId: id('p2'), startSeconds: 700, endSeconds: 745, agoSeconds: 3,
+    });
+    assert.deepEqual(
+      [exact.status, exact.body.highlight.startSeconds, exact.body.highlight.endSeconds, exact.body.highlight.over],
+      [201, 700, 745, '0.5'],
+    );
+    const long = { ballRef: id('e7'), event: 'four', startSeconds: 10 };
+    assert.equal((await call('POST', `${m1}/highlights`, 'raj', { ...long, endSeconds: 10 })).status, 422);
+    assert.equal((await call('POST', `${m1}/highlights`, 'raj', { ...long, endSeconds: 311 })).status, 422, 'five minutes at most');
+    assert.deepEqual((await list(`match=${id('m1')}&event=wicket,catch`)).map((h) => h.event).sort(), ['catch', 'wicket']);
+    assert.deepEqual(await list(`match=${id('m1')}&event=dance`), []);
+    assert.deepEqual((await list(`ids=${six.id},hl_gone`)).map((h) => h.id), [six.id]);
+    assert.equal((await call('DELETE', `/highlights/${exact.body.highlight.id}`, 'raj')).status, 200);
 
     // Filters and pages.
     assert.deepEqual((await list(`player=${id('p2')}`)).map((h) => h.event), ['wicket']);
@@ -223,6 +254,31 @@ for (const [name, make, options] of kinds) {
     await call('PATCH', `${m1}/video`, 'org', { state: 'live', expectedVersion: 3 });
     const { videos } = (await call('GET', `${m1}/highlights`, 'raj')).body;
     assert.deepEqual(videos.map((v) => v.startedAt), [NOW + 10_000]);
+  });
+
+  test(`${name}: start and end can be chosen before there is a video`, options, async (t) => {
+    const { id, call } = await start(t, make);
+    const m1 = `/matches/${id('m1')}`;
+    const ball = { ballRef: id('b1'), event: 'six', playerId: id('p1'), agoSeconds: 4 };
+    const mark = async (clip) => call('POST', `${m1}/highlights`, 'raj', { ...ball, ...clip });
+    for (const wrong of [{ leadSeconds: -1 }, { leadSeconds: 301 }, { clipSeconds: 0 }, { clipSeconds: 301 }, { clipSeconds: 'x' }]) {
+      assert.equal((await mark(wrong)).status, 422, JSON.stringify(wrong));
+    }
+    const first = await mark({ leadSeconds: 20, clipSeconds: 35 });
+    assert.deepEqual([first.status, first.body.highlight.leadSeconds, first.body.highlight.clipSeconds], [201, 20, 35]);
+    // Marked again: the same highlight, with the new clip.
+    const again = await mark({ leadSeconds: 15, clipSeconds: 25 });
+    assert.deepEqual([again.status, again.body.highlight.id, again.body.highlight.clipSeconds], [200, first.body.highlight.id, 25]);
+    await call('POST', `${m1}/videos`, 'raj', { url: 'https://youtu.be/aaaaaaaaaaa', kind: 'live', startedAt: NOW - 304_000 });
+    const shown = async () => (await call('GET', `/highlights?match=${id('m1')}`)).body.items[0];
+    let clip = await shown();
+    assert.deepEqual([clip.startSeconds, clip.endSeconds, clip.automaticTime], [285, 310, true]);
+    // Putting this ball right moves the video by its own clip, not the usual one.
+    await call('PATCH', `/highlights/${first.body.highlight.id}`, 'raj', { startSeconds: 290, endSeconds: 315, applyToVideo: true });
+    clip = await shown();
+    assert.deepEqual([clip.startSeconds, clip.endSeconds], [290, 315]);
+    const { videos } = (await call('GET', `${m1}/highlights`, 'raj')).body;
+    assert.equal(videos[0].offsetSeconds, 5);
   });
 
   test(`${name}: a recorded video gets its place from one ball`, options, async (t) => {

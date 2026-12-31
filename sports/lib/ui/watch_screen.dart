@@ -384,7 +384,7 @@ class _LiveStreamCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Pill(text: 'LIVE', color: AppColors.red, dot: true),
+                    Pill(text: 'LIVE', color: AppColors.red, dot: true),
                     const Spacer(),
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -413,14 +413,14 @@ class _LiveStreamCard extends StatelessWidget {
                     width: 52,
                     height: 52,
                     decoration: BoxDecoration(
-                      color: scheme.primary,
+                      color: AppColors.neon,
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
                       hasVideo
                           ? Icons.play_arrow_rounded
                           : Icons.scoreboard_outlined,
-                      color: scheme.onPrimary,
+                      color: AppColors.onNeon,
                       size: 30,
                     ),
                   ),
@@ -485,7 +485,7 @@ class _HighlightVideoCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  ColoredBox(color: scheme.surfaceContainerHigh),
+                  const ColoredBox(color: Color(0xFF2C2C2E)),
                   Center(
                     child: Container(
                       width: 48,
@@ -642,7 +642,7 @@ class _NoLiveCard extends StatelessWidget {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: scheme.primary.withValues(alpha: 0.10),
+              color: AppColors.neonSoft,
               shape: BoxShape.circle,
             ),
             child: Icon(

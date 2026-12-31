@@ -184,7 +184,7 @@ export function memorySocial(state) {
       state.viewWrites = (state.viewWrites || 0) + 1;
       for (const v of views) {
         const once = `${v.kind} ${v.id} ${v.day} ${v.key}`;
-        if (!find(v.kind === 'match' ? state.matches : state.tournaments, v.id) || state.views.has(once)) continue;
+        if (!find({ match: state.matches, tournament: state.tournaments, player: state.players }[v.kind], v.id) || state.views.has(once)) continue;
         state.views.add(once);
         const day = `${v.kind} ${v.id} ${v.day}`;
         state.viewDays.set(day, (state.viewDays.get(day) || 0) + 1);

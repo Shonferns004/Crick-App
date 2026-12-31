@@ -28,7 +28,7 @@ Future<void> showComingSoon(
           color: AppColors.amber.withValues(alpha: 0.16),
           shape: BoxShape.circle,
         ),
-        child: const Icon(
+        child: Icon(
           Icons.lock_clock_rounded,
           color: AppColors.amber,
           size: 26,

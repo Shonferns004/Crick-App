@@ -113,7 +113,7 @@ class _FilterSheetState extends State<_FilterSheet> {
     child: Container(
       constraints: const BoxConstraints(minHeight: 56),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.tealSoft,
         border: Border(bottom: BorderSide(color: AppColors.teal, width: 1.5)),
       ),
@@ -134,7 +134,7 @@ class _FilterSheetState extends State<_FilterSheet> {
               ),
               child: Text(
                 '${_chosen.length}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w800,
                   color: AppColors.iosBg,
@@ -168,7 +168,7 @@ class _FilterSheetState extends State<_FilterSheet> {
       ),
       Expanded(
         child: cities.isEmpty
-            ? const Padding(
+            ? Padding(
                 padding: EdgeInsets.all(20),
                 child: Text(
                   'No city found',
@@ -189,8 +189,8 @@ class _FilterSheetState extends State<_FilterSheet> {
                   contentPadding: const EdgeInsets.symmetric(horizontal: 6),
                   horizontalTitleGap: 4,
                   dense: true,
-                  activeColor: AppColors.teal,
-                  checkColor: AppColors.iosBg,
+                  activeColor: AppColors.neon,
+                  checkColor: AppColors.onNeon,
                   title: Text(
                     cities[i],
                     style: const TextStyle(fontSize: 14.5),

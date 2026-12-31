@@ -18,7 +18,7 @@ Future<bool> confirmDeleteMatch(
   final ok = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      icon: const Icon(Icons.delete_outline_rounded, color: AppColors.red),
+      icon: Icon(Icons.delete_outline_rounded, color: AppColors.red),
       title: const Text('Delete this match?'),
       content: Text(
         '$title will be removed for everyone: the score, the squads and the '

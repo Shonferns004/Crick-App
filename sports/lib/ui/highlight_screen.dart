@@ -5,9 +5,11 @@ import 'package:url_launcher/url_launcher.dart';
 import '../data/friendly_error.dart';
 import '../data/highlight_api.dart';
 import '../state/app_state.dart';
+import 'clip_times.dart';
 import 'highlight_widgets.dart';
 import 'match_center_screen.dart';
 import 'share_sheet.dart';
+import 'theme.dart';
 import 'widgets.dart';
 import 'youtube_player.dart';
 
@@ -21,6 +23,7 @@ class HighlightScreen extends StatefulWidget {
     this.highlight,
     this.video,
     this.editing = false,
+    this.queue = const [],
     this.api = const HighlightApi(),
     this.player,
   }) : assert(highlight != null || video != null);
@@ -31,10 +34,19 @@ class HighlightScreen extends StatefulWidget {
   final Highlight? highlight;
   final HighlightVideo? video;
   final bool editing;
+
+  /// What plays after this one; the rest of the match when it is empty.
+  final List<Highlight> queue;
   final HighlightApi api;
 
   /// Replaced in tests, which have no web view.
-  final Widget Function(String videoId, int? start, int? end)? player;
+  final Widget Function(
+    String videoId,
+    int? start,
+    int? end,
+    VoidCallback onEnded,
+  )?
+  player;
 
   @override
   State<HighlightScreen> createState() => _HighlightScreenState();
@@ -45,10 +57,40 @@ class _HighlightScreenState extends State<HighlightScreen> {
   late Highlight? _highlight = widget.highlight;
   late bool _editing = widget.editing || widget.highlight == null;
   bool _canEdit = false;
-  List<Highlight> _others = const [];
+  late List<Highlight> _queue = widget.queue;
   String? _problem;
 
+  /// Goes on with the next one at the end of a clip.
+  bool _playOn = true;
+
+  /// Goes up to play a clip again from its beginning.
+  int _round = 0;
+
   HighlightVideo? get _video => _highlight?.video ?? widget.video;
+  String get _matchId => _highlight?.matchId ?? widget.matchId;
+
+  int get _place => _queue.indexWhere((item) => item.id == _highlight?.id);
+
+  void _show(Highlight next) {
+    final other = next.matchId != _matchId;
+    setState(() {
+      _highlight = next;
+      _problem = null;
+      _round++;
+      // Each match has its own scorers.
+      if (other) _canEdit = false;
+    });
+    if (other) _loadMatch();
+  }
+
+  void _step(int by) {
+    final at = _place + by;
+    if (at >= 0 && at < _queue.length) _show(_queue[at]);
+  }
+
+  void _ended() {
+    if (mounted && !_editing && _playOn) _step(1);
+  }
 
   @override
   void initState() {
@@ -58,12 +100,15 @@ class _HighlightScreenState extends State<HighlightScreen> {
 
   /// The rest of the match, and whether this person may change it.
   Future<void> _loadMatch() async {
+    final id = _matchId;
     try {
-      final match = await widget.api.ofMatch(widget.matchId);
-      if (!mounted) return;
+      final match = await widget.api.ofMatch(id);
+      if (!mounted || id != _matchId) return;
       setState(() {
         _canEdit = match.canEdit;
-        _others = match.items.where((h) => h.playable).toList();
+        if (widget.queue.isEmpty) {
+          _queue = match.items.where((h) => h.playable).toList();
+        }
       });
     } catch (_) {
       // The highlight itself still plays.
@@ -148,14 +193,16 @@ class _HighlightScreenState extends State<HighlightScreen> {
     return AspectRatio(
       aspectRatio: 16 / 9,
       child:
-          widget.player?.call(video.youtubeId, start, end) ??
+          widget.player?.call(video.youtubeId, start, end, _ended) ??
           YouTubePlayer(
             // Another clip of the same video is a new page as well.
-            key: ValueKey('${video.youtubeId} $start $end'),
+            key: ValueKey('$_round ${video.youtubeId} $start $end'),
             videoId: video.youtubeId,
             start: start,
             end: end,
             seeker: _seeker,
+            autoplay: !_editing,
+            onEnded: _ended,
             onProblem: (text) {
               if (mounted) setState(() => _problem = text);
             },
@@ -163,17 +210,48 @@ class _HighlightScreenState extends State<HighlightScreen> {
     );
   }
 
+  Widget _action(IconData icon, String label, VoidCallback onTap) => Padding(
+    padding: const EdgeInsets.only(right: 4),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Column(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: AppColors.iosCardElevated,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 20),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              label,
+              style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
   List<Widget> _details(Highlight h) {
-    final scheme = Theme.of(context).colorScheme;
-    final muted = TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant);
+    final muted = TextStyle(fontSize: 13, color: AppColors.textMuted);
+    final place = _place;
     return [
       Row(
         children: [
-          Pill(
-            text: h.event.label.toUpperCase(),
-            color: highlightColor(h.event),
-          ),
+          MomentBadge(h.event),
+          if (h.length case final length?) ...[
+            const SizedBox(width: 8),
+            Text('$length s', style: muted),
+          ],
           const Spacer(),
+          SaveHighlightButton(h.id),
           if (_canEdit) ...[
             IconButton(
               tooltip: 'Change',
@@ -188,64 +266,87 @@ class _HighlightScreenState extends State<HighlightScreen> {
           ],
         ],
       ),
-      const SizedBox(height: 6),
+      const SizedBox(height: 4),
       Text(
-        h.player?.name ?? h.matchTitle,
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        h.headline,
+        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
       ),
-      if (h.player != null) Text(h.matchTitle, style: muted),
-      if (h.tournament case final cup?) Text(cup.name, style: muted),
-      const SizedBox(height: 6),
-      Wrap(
-        spacing: 4,
-        children: [
-          TextButton.icon(
-            onPressed: () => _whatsApp(h),
-            icon: const Icon(Icons.send_rounded, size: 18),
-            label: const Text('WhatsApp'),
-          ),
-          TextButton.icon(
-            onPressed: () => _copy(h),
-            icon: const Icon(Icons.link_rounded, size: 18),
-            label: const Text('Copy link'),
-          ),
-          TextButton.icon(
-            onPressed: () async {
+      const SizedBox(height: 4),
+      for (final line in [h.when, h.matchTitle, ?h.tournament?.name])
+        if (line.isNotEmpty) Text(line, style: muted),
+      const SizedBox(height: 10),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            _action(Icons.replay_rounded, 'Again', () => _show(h)),
+            _action(Icons.chat_rounded, 'WhatsApp', () => _whatsApp(h)),
+            _action(Icons.ios_share_rounded, 'Share', () async {
               if (!await shareWithPhone(h.shareText) && mounted) await _copy(h);
-            },
-            icon: const Icon(Icons.ios_share_rounded, size: 18),
-            label: const Text('Share'),
-          ),
-          TextButton.icon(
-            onPressed: () =>
-                openInYouTube(context, h.video!.youtubeId, h.startSeconds ?? 0),
-            icon: const Icon(Icons.open_in_new_rounded, size: 18),
-            label: const Text('YouTube'),
-          ),
-          TextButton.icon(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => MatchCenterScreen(matchId: widget.matchId),
+            }),
+            _action(Icons.link_rounded, 'Copy link', () => _copy(h)),
+            _action(
+              Icons.open_in_new_rounded,
+              'YouTube',
+              () => openInYouTube(
+                context,
+                h.video!.youtubeId,
+                h.startSeconds ?? 0,
               ),
             ),
-            icon: const Icon(Icons.scoreboard_outlined, size: 18),
-            label: const Text('Scorecard'),
-          ),
-        ],
-      ),
-      if (_others.any((other) => other.id != h.id)) ...[
-        const SizedBox(height: 12),
-        const SectionHeader(title: 'More from this match'),
-        for (final other in _others)
-          if (other.id != h.id)
-            HighlightCard(
-              highlight: other,
-              showMatch: false,
-              onTap: () => setState(() {
-                _highlight = other;
-                _problem = null;
-              }),
+            _action(
+              Icons.scoreboard_outlined,
+              'Scorecard',
+              () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => MatchCenterScreen(matchId: _matchId),
+                ),
+              ),
             ),
+          ],
+        ),
+      ),
+      if (_queue.any((other) => other.id != h.id)) ...[
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Up next',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Previous highlight',
+              onPressed: place > 0 ? () => _step(-1) : null,
+              icon: const Icon(Icons.skip_previous_rounded),
+            ),
+            IconButton(
+              tooltip: 'Next highlight',
+              onPressed: place + 1 < _queue.length ? () => _step(1) : null,
+              icon: const Icon(Icons.skip_next_rounded),
+            ),
+          ],
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          value: _playOn,
+          onChanged: (value) => setState(() => _playOn = value),
+          title: const Text(
+            'Play the next one by itself',
+            style: TextStyle(fontSize: 13.5),
+          ),
+        ),
+        const SizedBox(height: 6),
+        for (final other in _queue)
+          HighlightCard(
+            key: ValueKey(other.id),
+            highlight: other,
+            playing: other.id == h.id,
+            showMatch: other.matchId != h.matchId,
+            onTap: () => _show(other),
+          ),
       ],
     ];
   }
@@ -278,7 +379,7 @@ class _HighlightScreenState extends State<HighlightScreen> {
                 children: _editing
                     ? [
                         HighlightEditor(
-                          matchId: widget.matchId,
+                          matchId: _matchId,
                           highlight: h,
                           video: _video,
                           seeker: _seeker,
@@ -320,21 +421,22 @@ class HighlightEditor extends StatefulWidget {
 }
 
 class _HighlightEditorState extends State<HighlightEditor> {
-  static const _lengths = [10, 20, 30, 45];
-
   late HighlightEvent? _event = widget.highlight?.event;
   late Named? _player = widget.highlight?.player;
-  late final _start = TextEditingController(
-    text: switch (widget.highlight?.startSeconds) {
-      final int at => clipTime(at),
-      null => '',
-    },
-  );
-  late int _length = switch (widget.highlight) {
-    Highlight(:final startSeconds?, :final endSeconds?) =>
-      endSeconds - startSeconds,
-    _ => 20,
-  };
+
+  /// Null until the place in the video is chosen.
+  late int? _start = widget.highlight?.startSeconds;
+  late int _end = widget.highlight?.endSeconds ?? (_start ?? 0) + _usual;
+  late (int, int) _window = _around();
+
+  /// How long a new clip is.
+  static const _usual = 20;
+
+  /// The part of the video on the line: the clip with a minute around it.
+  (int, int) _around() {
+    final start = _start ?? 0;
+    return (start < 60 ? 0 : start - 60, _end + 60);
+  }
 
   /// A ball knows when it was scored, so putting it right tells where every
   /// other marked ball of the video is.
@@ -344,45 +446,47 @@ class _HighlightEditorState extends State<HighlightEditor> {
       (widget.highlight!.automaticTime ||
           widget.highlight!.startSeconds == null);
   bool _saving = false;
-  String? _startError;
-
-  @override
-  void dispose() {
-    _start.dispose();
-    super.dispose();
-  }
 
   void _toast(String text) => ScaffoldMessenger.of(context)
     ..clearSnackBars()
     ..showSnackBar(SnackBar(content: Text(text)));
 
-  void _setStart(int seconds) => setState(() {
-    _start.text = clipTime(seconds < 0 ? 0 : seconds);
-    _startError = null;
-  });
-
-  Future<void> _useCurrent() async {
+  /// Takes the place where the video is now as the start or the end.
+  Future<void> _useCurrent({required bool start}) async {
     final at = await widget.seeker.position();
     if (!mounted) return;
     if (at == null) return _toast('Start the video first.');
-    _setStart(at);
-  }
-
-  int? _readStart() {
-    final at = parseClipTime(_start.text);
-    setState(
-      () => _startError = at == null
-          ? 'Write the time as minutes:seconds, for example 12:45.'
-          : null,
-    );
-    return at;
+    final from = _start;
+    if (!start && from != null && at < from + ClipTimes.shortest) {
+      return _toast('The end has to be after the start.');
+    }
+    if (!start && at - from! > ClipTimes.longest) {
+      return _toast('A highlight can be up to five minutes long.');
+    }
+    setState(() {
+      if (start) {
+        // A clip that ends later keeps its end; otherwise it gets the usual length.
+        final keep =
+            from != null &&
+            _end >= at + ClipTimes.shortest &&
+            _end <= at + ClipTimes.longest;
+        _start = at;
+        if (!keep) _end = at + _usual;
+      } else {
+        _end = at;
+      }
+      _window = _around();
+    });
   }
 
   Future<void> _save() async {
     final event = _event;
     if (event == null) return _toast('Choose what happened.');
-    final start = _readStart();
-    if (start == null || _saving) return;
+    final start = _start;
+    if (start == null) {
+      return _toast('Play the video, then tap Start here.');
+    }
+    if (_saving) return;
     setState(() => _saving = true);
     try {
       final old = widget.highlight;
@@ -393,7 +497,7 @@ class _HighlightEditorState extends State<HighlightEditor> {
           playerId: _player?.id,
           videoId: widget.video!.id,
           startSeconds: start,
-          endSeconds: start + _length,
+          endSeconds: _end,
         );
       } else {
         await widget.api.update(
@@ -401,7 +505,7 @@ class _HighlightEditorState extends State<HighlightEditor> {
           event: event,
           playerId: _player?.id,
           startSeconds: start,
-          endSeconds: start + _length,
+          endSeconds: _end,
           applyToVideo: _apply,
         );
       }
@@ -415,89 +519,73 @@ class _HighlightEditorState extends State<HighlightEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final repo = AppScope.of(context).repository;
     if (widget.video == null) return const SizedBox.shrink();
-    final small = OutlinedButton.styleFrom(
-      minimumSize: const Size(0, 38),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-    );
+    final start = _start;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (start == null)
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.iosCardElevated,
+              borderRadius: BorderRadius.circular(AppRadii.lg),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Play the video to just before the ball, then tap the '
+                  'button.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13.5, height: 1.35),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: () => _useCurrent(start: true),
+                  icon: const Icon(Icons.play_circle_rounded, size: 20),
+                  label: const Text('Start here'),
+                ),
+              ],
+            ),
+          )
+        else ...[
+          ClipTimes(
+            start: start,
+            end: _end,
+            from: _window.$1,
+            to: _window.$2,
+            timeOf: clipTime,
+            canType: true,
+            onPickStart: () => _useCurrent(start: true),
+            onPickEnd: () => _useCurrent(start: false),
+            onChanged: (a, b) => setState(() {
+              _start = a;
+              _end = b;
+              // A typed time can be far away.
+              if (a < _window.$1 || b > _window.$2) _window = _around();
+            }),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => widget.seeker.play(start, _end),
+            icon: const Icon(Icons.play_arrow_rounded, size: 20),
+            label: const Text('Play this clip'),
+          ),
+        ],
+        const SizedBox(height: 18),
+        const Text(
+          'What happened',
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 10),
         HighlightWhat(
           event: _event,
           player: _player,
           loadPlayers: () => matchPlayers(repo, widget.matchId),
           onEvent: (event) => setState(() => _event = event),
           onPlayer: (player) => setState(() => _player = player),
-        ),
-        const SizedBox(height: 6),
-        TextField(
-          controller: _start,
-          keyboardType: TextInputType.datetime,
-          onChanged: (_) => setState(() => _startError = null),
-          decoration: InputDecoration(
-            labelText: 'Starts at',
-            hintText: '12:45',
-            errorText: _startError,
-            errorMaxLines: 2,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 38),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-              ),
-              onPressed: _useCurrent,
-              icon: const Icon(Icons.my_location_rounded, size: 18),
-              label: const Text('Start here'),
-            ),
-            for (final step in [-5, -1, 1, 5])
-              OutlinedButton(
-                style: small,
-                onPressed: () {
-                  final at = parseClipTime(_start.text);
-                  if (at != null) _setStart(at + step);
-                },
-                child: Text('${step > 0 ? '+' : '−'}${step.abs()} s'),
-              ),
-            OutlinedButton.icon(
-              style: small,
-              onPressed: () {
-                final at = _readStart();
-                if (at != null) widget.seeker.play(at);
-              },
-              icon: const Icon(Icons.play_arrow_rounded, size: 18),
-              label: const Text('Check'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Play the video to just before the ball, then tap Start here.',
-          style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-        ),
-        const SizedBox(height: 14),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            const Text('Length'),
-            for (final seconds in {..._lengths, _length}.toList()..sort())
-              ChoiceChip(
-                label: Text('$seconds s'),
-                showCheckmark: false,
-                selected: _length == seconds,
-                onSelected: (_) => setState(() => _length = seconds),
-              ),
-          ],
         ),
         if (_canApply)
           SwitchListTile(

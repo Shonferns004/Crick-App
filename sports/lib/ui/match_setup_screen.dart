@@ -151,9 +151,9 @@ class _MatchSetupScreenState extends State<MatchSetupScreen> {
   Widget _header(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.iosBg,
-        border: Border(bottom: BorderSide(color: Color(0x6638383A))),
+        border: Border(bottom: BorderSide(color: AppColors.iosHairline.withValues(alpha: 0.4))),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -168,7 +168,7 @@ class _MatchSetupScreenState extends State<MatchSetupScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.chevron_left_rounded,
                         size: 24,
                         color: AppColors.limeVolt,
@@ -301,13 +301,13 @@ class _MatchSetupScreenState extends State<MatchSetupScreen> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: AppColors.limeVolt.withValues(alpha: 0.15),
+              color: AppColors.neonSoft,
               borderRadius: BorderRadius.circular(AppRadii.lg),
               border: Border.all(
                 color: AppColors.limeVolt.withValues(alpha: 0.3),
               ),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.sports_cricket_rounded,
               size: 20,
               color: AppColors.limeVolt,
@@ -338,15 +338,15 @@ class _MatchSetupScreenState extends State<MatchSetupScreen> {
   Widget _footer(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.iosBg,
-        border: Border(top: BorderSide(color: Color(0x6638383A))),
+        border: Border(top: BorderSide(color: AppColors.iosHairline.withValues(alpha: 0.4))),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Material(
-            color: AppColors.limeVolt,
+            color: AppColors.neon,
             borderRadius: BorderRadius.circular(AppRadii.full),
             child: InkWell(
               borderRadius: BorderRadius.circular(AppRadii.full),
@@ -362,14 +362,14 @@ class _MatchSetupScreenState extends State<MatchSetupScreen> {
                     Text(
                       'Next',
                       style: AppText.titleMd.copyWith(
-                        color: AppColors.onLimeVolt,
+                        color: AppColors.onNeon,
                       ),
                     ),
                     const SizedBox(width: 8),
-                    const Icon(
+                    Icon(
                       Icons.arrow_forward_rounded,
                       size: 17,
-                      color: AppColors.onLimeVolt,
+                      color: AppColors.onNeon,
                     ),
                   ],
                 ),
@@ -433,7 +433,7 @@ class _ModeCard extends StatelessWidget {
                   height: 56,
                   decoration: BoxDecoration(
                     color: selected
-                        ? AppColors.limeVolt.withValues(alpha: 0.15)
+                        ? AppColors.neonSoft
                         : AppColors.iosCardElevated,
                     borderRadius: BorderRadius.circular(AppRadii.lg),
                     border: Border.all(
@@ -510,7 +510,7 @@ class _TournamentTile extends StatelessWidget {
                   ),
                   child: Text(
                     tournament.mark,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppFonts.mono,
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -536,7 +536,7 @@ class _TournamentTile extends StatelessWidget {
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.location_on_rounded,
                             size: 13,
                             color: AppColors.textMuted,
@@ -559,7 +559,7 @@ class _TournamentTile extends StatelessWidget {
                   width: 24,
                   height: 24,
                   decoration: BoxDecoration(
-                    color: selected ? AppColors.limeVolt : Colors.transparent,
+                    color: selected ? AppColors.neon : Colors.transparent,
                     shape: BoxShape.circle,
                     border: Border.all(
                       color: selected
@@ -569,10 +569,10 @@ class _TournamentTile extends StatelessWidget {
                     ),
                   ),
                   child: selected
-                      ? const Icon(
+                      ? Icon(
                           Icons.check_rounded,
                           size: 16,
-                          color: AppColors.onLimeVolt,
+                          color: AppColors.onNeon,
                         )
                       : null,
                 ),

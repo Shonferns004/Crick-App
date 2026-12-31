@@ -320,7 +320,7 @@ class _GroundPickerScreenState extends State<GroundPickerScreen> {
                 if (index < extra) {
                   return ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.add_location_alt_outlined, color: AppColors.teal),
+                    leading: Icon(Icons.add_location_alt_outlined, color: AppColors.teal),
                     title: Text('Use "$customName"'),
                     subtitle: const Text('Add it to the list for everyone. Write the ground name, not a home address.'),
                     onTap: _useCustom,
@@ -335,7 +335,7 @@ class _GroundPickerScreenState extends State<GroundPickerScreen> {
                     width: 38,
                     height: 38,
                     decoration: BoxDecoration(
-                      color: AppColors.teal.withValues(alpha: 0.14),
+                      color: AppColors.neonSoft,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(

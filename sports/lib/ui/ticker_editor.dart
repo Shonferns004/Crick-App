@@ -18,7 +18,7 @@ Future<bool> ensureProForTicker(BuildContext context) async {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Row(
+            Row(
               children: [
                 Icon(Icons.workspace_premium_rounded, color: AppColors.amber),
                 SizedBox(width: 8),

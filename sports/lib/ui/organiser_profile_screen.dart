@@ -5,9 +5,9 @@ import '../data/api_client.dart';
 import '../data/friendly_error.dart';
 import '../data/organiser_api.dart';
 import '../data/tournament_api.dart';
-import 'chat_screen.dart';
 import 'dispose_on_close.dart';
 import 'message_organiser.dart';
+import 'person_avatar.dart';
 import 'report_dialog.dart';
 import 'theme.dart';
 import 'tournament_detail_screen.dart';
@@ -177,20 +177,20 @@ class RatingLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const style = TextStyle(fontSize: 12.5, color: AppColors.textMuted);
+    final style = TextStyle(fontSize: 12.5, color: AppColors.textMuted);
     if (rating == null || count == 0) {
-      return const Text('No reviews yet', style: style);
+      return Text('No reviews yet', style: style);
     }
     return Text.rich(
       TextSpan(
         children: [
-          const WidgetSpan(
+          WidgetSpan(
             alignment: PlaceholderAlignment.middle,
             child: Icon(Icons.star_rounded, size: 16, color: AppColors.amber),
           ),
           TextSpan(
             text: ' ${rating!.toStringAsFixed(1)}',
-            style: const TextStyle(
+            style: TextStyle(
               fontWeight: FontWeight.w700,
               color: AppColors.textPrimary,
             ),
@@ -371,7 +371,7 @@ class _ReviewsState extends State<_Reviews> with AutomaticKeepAliveClientMixin {
     final organiser = widget.organiser;
     final mine = organiser.myReview;
     if (!organiser.canReview && mine == null) {
-      return const Text(
+      return Text(
         'Only teams that have played in one of this organiser’s tournaments can write a review.',
         style: TextStyle(
           fontSize: 12.5,
@@ -455,7 +455,7 @@ class _ReviewsState extends State<_Reviews> with AutomaticKeepAliveClientMixin {
                   Stars(review.rating),
                   Text(
                     DateFormat('d MMM yyyy').format(review.updatedAt),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11.5,
                       color: AppColors.textMuted,
                     ),
@@ -606,7 +606,7 @@ class _ReviewSheetState extends State<_ReviewSheet> {
               hintText: 'Grounds, timing, umpires… (optional)',
             ),
           ),
-          const Text(
+          Text(
             'Everybody can see your review with your name.',
             style: TextStyle(fontSize: 12, color: AppColors.textMuted),
           ),
@@ -614,7 +614,7 @@ class _ReviewSheetState extends State<_ReviewSheet> {
             const SizedBox(height: 8),
             Text(
               _error!,
-              style: const TextStyle(fontSize: 13, color: AppColors.red),
+              style: TextStyle(fontSize: 13, color: AppColors.red),
             ),
           ],
           const SizedBox(height: 14),

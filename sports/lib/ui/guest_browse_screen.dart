@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../data/api_client.dart';
 import '../state/app_state.dart';
 import 'app_link.dart';
+import 'live_videos.dart';
+import 'match_video_screen.dart';
 import 'theme.dart';
 
 /// Read-only public surface for guests. No protected operations are available
@@ -44,7 +46,7 @@ class _GuestBrowseScreenState extends State<GuestBrowseScreen> {
   Future<void> _reload() async {
     final future = ApiClient().live();
     setState(() => _live = future);
-    await future;
+    await Future.wait([future, LiveVideos.refresh(force: true)]);
   }
 
   @override
@@ -63,14 +65,20 @@ class _GuestBrowseScreenState extends State<GuestBrowseScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: _reload,
-        child: FutureBuilder<List<RemoteLive>>(
+        child: LiveVideosBuilder(builder: (context, videos) => FutureBuilder<List<RemoteLive>>(
           future: _live,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return const Center(child: CircularProgressIndicator());
             }
             final live = snapshot.data ?? const <RemoteLive>[];
-            if (live.isEmpty) {
+            // Matches with a video that are not being scored are shown too.
+            final scored = {for (final match in live) match.matchId};
+            final others = [
+              for (final video in videos.values)
+                if (!scored.contains(video.matchId)) video,
+            ];
+            if (live.isEmpty && others.isEmpty) {
               return ListView(
                 padding: const EdgeInsets.all(24),
                 children: [
@@ -93,43 +101,80 @@ class _GuestBrowseScreenState extends State<GuestBrowseScreen> {
             }
             return ListView.separated(
               padding: const EdgeInsets.all(16),
-              itemCount: live.length,
+              itemCount: live.length + others.length,
               separatorBuilder: (_, _) => const SizedBox(height: 10),
               itemBuilder: (context, index) {
+                if (index >= live.length) {
+                  final video = others[index - live.length];
+                  return _card(
+                    title: video.title,
+                    subtitle: 'Live video',
+                    video: true,
+                    onTap: () => openMatchVideo(context, video),
+                  );
+                }
                 final match = live[index];
-                return Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainer,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: scheme.outlineVariant),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.circle, size: 10, color: AppColors.liveRed),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${match.teamA} vs ${match.teamB}',
-                              style: const TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${match.score} (${match.overs} ov) · RR ${match.runRate.toStringAsFixed(2)}',
-                              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-                            ),
-                          ],
+                final video = videos[match.matchId];
+                final title = '${match.teamA} vs ${match.teamB}';
+                return _card(
+                  title: title,
+                  subtitle: '${match.score} (${match.overs} ov) · RR ${match.runRate.toStringAsFixed(2)}',
+                  video: video != null,
+                  onTap: () => video != null
+                      ? openMatchVideo(context, video)
+                      : Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => MatchVideoScreen(matchId: match.matchId, title: title),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
                 );
               },
             );
           },
+        )),
+      ),
+    );
+  }
+
+  Widget _card({
+    required String title,
+    required String subtitle,
+    required bool video,
+    required VoidCallback onTap,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surfaceContainer,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Icon(Icons.circle, size: 10, color: AppColors.liveRed),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (video) const VideoTag() else Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+            ],
+          ),
         ),
       ),
     );

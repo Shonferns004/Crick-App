@@ -5,7 +5,12 @@ import { fileURLToPath } from 'node:url';
 import { createSharedCache } from './v1/sharedCache.js';
 
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
-const PLAY_STORE = 'https://play.google.com/store/apps/details?id=com.actiscore.acticos';
+const APP = 'com.actiscore.acticos';
+const PLAY_STORE = `https://play.google.com/store/apps/details?id=${APP}`;
+
+const isAndroid = (agent) => /android/i.test(agent) && !/whatsapp|bot\b/i.test(agent);
+/** Chrome and its relatives open an installed app from an intent: address; browsers inside other apps do not. */
+const opensApps = (agent) => isAndroid(agent) && /chrome\/\d/i.test(agent) && !/; wv\)|FBA[NV]|Instagram|Line\//i.test(agent);
 
 const escapeHtml = (value) =>
   String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -21,9 +26,10 @@ function dates(row) {
 }
 
 /**
- * Web pages behind shared links: / (get the app), /t/<tournament> and
- * /m/<match>. Each carries its own title and picture, which WhatsApp and others
- * show under the link.
+ * Web pages behind shared links: / (get the app), /t/<tournament>, /m/<match>,
+ * /invite/<x> and /p/<handle>. A phone that has the app opens it instead.
+ * Tournaments and matches carry their own title and picture, which WhatsApp and
+ * others show under the link.
  */
 export function createSharePages({ store, publicBase, now = () => Date.now(), logger = console }) {
   const templates = {
@@ -76,9 +82,25 @@ export function createSharePages({ store, publicBase, now = () => Date.now(), lo
     };
   };
 
+  const host = new URL(publicBase).host;
+  /**
+   * Opens `path` in the app when the phone has it, and `fallback` when not.
+   * False when this browser cannot do that. ?web=1 always means the web page.
+   */
+  const openApp = (req, res, path, fallback) => {
+    res.vary('User-Agent');
+    if (req.query.web !== undefined || !opensApps(String(req.get('user-agent') || ''))) return false;
+    res
+      .set('Cache-Control', 'no-store')
+      .redirect(302, `intent://${host}${path}#Intent;scheme=https;package=${APP};S.browser_fallback_url=${encodeURIComponent(fallback)};end`);
+    return true;
+  };
+
   const page = (kind, letter, preview) => async (req, res) => {
     const id = String(req.params.id);
     const path = `/${letter}/${encodeURIComponent(id)}`;
+    // Without the app the page still shows everything, registration included.
+    if (openApp(req, res, path, `${publicBase}${path}?web=1`)) return;
     let html;
     try {
       html = await pages.get(`${kind} ${id}`, async () => withPreview(templates[kind], { ...(await preview(id)), path }));
@@ -98,13 +120,19 @@ export function createSharePages({ store, publicBase, now = () => Date.now(), lo
   });
 
   const router = express.Router();
-  // "Invite friends" sends this link. An Android phone goes straight to Google
-  // Play; the services that draw the preview under the link get the page.
+  // "Invite friends" sends this link: the app when it is there, else Google
+  // Play. The services that draw the preview under the link get the page.
   router.get('/', (req, res) => {
-    const agent = String(req.get('user-agent') || '');
-    res.vary('User-Agent').set('Cache-Control', 'no-store');
-    if (/android/i.test(agent) && !/whatsapp|bot\b/i.test(agent)) return res.redirect(302, PLAY_STORE);
+    // Every version of the app takes /p/ links; this one just opens Home.
+    if (openApp(req, res, '/p/actiscore', PLAY_STORE)) return undefined;
+    res.set('Cache-Control', 'no-store');
+    if (req.query.web === undefined && isAndroid(String(req.get('user-agent') || ''))) return res.redirect(302, PLAY_STORE);
     return res.type('html').send(appPage);
+  });
+  // These only work in the app, so the page explains how to get and open it.
+  router.get(['/invite/team/:token', '/invite/tournament/:token', '/invite/:id', '/p/:handle'], (req, res) => {
+    if (openApp(req, res, req.path, PLAY_STORE)) return;
+    res.sendFile(join(PUBLIC, 'share.html'));
   });
   const known = (req, _res, next) => (/^[A-Za-z0-9_-]{1,64}$/.test(req.params.id) ? next() : next('route'));
   router.get('/t/:id', known, page('tournament', 't', tournamentPreview));

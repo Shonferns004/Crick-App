@@ -92,7 +92,7 @@ class HighlightVideo {
     required this.id,
     required this.youtubeId,
     this.recorded = false,
-    this.startKnown = false,
+    this.startedAt,
     this.offsetSeconds = 0,
   });
 
@@ -100,7 +100,7 @@ class HighlightVideo {
     id: json['id']?.toString() ?? '',
     youtubeId: json['youtubeId']?.toString() ?? '',
     recorded: json['kind'] == 'recorded',
-    startKnown: json['startedAt'] != null,
+    startedAt: (json['startedAt'] as num?)?.toInt(),
     offsetSeconds: (json['offsetSeconds'] as num?)?.toInt() ?? 0,
   );
 
@@ -108,9 +108,22 @@ class HighlightVideo {
   final String youtubeId;
   final bool recorded;
 
-  /// Whether times of marked balls can be worked out on their own.
-  final bool startKnown;
+  /// When its first second was filmed, on the server's clock in milliseconds;
+  /// null until it is known.
+  final int? startedAt;
   final int offsetSeconds;
+
+  /// Whether times of marked balls can be worked out on their own.
+  bool get startKnown => startedAt != null;
+
+  /// The second of the video that was filmed at [time], on the server's clock.
+  /// Null while the start is not known, and before the video began.
+  int? secondAt(int time) {
+    final started = startedAt;
+    if (started == null) return null;
+    final second = ((time - started) / 1000).round() + offsetSeconds;
+    return second < 0 ? null : second;
+  }
 }
 
 /// One marked moment of a match.
@@ -129,6 +142,8 @@ class Highlight {
     this.tournament,
     this.teamA = '',
     this.teamB = '',
+    this.over,
+    this.innings,
   });
 
   factory Highlight.fromJson(Map<String, dynamic> json) {
@@ -150,6 +165,8 @@ class Highlight {
       tournament: _named(json['tournament']),
       teamA: match['teamA']?.toString() ?? '',
       teamB: match['teamB']?.toString() ?? '',
+      over: json['over']?.toString(),
+      innings: (json['innings'] as num?)?.toInt(),
     );
   }
 
@@ -173,10 +190,46 @@ class Highlight {
   final String teamA;
   final String teamB;
 
+  /// The ball, like 4.3; null when it was marked in the video only.
+  final String? over;
+  final int? innings;
+
+  /// How long the clip is; null until its place is known.
+  int? get length => switch ((startSeconds, endSeconds)) {
+    (final int start, final int end) when end > start => end - start,
+    _ => null,
+  };
+
+  /// "Over 4.3 · 2nd innings"; empty for a moment without a ball.
+  String get when => [
+    if (over != null) 'Over $over',
+    if (over != null)
+      switch (innings) {
+        1 => '1st innings',
+        2 => '2nd innings',
+        // Super Overs come after the two innings.
+        final int n when n > 2 => 'Super Over',
+        _ => '',
+      },
+  ].where((part) => part.isNotEmpty).join(' · ');
+
   bool get playable => video != null && startSeconds != null;
   String get matchTitle => '$teamA vs $teamB';
   String get title =>
       player == null ? event.label : '${event.label} · ${player!.name}';
+
+  /// One line that says what happened.
+  String get headline {
+    final name = player?.name ?? '';
+    if (name.isEmpty) return event.label;
+    return switch (event) {
+      HighlightEvent.four => '$name hits a four',
+      HighlightEvent.six => '$name hits a six',
+      HighlightEvent.wicket => 'Wicket: $name',
+      HighlightEvent.caught => 'Catch by $name',
+      HighlightEvent.milestone => '$name reaches a milestone',
+    };
+  }
 
   String get link => youtubeWatchUrl(video!.youtubeId, startSeconds ?? 0);
   String get shareText => [
@@ -190,8 +243,13 @@ class Highlight {
 typedef HighlightPage = ({List<Highlight> items, String? nextCursor});
 typedef MatchHighlights = ({
   bool canEdit,
+
+  /// The newest one comes first.
   List<HighlightVideo> videos,
   List<Highlight> items,
+
+  /// How far the server's clock is ahead of this phone, in milliseconds.
+  int serverAhead,
 });
 
 /// What the list can be narrowed to, by kind: tournaments, teams, players and
@@ -209,7 +267,8 @@ class HighlightApi {
 
   static String _match(String id) => '/matches/${Uri.encodeComponent(id)}';
 
-  /// [filter] holds player, team, tournament or match ids.
+  /// [filter] holds player, team, tournament or match ids, `event` (one or
+  /// more codes with commas) and `ids`.
   Future<HighlightPage> list({
     Map<String, String> filter = const {},
     String? cursor,
@@ -241,10 +300,12 @@ class HighlightApi {
     final json = ApiClient.accessToken().isEmpty
         ? await V1Api().fetchPublic(path)
         : await ApiClient().v1('GET', path);
+    final here = DateTime.now().millisecondsSinceEpoch;
     return (
       canEdit: json['canEdit'] == true,
       videos: _maps(json['videos']).map(HighlightVideo.fromJson).toList(),
       items: _maps(json['items']).map(Highlight.fromJson).toList(),
+      serverAhead: ((json['now'] as num?)?.toInt() ?? here) - here,
     );
   }
 
@@ -275,13 +336,16 @@ class HighlightApi {
   static Highlight _one(Map<String, dynamic> json) =>
       Highlight.fromJson(Map<String, dynamic>.from(json['highlight'] as Map));
 
-  /// Marks a ball that was scored [ago], or a place in a video.
+  /// Marks a ball that was scored [ago], or a place in a video. A ball's clip
+  /// starts [leadSeconds] before it and is [clipSeconds] long.
   Future<Highlight> mark(
     String matchId, {
     required HighlightEvent event,
     String? playerId,
     String? ballRef,
     Duration? ago,
+    int? leadSeconds,
+    int? clipSeconds,
     String? videoId,
     int? startSeconds,
     int? endSeconds,
@@ -291,6 +355,8 @@ class HighlightApi {
       'playerId': ?playerId,
       'ballRef': ?ballRef,
       if (ago != null) 'agoSeconds': ago.inSeconds,
+      'leadSeconds': ?leadSeconds,
+      'clipSeconds': ?clipSeconds,
       'videoId': ?videoId,
       'startSeconds': ?startSeconds,
       'endSeconds': ?endSeconds,

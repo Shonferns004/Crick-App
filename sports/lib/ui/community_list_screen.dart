@@ -6,12 +6,12 @@ import 'package:intl/intl.dart';
 import '../data/community_api.dart';
 import '../data/friendly_error.dart';
 import '../state/app_state.dart';
-import 'chat_screen.dart';
 import 'community_filter_sheet.dart';
 import 'community_forms.dart';
 import 'community_profile_screen.dart';
 import 'contact_players_screen.dart' show openOutside;
 import 'organiser_profile_screen.dart';
+import 'person_avatar.dart';
 import 'skeletons.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -647,7 +647,7 @@ class _Count extends StatelessWidget {
       children: [
         TextSpan(
           text: NumberFormat.decimalPattern('en_IN').format(count),
-          style: const TextStyle(
+          style: TextStyle(
             fontWeight: FontWeight.w800,
             color: AppColors.teal,
           ),
@@ -767,7 +767,7 @@ class _ListingCard extends StatelessWidget {
     color: AppColors.iosCard,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(18),
-      side: const BorderSide(color: AppColors.iosHairline),
+      side: BorderSide(color: AppColors.iosHairline),
     ),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
@@ -819,7 +819,7 @@ class _ListingCard extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: DefaultTextStyle.merge(
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     color: AppColors.textMuted,
                   ),

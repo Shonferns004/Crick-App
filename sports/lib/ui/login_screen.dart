@@ -88,7 +88,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      backgroundColor: AppColors.black,
+      backgroundColor: AppColors.iosBg,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -212,7 +212,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.error_outline_rounded,
                                   size: 17,
                                   color: AppColors.red,
@@ -221,7 +221,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 Expanded(
                                   child: Text(
                                     _error!,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 11.5,
                                       height: 1.35,
                                       color: AppColors.red,
@@ -243,7 +243,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     height: 20,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2,
-                                      color: Colors.black,
+                                      color: Colors.grey,
                                     ),
                                   )
                                 : const Text('Sign in'),

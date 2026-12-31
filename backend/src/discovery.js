@@ -1158,7 +1158,9 @@ discoveryApi.post(
         await client.query(
           `INSERT INTO notifications
             (id, user_id, actor_id, type, entity_id, is_read, created_at)
-           VALUES ($1,$2,$3,'follow',$4,0,$5)`,
+           SELECT $1,$2,$3,'follow',$4,0,$5::bigint
+            WHERE COALESCE((SELECT in_app = 1 AND COALESCE((categories->>'follows')::boolean, TRUE)
+                              FROM user_notification_preferences WHERE user_id = $2), TRUE)`,
           [newId('ntf_'), targetId, req.user.sub, inserted.rows[0].id, now()],
         );
         await client.query(

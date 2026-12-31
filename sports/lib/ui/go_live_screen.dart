@@ -149,7 +149,7 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
             color: scheme.surfaceContainer,
             borderRadius: BorderRadius.circular(18),
           ),
-          child: const Center(
+          child: Center(
             child: Icon(Icons.podcasts_rounded, size: 64, color: AppColors.red),
           ),
         ),
@@ -198,7 +198,7 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
                     color: AppColors.tealSoft,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.check_rounded,
                     size: 14,
                     color: AppColors.teal,

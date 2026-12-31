@@ -156,9 +156,9 @@ class _SelectSquadScreenState extends State<SelectSquadScreen> {
   Widget _header(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.iosBg,
-        border: Border(bottom: BorderSide(color: Color(0x6638383A))),
+        border: Border(bottom: BorderSide(color: AppColors.iosHairline.withValues(alpha: 0.4))),
       ),
       child: Column(
         children: [
@@ -199,20 +199,20 @@ class _SelectSquadScreenState extends State<SelectSquadScreen> {
               if (TeamAccess.canEdit(widget.team.id)) const SizedBox(width: 8),
               if (TeamAccess.canEdit(widget.team.id))
               Material(
-                color: AppColors.limeVolt,
+                color: AppColors.neon,
                 shape: const CircleBorder(),
                 child: Tooltip(
                   message: 'Add player',
                   child: InkWell(
                     customBorder: const CircleBorder(),
                     onTap: _addPlayers,
-                    child: const SizedBox(
+                    child: SizedBox(
                       width: 40,
                       height: 40,
                       child: Icon(
                         Icons.add_rounded,
                         size: 20,
-                        color: AppColors.onLimeVolt,
+                        color: AppColors.onNeon,
                       ),
                     ),
                   ),
@@ -232,7 +232,7 @@ class _SelectSquadScreenState extends State<SelectSquadScreen> {
               fillColor: AppColors.iosCard,
               hintText: 'Search players',
               hintStyle: AppText.bodyMd.copyWith(color: AppColors.textMuted),
-              prefixIcon: const Icon(
+              prefixIcon: Icon(
                 Icons.search_rounded,
                 size: 20,
                 color: AppColors.textMuted,
@@ -266,7 +266,7 @@ class _SelectSquadScreenState extends State<SelectSquadScreen> {
 
   Widget _body() {
     if (_busy) {
-      return const Center(
+      return Center(
         child: SizedBox(
           width: 22,
           height: 22,
@@ -300,7 +300,7 @@ class _SelectSquadScreenState extends State<SelectSquadScreen> {
                         height: 20,
                         decoration: BoxDecoration(
                           color: _allSelected
-                              ? AppColors.limeVolt
+                              ? AppColors.neon
                               : Colors.transparent,
                           shape: BoxShape.circle,
                           border: Border.all(
@@ -311,10 +311,10 @@ class _SelectSquadScreenState extends State<SelectSquadScreen> {
                           ),
                         ),
                         child: _allSelected
-                            ? const Icon(
+                            ? Icon(
                                 Icons.check_rounded,
                                 size: 12,
-                                color: AppColors.onLimeVolt,
+                                color: AppColors.onNeon,
                               )
                             : null,
                       ),
@@ -336,7 +336,7 @@ class _SelectSquadScreenState extends State<SelectSquadScreen> {
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.limeVolt.withValues(alpha: 0.15),
+                  color: AppColors.neonSoft,
                   borderRadius: BorderRadius.circular(AppRadii.full),
                   border: Border.all(
                     color: AppColors.limeVolt.withValues(alpha: 0.3),
@@ -394,11 +394,11 @@ class _SelectSquadScreenState extends State<SelectSquadScreen> {
             Container(
               width: 72,
               height: 72,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: AppColors.iosCardElevated,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.person_add_alt_1_rounded,
                 size: 28,
                 color: AppColors.textMuted,
@@ -420,7 +420,7 @@ class _SelectSquadScreenState extends State<SelectSquadScreen> {
             const SizedBox(height: 16),
             if (TeamAccess.canEdit(widget.team.id))
               Material(
-              color: AppColors.limeVolt,
+              color: AppColors.neon,
               borderRadius: BorderRadius.circular(AppRadii.full),
               child: InkWell(
                 borderRadius: BorderRadius.circular(AppRadii.full),
@@ -433,16 +433,16 @@ class _SelectSquadScreenState extends State<SelectSquadScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.add_rounded,
                         size: 17,
-                        color: AppColors.onLimeVolt,
+                        color: AppColors.onNeon,
                       ),
                       const SizedBox(width: 8),
                       Text(
                         'Add players',
                         style: AppText.titleMd.copyWith(
-                          color: AppColors.onLimeVolt,
+                          color: AppColors.onNeon,
                         ),
                       ),
                     ],
@@ -459,14 +459,14 @@ class _SelectSquadScreenState extends State<SelectSquadScreen> {
   Widget _footer() {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.iosBg,
-        border: Border(top: BorderSide(color: Color(0x6638383A))),
+        border: Border(top: BorderSide(color: AppColors.iosHairline.withValues(alpha: 0.4))),
       ),
       child: Opacity(
         opacity: _canContinue ? 1 : 0.5,
         child: Material(
-          color: AppColors.limeVolt,
+          color: AppColors.neon,
           borderRadius: BorderRadius.circular(AppRadii.full),
           child: InkWell(
             borderRadius: BorderRadius.circular(AppRadii.full),
@@ -479,14 +479,14 @@ class _SelectSquadScreenState extends State<SelectSquadScreen> {
                   Text(
                     'Next',
                     style: AppText.titleMd.copyWith(
-                      color: AppColors.onLimeVolt,
+                      color: AppColors.onNeon,
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const Icon(
+                  Icon(
                     Icons.arrow_forward_rounded,
                     size: 17,
-                    color: AppColors.onLimeVolt,
+                    color: AppColors.onNeon,
                   ),
                 ],
               ),
@@ -566,7 +566,7 @@ class _PlayerRow extends StatelessWidget {
                     shape: BoxShape.circle,
                     border: Border.all(color: AppColors.iosHairline),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.person_rounded,
                     size: 20,
                     color: AppColors.textMuted,
@@ -584,7 +584,7 @@ class _PlayerRow extends StatelessWidget {
                         shape: BoxShape.circle,
                         border: Border.all(color: AppColors.iosBg, width: 2),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.verified_rounded,
                         size: 10,
                         color: AppColors.textPrimary,
@@ -620,7 +620,7 @@ class _PlayerRow extends StatelessWidget {
               width: 24,
               height: 24,
               decoration: BoxDecoration(
-                color: selected ? AppColors.limeVolt : Colors.transparent,
+                color: selected ? AppColors.neon : Colors.transparent,
                 shape: BoxShape.circle,
                 border: Border.all(
                   color: selected ? AppColors.limeVolt : AppColors.iosHairline,
@@ -628,10 +628,10 @@ class _PlayerRow extends StatelessWidget {
                 ),
               ),
               child: selected
-                  ? const Icon(
+                  ? Icon(
                       Icons.check_rounded,
                       size: 16,
-                      color: AppColors.onLimeVolt,
+                      color: AppColors.onNeon,
                     )
                   : null,
             ),

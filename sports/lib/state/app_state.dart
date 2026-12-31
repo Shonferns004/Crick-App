@@ -8,6 +8,7 @@ import '../data/api_client.dart';
 import '../data/contact_player.dart';
 import '../data/match_api.dart';
 import '../data/repository.dart';
+import '../data/saved_highlights.dart';
 import '../data/scoring_lock.dart';
 import '../data/session_store.dart';
 import '../data/team_access.dart';
@@ -54,7 +55,7 @@ class AppState extends ChangeNotifier {
   bool _pro = false;
   String _userName = 'You';
   String _phone = '';
-  int _followers = 0;
+  String _avatarUrl = '';
   DateTime? _proUntil;
   AuthSession? _session;
   String _v1AccessToken = '';
@@ -80,7 +81,8 @@ class AppState extends ChangeNotifier {
     return isPlaceholderEmail(value) || !value.contains('@') ? '' : value;
   }
 
-  int get followers => _followers;
+  /// The profile picture; empty without one.
+  String get avatarUrl => _v1User?.avatarUrl ?? _avatarUrl;
   DateTime? get proUntil => _proUntil;
   AuthSession? get session => _session;
   bool get isLoggedIn => _session != null;
@@ -99,7 +101,7 @@ class AppState extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     _pro = prefs.getBool('pro') ?? false;
     _phone = prefs.getString('phone') ?? '';
-    _followers = prefs.getInt('followers') ?? 0;
+    _avatarUrl = prefs.getString('avatar_url') ?? '';
     final proUntil = prefs.getString('pro_until');
     _proUntil = proUntil == null ? null : DateTime.tryParse(proUntil);
     if (_pro && _proUntil == null) {
@@ -355,6 +357,8 @@ class AppState extends ChangeNotifier {
     await prefs.remove('auth_name');
     await prefs.remove('auth_email');
     await prefs.remove('auth_token');
+    _avatarUrl = '';
+    await prefs.remove('avatar_url');
   }
 
   /// Browse public content without an account (no protected operations).
@@ -433,12 +437,34 @@ class AppState extends ChangeNotifier {
     await prefs.setString('userName', trimmed);
   }
 
+  /// Shows [url] as the profile picture. Saving it on the server is done by
+  /// the caller.
+  Future<void> setAvatarUrl(String url) async {
+    final user = _v1User;
+    if (user != null) return completeV1Onboarding(user.copyWith(avatarUrl: url));
+    _avatarUrl = url;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('avatar_url', url);
+  }
+
   Future<void> setPhone(String phone) async {
     _phone = phone.trim();
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('phone', _phone);
   }
+
+  /// What clearing the settings must not touch: balls and players that have not
+  /// reached the server yet, the phone's own name as a scoring device, saved
+  /// highlights, and how the app looks.
+  static const _kept = {
+    'unsaved_matches',
+    'saved_highlights',
+    'scoring_device',
+    'appearance_mode',
+    'appearance_accent',
+  };
 
   /// Clears local preferences. With [keepSession], the account stays signed in.
   Future<void> clearLocalData({bool keepSession = false}) async {
@@ -448,7 +474,12 @@ class AppState extends ChangeNotifier {
     final refresh = _v1RefreshToken;
     final v1User = _v1User;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.clear();
+    for (final key in prefs.getKeys()) {
+      final keep =
+          _kept.contains(key) && (keepSession || key.startsWith('appearance_'));
+      if (!keep) await prefs.remove(key);
+    }
+    if (!keepSession) SavedHighlights.ids.value = const [];
     if (keepSession && session != null) {
       await prefs.setString('auth_role', session.role.name);
       await prefs.setString('auth_id', session.id);
@@ -478,7 +509,6 @@ class AppState extends ChangeNotifier {
     _pro = false;
     _proUntil = null;
     _phone = '';
-    _followers = 0;
     notifyListeners();
   }
 }

@@ -131,7 +131,7 @@ class RecentResultCard extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      const Pill(text: 'RESULT', color: AppColors.teal),
+                      Pill(text: 'RESULT', color: AppColors.teal),
                       const SizedBox(width: 8),
                       if (meta.isNotEmpty)
                         Expanded(

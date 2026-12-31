@@ -29,6 +29,32 @@ Future<PickedContact?> pickPhoneContact() async {
   );
 }
 
+/// Asks which number to use when a contact has more than one.
+Future<String?> chooseNumber(BuildContext context, PickedContact contact) =>
+    showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(
+                'Which number of ${contact.name}?',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+            for (final number in contact.numbers)
+              ListTile(
+                leading: const Icon(Icons.phone_outlined),
+                title: Text(number),
+                onTap: () => Navigator.pop(sheetContext, number),
+              ),
+          ],
+        ),
+      ),
+    );
+
 Future<bool> openOutside(Uri link) =>
     launchUrl(link, mode: LaunchMode.externalApplication);
 
@@ -178,7 +204,7 @@ class _ContactPlayersScreenState extends State<ContactPlayersScreen> {
     if (contact == null) return;
     String? number;
     if (contact.numbers.length > 1) {
-      number = await _chooseNumber(contact);
+      number = await chooseNumber(context, contact);
       if (number == null || !mounted) return;
     } else {
       number = contact.numbers.firstOrNull;
@@ -198,31 +224,6 @@ class _ContactPlayersScreenState extends State<ContactPlayersScreen> {
     }
     _add(ContactPlayer(name: contact.name, phone: phone));
   }
-
-  Future<String?> _chooseNumber(PickedContact contact) =>
-      showModalBottomSheet<String>(
-        context: context,
-        showDragHandle: true,
-        builder: (sheetContext) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                title: Text(
-                  'Which number of ${contact.name}?',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-              for (final number in contact.numbers)
-                ListTile(
-                  leading: const Icon(Icons.phone_outlined),
-                  title: Text(number),
-                  onTap: () => Navigator.pop(sheetContext, number),
-                ),
-            ],
-          ),
-        ),
-      );
 
   Future<void> _type({
     _Row? row,

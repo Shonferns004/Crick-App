@@ -25,6 +25,7 @@ dependencies:
   uuid: ^4.6.0
   video_player: ^2.14.1
   webview_flutter: ^4.14.1
+  webview_flutter_android: ^4.14.1
 
 dev_dependencies:
   flutter_test:
@@ -36,6 +37,7 @@ flutter:
   assets:
     - assets/branding/logo.png
     - assets/balls/
+    - assets/live/
   fonts:
     - family: InstrumentSans
       fonts:

@@ -8,21 +8,55 @@ import '../data/cricket_career.dart';
 import '../data/badge_api.dart';
 import '../data/discovery_api.dart';
 import '../data/models.dart';
+import '../data/player_api.dart';
 import '../domain/live_score.dart';
 import '../state/app_state.dart';
+import 'change_photo.dart';
 import 'dispose_on_close.dart';
 import 'discover_screen.dart';
 import 'achievement_badge.dart';
+import 'person_avatar.dart';
+import 'player_card.dart';
 import 'player_performance_screen.dart';
+import 'team_detail_screen.dart';
 import 'stats_screen.dart';
 import 'match_center_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+/// The tabs of the page, in their order.
+enum CricketProfileTab {
+  matches('Matches'),
+  stats('Stats'),
+  trophies('Trophies'),
+  badges('Badges'),
+  highlights('Highlights'),
+  teams('Teams'),
+  connections('Connections'),
+  profile('Profile');
+
+  const CricketProfileTab(this.label);
+
+  final String label;
+}
+
 /// Full cricket profile: cover, identity, eight tabs and everything the app
-/// can prove about the player from the ball-by-ball log.
+/// can prove about the player from the ball-by-ball log. The signed-in
+/// person's own one, or that of [player].
 class CricketProfileScreen extends StatefulWidget {
-  const CricketProfileScreen({super.key});
+  const CricketProfileScreen({
+    super.key,
+    this.player,
+    this.career,
+    this.startWith = CricketProfileTab.matches,
+  });
+
+  final CricketProfileTab startWith;
+
+  final PlayerCard? player;
+
+  /// Given when it was counted before, for the card of the player.
+  final CricketCareer? career;
 
   @override
   State<CricketProfileScreen> createState() => _CricketProfileScreenState();
@@ -48,6 +82,9 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
   int _inningsFilter = 0;
   int _connectionsTab = 0;
 
+  late final PlayerCard? _other = widget.player;
+  bool get _own => _other == null;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -71,8 +108,9 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
       final teams = base[1] as List<Team>;
       final players = base[2] as List<Player>;
 
-      Map<String, dynamic> profile = const {};
-      if (token != null) {
+      final other = _other;
+      var profile = other?.profile ?? const <String, dynamic>{};
+      if (token != null && other == null) {
         try {
           profile = await _api.myCricketProfile(token);
         } catch (_) {
@@ -80,11 +118,14 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
         }
       }
 
-      final career = await CricketCareer.build(
-        repo: repo,
-        playerId: profile['playerId']?.toString(),
-        fallbackName: profile['name']?.toString() ?? app.userName,
-      );
+      final career =
+          widget.career ??
+          await CricketCareer.build(
+            repo: repo,
+            playerId: profile['playerId']?.toString(),
+            samePerson: other?.playerIds ?? const {},
+            fallbackName: profile['name']?.toString() ?? app.userName,
+          );
 
       final reader = LiveScoreReader(repo);
       final scores = <String, LiveScore>{};
@@ -97,27 +138,9 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
 
       var following = <DiscoveryUser>[];
       var followers = <DiscoveryUser>[];
-      var badges = <AwardedBadge>[];
-      if (token != null && app.userId.isNotEmpty) {
-        try {
-          final results = await Future.wait([
-            _api.myFollowing(token, limit: 50),
-            _api.followers(token, app.userId, limit: 50),
-          ]);
-          following = results[0].items;
-          followers = results[1].items;
-        } catch (_) {
-          // Connections stay empty when the social API is unreachable.
-        }
-        try {
-          badges = await BadgeApi().mine(token);
-        } catch (_) {
-          // Badges are optional context.
-        }
-      }
+      var badges = other?.badges ?? <AwardedBadge>[];
 
-      if (!mounted) return;
-      setState(() {
+      void show() => setState(() {
         _profile = profile;
         _career = career;
         _matches = matches;
@@ -130,11 +153,50 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
         _loading = false;
         _error = null;
       });
+
+      // Everything but the followers of another player is already here.
+      if (other != null) {
+        if (!mounted) return;
+        show();
+      }
+      final userId = other == null ? app.userId : other.user?.id ?? '';
+      if (token != null && userId.isNotEmpty) {
+        try {
+          final results = await Future.wait([
+            other == null
+                ? _api.myFollowing(token, limit: 50)
+                : _api.following(token, userId, limit: 50),
+            _api.followers(token, userId, limit: 50),
+          ]);
+          following = results[0].items;
+          followers = results[1].items;
+          if (other != null) {
+            final status = await _api.followStatus(token, userId);
+            profile = {
+              ...profile,
+              'followerCount': status.followerCount,
+              'followingCount': status.followingCount,
+            };
+          }
+        } catch (_) {
+          // Connections stay empty when the social API is unreachable.
+        }
+        if (other == null) {
+          try {
+            badges = await BadgeApi().mine(token);
+          } catch (_) {
+            // Badges are optional context.
+          }
+        }
+      }
+
+      if (!mounted) return;
+      show();
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'Could not load your cricket profile.';
+        _error = 'Please check your connection and try again.';
       });
     }
   }
@@ -157,12 +219,12 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
 
   String get _bowlingStyle => _profile['bowlingStyle']?.toString() ?? '';
 
-  bool get _isPro => AppScope.of(context).isPro;
+  bool get _isPro => _own && AppScope.of(context).isPro;
 
   int get _followerCount {
     final remote = _profile['followerCount'];
     if (remote is num) return remote.toInt();
-    return AppScope.of(context).followers;
+    return _followers.length;
   }
 
   int get _followingCount {
@@ -181,17 +243,11 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
     return list;
   }
 
-  Set<String> get _myTeamIds {
-    final ids = _career.matchIds;
-    final teams = <String>{};
-    for (final match in _matches) {
-      if (!ids.contains(match.id)) continue;
-      teams
-        ..add(match.teamAId)
-        ..add(match.teamBId);
-    }
-    return teams;
-  }
+  /// Teams they are in now, and those they have played for.
+  Set<String> get _myTeamIds => {
+    ..._career.teamOf.values,
+    for (final id in _career.playerIds) ?_players[id]?.teamId,
+  };
 
   void _open(Widget page) {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
@@ -273,6 +329,10 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
     );
   }
 
+  Future<void> _changePhoto() async {
+    if (await changeProfilePhoto(context) && mounted) await _load();
+  }
+
   Future<void> _editProfile() async {
     final token = AppScope.of(context).session?.token;
     if (token == null) {
@@ -284,7 +344,6 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
     final name = TextEditingController(text: _name);
     final city = TextEditingController(text: _city);
     final bio = TextEditingController(text: _profile['bio']?.toString() ?? '');
-    final avatar = TextEditingController(text: _avatarUrl);
     const roles = [
       'Batter',
       'Bowler',
@@ -318,7 +377,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
       builder: (sheetContext) => SafeArea(
         top: false,
         child: DisposeOnClose(
-          notifiers: [name, city, bio, avatar],
+          notifiers: [name, city, bio],
           child: Padding(
           padding: EdgeInsets.only(
             bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
@@ -411,13 +470,6 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
                     maxLength: 280,
                     decoration: const InputDecoration(labelText: 'Cricket bio'),
                   ),
-                  TextField(
-                    controller: avatar,
-                    keyboardType: TextInputType.url,
-                    decoration: const InputDecoration(
-                      labelText: 'Photo URL (optional)',
-                    ),
-                  ),
                   const SizedBox(height: 18),
                   Row(
                     children: [
@@ -451,7 +503,6 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
           'name': name.text.trim(),
           'city': city.text.trim(),
           'bio': bio.text.trim(),
-          'avatarUrl': avatar.text.trim(),
           'playingRole': role,
           'battingStyle': batting,
           'bowlingStyle': bowling,
@@ -527,7 +578,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
         appBar: AppBar(title: const Text('Cricket profile')),
         body: EmptyState(
           icon: Icons.cloud_off_outlined,
-          title: 'Could not load your profile',
+          title: 'Could not load this profile',
           body: _error!,
           action: FilledButton.icon(
             onPressed: () {
@@ -545,44 +596,74 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
     }
 
     return DefaultTabController(
-      length: 8,
+      length: CricketProfileTab.values.length,
+      initialIndex: widget.startWith.index,
       child: Scaffold(
         body: NestedScrollView(
           headerSliverBuilder: (context, innerScrolled) => [
             SliverAppBar(
               pinned: true,
               stretch: true,
-              expandedHeight: 208,
+              expandedHeight: _own ? 208 : 300,
               backgroundColor: AppTheme.bg,
-              leading: IconButton(
-                tooltip: 'Back',
-                onPressed: () => Navigator.of(context).maybePop(),
-                icon: const Icon(Icons.arrow_back_rounded),
-              ),
+              title: _own || !innerScrolled
+                  ? null
+                  : Text(_name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              leading: _own
+                  ? IconButton(
+                      tooltip: 'Back',
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      icon: const Icon(Icons.arrow_back_rounded),
+                    )
+                  : Center(
+                      child: PhotoButton(
+                        icon: Icons.arrow_back_rounded,
+                        tooltip: 'Back',
+                        onPressed: () => Navigator.of(context).maybePop(),
+                      ),
+                    ),
               actions: [
-                IconButton(
-                  tooltip: 'Edit profile',
-                  onPressed: _editProfile,
-                  icon: const Icon(Icons.photo_camera_outlined),
-                ),
-                IconButton(
-                  tooltip: 'Profile link',
-                  onPressed: _showQr,
-                  icon: const Icon(Icons.qr_code_2_rounded),
-                ),
-                IconButton(
-                  tooltip: 'Share profile',
-                  onPressed: _share,
-                  icon: const Icon(Icons.ios_share_rounded),
-                ),
+                if (_own) ...[
+                  IconButton(
+                    tooltip: 'Edit profile',
+                    onPressed: _editProfile,
+                    icon: const Icon(Icons.photo_camera_outlined),
+                  ),
+                  IconButton(
+                    tooltip: 'Profile link',
+                    onPressed: _showQr,
+                    icon: const Icon(Icons.qr_code_2_rounded),
+                  ),
+                  IconButton(
+                    tooltip: 'Share profile',
+                    onPressed: _share,
+                    icon: const Icon(Icons.ios_share_rounded),
+                  ),
+                ] else ...[
+                  if (_other!.canBeContacted)
+                    PhotoButton(
+                      icon: Icons.chat_outlined,
+                      tooltip: 'Message',
+                      onPressed: () => messagePlayer(context, _other),
+                    ),
+                  PhotoButton(
+                    icon: Icons.reply_rounded,
+                    tooltip: 'Share',
+                    onPressed: () => sharePlayer(context, _other, _career),
+                  ),
+                ],
                 const SizedBox(width: 4),
               ],
-              flexibleSpace: const FlexibleSpaceBar(
+              flexibleSpace: FlexibleSpaceBar(
                 collapseMode: CollapseMode.parallax,
-                background: _CoverBanner(),
+                background: _own
+                    ? const _CoverBanner()
+                    : PlayerPhoto(name: _name, url: _avatarUrl),
               ),
             ),
-            SliverToBoxAdapter(child: _identity(context)),
+            SliverToBoxAdapter(
+              child: _own ? _identity(context) : _playerIdentity(),
+            ),
             SliverPersistentHeader(
               pinned: true,
               delegate: _TabBarDelegate(
@@ -602,15 +683,9 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
                   indicatorColor: AppTheme.primary,
                   indicatorWeight: 2.4,
                   dividerColor: AppTheme.border,
-                  tabs: const [
-                    Tab(text: 'Matches'),
-                    Tab(text: 'Stats'),
-                    Tab(text: 'Trophies'),
-                    Tab(text: 'Badges'),
-                    Tab(text: 'Highlights'),
-                    Tab(text: 'Teams'),
-                    Tab(text: 'Connections'),
-                    Tab(text: 'Profile'),
+                  tabs: [
+                    for (final tab in CricketProfileTab.values)
+                      Tab(text: tab.label),
                   ],
                 ),
                 height: 46,
@@ -630,6 +705,55 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// Name, place and what can be done with somebody else's profile.
+  Widget _playerIdentity() {
+    final player = _other!;
+    final meta = [
+      if (_city.isNotEmpty) _city,
+      if (player.views > 0)
+        '${player.views} view${player.views == 1 ? '' : 's'}',
+      if (_followerCount > 0)
+        '$_followerCount follower${_followerCount == 1 ? '' : 's'}',
+      if (player.user == null && player.teamName.isNotEmpty) player.teamName,
+    ].join('  ·  ');
+    return Container(
+      color: AppColors.iosCard,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            _name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+          ),
+          if (meta.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text(
+              meta,
+              style: TextStyle(fontSize: 12, color: AppColors.grey2),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (player.canBeContacted)
+                PlayerFollowButton(userId: player.user!.id),
+              PlayerPill(
+                label: 'Insights',
+                onPressed: () => openPlayerInsights(context, player, _career),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -656,7 +780,37 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              _avatar(scheme, radius: 34),
+              InkWell(
+                customBorder: const CircleBorder(),
+                onTap: _own ? _changePhoto : null,
+                child: Stack(
+                  children: [
+                    _avatar(radius: 38),
+                    if (_own)
+                      Positioned(
+                        right: 0,
+                        bottom: 0,
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: AppColors.neon,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: AppColors.iosBg,
+                              width: 2,
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.photo_camera_rounded,
+                            size: 12,
+                            color: AppColors.onNeon,
+                            semanticLabel: 'Change profile picture',
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -677,7 +831,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
                         ),
                         if (_isPro) ...[
                           const SizedBox(width: 6),
-                          const Pill(text: 'PRO', color: AppColors.teal),
+                          Pill(text: 'PRO', color: AppColors.teal),
                         ],
                       ],
                     ),
@@ -758,28 +912,12 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
     );
   }
 
-  Widget _avatar(ColorScheme scheme, {required double radius}) {
-    if (_avatarUrl.isNotEmpty) {
-      return CircleAvatar(
-        radius: radius,
-        backgroundColor: scheme.surfaceContainerHigh,
-        backgroundImage: NetworkImage(_avatarUrl),
-      );
-    }
-    final initial = _name.isEmpty ? '?' : _name.substring(0, 1).toUpperCase();
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: scheme.surfaceContainerHighest,
-      child: Text(
-        initial,
-        style: TextStyle(
-          fontSize: radius * 0.72,
-          fontWeight: FontWeight.w800,
-          color: scheme.primary,
-        ),
-      ),
-    );
-  }
+  Widget _avatar({required double radius}) => PersonAvatar(
+    name: _name,
+    url: _avatarUrl,
+    radius: radius,
+    animate: true,
+  );
 
   // ---------------------------------------------------------------- matches
   Widget _matchesTab(BuildContext context) {
@@ -804,17 +942,25 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
         if (matches.isEmpty)
           EmptyState(
             icon: Icons.sports_cricket_outlined,
-            title: _career.isLinked
+            title: !_own
+                ? 'No matches yet'
+                : _career.isLinked
                 ? 'No matches in your squad yet'
                 : 'No player linked',
-            body: _career.isLinked
+            body: !_own
+                ? 'Matches appear here once this player has played.'
+                : _career.isLinked
                 ? 'Matches appear here once a scorer adds you to a squad.'
                 : 'Link a scorer player to pull your matches, stats and trophies from the ball log.',
-            action: FilledButton.icon(
-              onPressed: _editProfile,
-              icon: const Icon(Icons.link_rounded),
-              label: Text(_career.isLinked ? 'Edit profile' : 'Link player'),
-            ),
+            action: _own
+                ? FilledButton.icon(
+                    onPressed: _editProfile,
+                    icon: const Icon(Icons.link_rounded),
+                    label: Text(
+                      _career.isLinked ? 'Edit profile' : 'Link player',
+                    ),
+                  )
+                : null,
           )
         else if (filtered.isEmpty)
           const EmptyState(
@@ -877,8 +1023,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
       children: [
-        _insightCard(scheme),
-        const SizedBox(height: 12),
+        if (_own) ...[_insightCard(scheme), const SizedBox(height: 12)],
         _FilterRow(
           labels: const ['All innings', 'Won', 'Lost'],
           selected: _inningsFilter,
@@ -888,7 +1033,17 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
         Row(
           children: [
             const Expanded(child: SectionHeader(title: 'Career stats')),
-            if (career.innings > 0)
+            if (!_own)
+              PlayerPill(
+                label: 'Compare',
+                onPressed: () => openPlayerInsights(
+                  context,
+                  _other!,
+                  career,
+                  compare: true,
+                ),
+              )
+            else if (career.innings > 0)
               Pill(text: '${career.runs} RUNS', color: AppTheme.primary),
           ],
         ),
@@ -971,13 +1126,13 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: AppColors.teal,
+                  color: AppColors.neon,
                   borderRadius: BorderRadius.circular(6),
                 ),
-                child: const Text(
+                child: Text(
                   'PRO',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: AppColors.onNeon,
                     fontSize: 9,
                     fontWeight: FontWeight.w900,
                     letterSpacing: 0.5,
@@ -1033,21 +1188,18 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
       ..removeWhere((item) => item.runs < 25);
     bestInnings.sort((a, b) => b.runs.compareTo(a.runs));
     final scheme = Theme.of(context).colorScheme;
-    final titles = [
-      'Player of the match',
-      'Best batter',
-      'Fighter of the match',
-    ];
+    const titles = ['Best innings', 'Second best', 'Third best'];
 
     if (bestInnings.isEmpty) {
       return ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-        children: const [
+        children: [
           EmptyState(
             icon: Icons.emoji_events_outlined,
             title: 'No trophies yet',
-            body:
-                'Score 25 or more in an innings and the knock is framed here.',
+            body: _own
+                ? 'Score 25 or more in an innings and the knock is framed here.'
+                : 'Innings of 25 runs or more are framed here.',
           ),
         ],
       );
@@ -1169,10 +1321,12 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
         const SizedBox(height: 18),
         SectionHeader(
           title: 'Progress',
-          action: TextButton(
-            onPressed: _editProfile,
-            child: const Text('Link player'),
-          ),
+          action: _own
+              ? TextButton(
+                  onPressed: _editProfile,
+                  child: const Text('Link player'),
+                )
+              : null,
         ),
         const SizedBox(height: 8),
         _BadgeGroup(
@@ -1208,7 +1362,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
         ),
         const SizedBox(height: 14),
         Text(
-          'Badges unlock from your own scorecards. Locked badges show the '
+          'Badges unlock from scorecards. Locked badges show the '
           'next target, never a made-up number.',
           style: TextStyle(
             fontSize: 11,
@@ -1287,7 +1441,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
           EmptyState(
             icon: Icons.movie_filter_outlined,
             title: 'No highlights yet',
-            body: 'Boundaries, fifites and big hits from your scorecards collect here.',
+            body: 'Fifties, hundreds and big hits from the scorecards collect here.',
           ),
         ],
       );
@@ -1314,7 +1468,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
                     width: 38,
                     height: 38,
                     decoration: BoxDecoration(
-                      color: AppTheme.primary.withValues(alpha: 0.12),
+                      color: AppColors.neonSoft,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(moment.icon, size: 19, color: AppTheme.primary),
@@ -1374,11 +1528,13 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
     if (teams.isEmpty) {
       return ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-        children: const [
+        children: [
           EmptyState(
             icon: Icons.groups_2_outlined,
             title: 'No teams yet',
-            body: 'Teams you play for appear here once you are in a scored squad.',
+            body: _own
+                ? 'Teams appear here once you are in their squad.'
+                : 'Teams appear here once this player is in their squad.',
           ),
         ],
       );
@@ -1413,66 +1569,50 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
                 child: Material(
                   color: scheme.surfaceContainer,
                   borderRadius: BorderRadius.circular(16),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: team.color.withValues(alpha: 0.22),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            team.shortName.isEmpty
-                                ? team.name.substring(0, 1)
-                                : team.shortName,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w900,
-                              color: team.color == Colors.white
-                                  ? scheme.onSurface
-                                  : scheme.onSurface,
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => _open(TeamDetailScreen(team: team)),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          TeamBadge(team: team, size: 46),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  team.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                Text(
+                                  team.createdAt == null
+                                      ? 'Cricket team'
+                                      : 'Since ${_dayLabel(team.createdAt!)}',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Played ${teamMatches.length}  ·  Won $won  ·  Lost $lost',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                team.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              Text(
-                                team.createdAt == null
-                                    ? 'Cricket team'
-                                    : 'Since ${_dayLabel(team.createdAt!)}',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Played ${teamMatches.length}  ·  Won $won  ·  Lost $lost',
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -1517,14 +1657,20 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
             title: _connectionsTab == 0
                 ? 'Not following anyone yet'
                 : 'No followers yet',
-            body: _connectionsTab == 0
+            body: !_own
+                ? _other!.user == null
+                      ? '$_name has not joined ActiScore with this player yet.'
+                      : 'New connections appear here.'
+                : _connectionsTab == 0
                 ? 'Find players in Discover and follow them.'
                 : 'Share your profile link to grow your cricket circle.',
-            action: FilledButton.icon(
-              onPressed: () => _open(const DiscoverScreen()),
-              icon: const Icon(Icons.explore_outlined),
-              label: const Text('Open Discover'),
-            ),
+            action: _own
+                ? FilledButton.icon(
+                    onPressed: () => _open(const DiscoverScreen()),
+                    icon: const Icon(Icons.explore_outlined),
+                    label: const Text('Open Discover'),
+                  )
+                : null,
           )
         else
           for (final user in items)
@@ -1540,23 +1686,10 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
                     padding: const EdgeInsets.all(10),
                     child: Row(
                       children: [
-                        CircleAvatar(
+                        PersonAvatar(
+                          name: user.name,
+                          url: user.avatarUrl,
                           radius: 21,
-                          backgroundColor: scheme.surfaceContainerHigh,
-                          backgroundImage: user.avatarUrl.isEmpty
-                              ? null
-                              : NetworkImage(user.avatarUrl),
-                          child: user.avatarUrl.isEmpty
-                              ? Text(
-                                  user.name.isEmpty
-                                      ? '?'
-                                      : user.name.substring(0, 1).toUpperCase(),
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    color: scheme.primary,
-                                  ),
-                                )
-                              : null,
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -1588,7 +1721,10 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        if (_connectionsTab == 0)
+                        // Somebody else's list: follow on the person's own page.
+                        if (!_own)
+                          const SizedBox.shrink()
+                        else if (_connectionsTab == 0)
                           OutlinedButton(
                             style: OutlinedButton.styleFrom(
                               minimumSize: const Size(0, 30),
@@ -1692,11 +1828,12 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
         Row(
           children: [
             const Expanded(child: SectionHeader(title: 'Details')),
-            TextButton.icon(
-              onPressed: _editProfile,
-              icon: const Icon(Icons.edit_outlined, size: 15),
-              label: const Text('Edit', style: TextStyle(fontSize: 12)),
-            ),
+            if (_own)
+              TextButton.icon(
+                onPressed: _editProfile,
+                icon: const Icon(Icons.edit_outlined, size: 15),
+                label: const Text('Edit', style: TextStyle(fontSize: 12)),
+              ),
           ],
         ),
         const SizedBox(height: 6),
@@ -1711,12 +1848,17 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
               _DetailRow(label: 'Location', value: _city),
               _DetailRow(label: 'Playing role', value: _role),
               _DetailRow(label: 'Batting style', value: _battingStyle),
-              _DetailRow(label: 'Bowling style', value: _bowlingStyle),
               _DetailRow(
-                label: 'Scorer player',
-                value: _career.linkedPlayerName,
-                last: true,
+                label: 'Bowling style',
+                value: _bowlingStyle,
+                last: !_own,
               ),
+              if (_own)
+                _DetailRow(
+                  label: 'Scorer player',
+                  value: _career.linkedPlayerName,
+                  last: true,
+                ),
             ],
           ),
         ),
@@ -1762,7 +1904,9 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Match photos appear here after uploads are enabled.',
+                _own
+                    ? 'Match photos appear here after uploads are enabled.'
+                    : 'Player match media not found.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
               ),
@@ -1809,12 +1953,22 @@ class _CoverBanner extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        const DecoratedBox(
+        DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Color(0xFF16301F), Color(0xFF0F1512), Color(0xFF1D1D1D)],
+              colors: Appearance.palette.isDark
+                  ? [
+                      Color.lerp(const Color(0xFF101512), AppColors.neon, 0.14)!,
+                      const Color(0xFF0F1512),
+                      const Color(0xFF1D1D1D),
+                    ]
+                  : [
+                      Color.lerp(AppColors.iosCard, AppColors.neon, 0.38)!,
+                      Color.lerp(AppColors.iosCard, AppColors.neon, 0.2)!,
+                      AppColors.iosCardElevated,
+                    ],
             ),
           ),
         ),
@@ -2041,11 +2195,11 @@ class _ProfileMatchCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   if (isLive)
-                    const Pill(text: 'LIVE', color: AppColors.red, dot: true)
+                    Pill(text: 'LIVE', color: AppColors.red, dot: true)
                   else if (isResult)
-                    const Pill(text: 'RESULT', color: AppColors.green)
+                    Pill(text: 'RESULT', color: AppColors.green)
                   else
-                    const Pill(text: 'UPCOMING', color: AppColors.grey),
+                    Pill(text: 'UPCOMING', color: AppColors.grey),
                 ],
               ),
               const SizedBox(height: 4),
@@ -2591,7 +2745,7 @@ class _ConnectionTab extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
           color: selected
-              ? AppTheme.primary.withValues(alpha: 0.16)
+              ? AppColors.neonSoft
               : scheme.surfaceContainer,
           borderRadius: BorderRadius.circular(20),
         ),

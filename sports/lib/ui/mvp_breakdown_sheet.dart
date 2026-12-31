@@ -89,7 +89,7 @@ class _MvpBreakdownSheet extends StatelessWidget {
                     children: [
                       Text(
                         player.totalText,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w900,
                           color: AppColors.amber,

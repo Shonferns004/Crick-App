@@ -11,7 +11,6 @@ import '../data/models.dart';
 import '../data/mvp_api.dart';
 import '../data/organiser_api.dart';
 import '../data/shared_link.dart';
-import '../data/support.dart';
 import '../data/tournament_api.dart';
 import '../data/tournament_stats.dart';
 import '../data/v1_auth_retry.dart';
@@ -37,6 +36,7 @@ import 'scoring_screen.dart';
 import 'share_sheet.dart';
 import 'start_match_shared.dart';
 import 'teams_screen.dart';
+import 'support_sheet.dart';
 import 'theme.dart';
 import 'tournament_collab_screens.dart';
 import 'tournament_form_screen.dart';
@@ -729,7 +729,6 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
     _syncTabController();
     final labels = _tabLabels;
     return Scaffold(
-      backgroundColor: const Color(0xFF101214),
       body: NestedScrollView(
         headerSliverBuilder: (context, inner) => [
           SliverAppBar(
@@ -793,12 +792,12 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                 controller: _tabController,
                 isScrollable: true,
                 tabAlignment: TabAlignment.start,
-                labelColor: AppColors.red,
-                unselectedLabelColor: Colors.white60,
-                indicatorColor: AppColors.red,
+                labelColor: AppColors.limeVolt,
+                unselectedLabelColor: AppColors.textMuted,
+                indicatorColor: AppColors.limeVolt,
                 indicatorWeight: 2.4,
                 indicatorSize: TabBarIndicatorSize.label,
-                dividerColor: const Color(0xFF23262A),
+                dividerColor: AppColors.iosHairline,
                 labelStyle: const TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w800,
@@ -1024,7 +1023,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
   );
 
   /// Behind the name and the buttons below the banner.
-  static const _panel = Color(0xFF1C1C1E);
+  static Color get _panel => AppColors.iosCard;
 
   static final _roundStyle = IconButton.styleFrom(
     backgroundColor: const Color(0xCC1C1C1E),
@@ -1071,10 +1070,10 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
           right: 0,
           bottom: -1,
           height: 1 + 20 * open,
-          child: const DecoratedBox(
+          child: DecoratedBox(
             decoration: BoxDecoration(
               color: _panel,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
             ),
           ),
         ),
@@ -1108,15 +1107,15 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
         _tournament.bannerUrl,
         fit: BoxFit.cover,
         cacheWidth: screenPixelWidth(context),
-        errorBuilder: (_, _, _) => const ColoredBox(color: AppColors.redDark),
+        errorBuilder: (_, _, _) => ColoredBox(color: AppColors.hero[1]),
       );
     }
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [AppColors.red, AppColors.redDark, Color(0xFF2A0508)],
+          colors: AppColors.hero,
         ),
       ),
       alignment: Alignment.center,
@@ -1148,12 +1147,12 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
 
   Widget _identity(ColorScheme scheme) {
     final following = _summary?.isFollowing ?? false;
-    Widget pill(String label, VoidCallback? onPressed, {Color? color}) =>
+    Widget pill(String label, VoidCallback? onPressed, {bool main = false}) =>
         FilledButton(
           style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF2C2C2E),
-            disabledBackgroundColor: const Color(0xFF2C2C2E),
-            foregroundColor: color ?? Colors.white,
+            backgroundColor: main ? AppColors.neon : AppColors.iosCardElevated,
+            disabledBackgroundColor: AppColors.iosCardElevated,
+            foregroundColor: main ? AppColors.onNeon : AppColors.textPrimary,
             minimumSize: const Size(0, 38),
             padding: const EdgeInsets.symmetric(horizontal: 16),
             shape: const StadiumBorder(),
@@ -1210,7 +1209,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                     pill(
                       following ? 'Following' : 'Follow',
                       _followBusy ? null : _toggleFollow,
-                      color: following ? AppColors.teal : null,
+                      main: !following,
                     ),
                     if (_isOwner)
                       pill(
@@ -1230,19 +1229,6 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
         ],
       ),
     );
-  }
-
-  Future<void> _contactSupport({required bool whatsApp}) async {
-    final digits = kSupportPhone.replaceAll(RegExp(r'[^0-9]'), '');
-    if (digits.isEmpty) return;
-    final uri = whatsApp
-        ? Uri.parse('https://wa.me/$digits')
-        : Uri(scheme: 'tel', path: '+$digits');
-    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication)
-        .catchError((_) => false);
-    if (!opened && mounted) {
-      _snack(whatsApp ? 'WhatsApp could not open.' : 'The phone app could not open.');
-    }
   }
 
   void _showHelp() {
@@ -1274,17 +1260,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                 ),
               ),
               const SizedBox(height: 14),
-              FilledButton.icon(
-                onPressed: () {
-                  Clipboard.setData(
-                    const ClipboardData(text: 'support@acticossportsandevents.com'),
-                  );
-                  Navigator.pop(sheetContext);
-                  _snack('Support email copied');
-                },
-                icon: const Icon(Icons.mail_outline_rounded),
-                label: const Text('Copy support email'),
-              ),
+              SupportOptions(onOpened: () => Navigator.of(sheetContext).pop()),
             ],
           ),
         ),
@@ -1375,8 +1351,8 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                     height: 46,
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.teal,
-                        foregroundColor: Colors.white,
+                        backgroundColor: AppColors.neon,
+                        foregroundColor: AppColors.onNeon,
                       ),
                       onPressed: _createSchedule,
                       child: const Text('Create schedule'),
@@ -1581,8 +1557,8 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
               height: 46,
               child: FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.teal,
-                  foregroundColor: Colors.white,
+                  backgroundColor: AppColors.neon,
+                  foregroundColor: AppColors.onNeon,
                 ),
                 onPressed: _share,
                 child: const Text('SHARE WITH CAPTAINS'),
@@ -1833,8 +1809,8 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                     height: 46,
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.teal,
-                        foregroundColor: Colors.white,
+                        backgroundColor: AppColors.neon,
+                        foregroundColor: AppColors.onNeon,
                       ),
                       onPressed: () =>
                           _open(TournamentGroupsScreen(tournament: _tournament)),
@@ -1953,8 +1929,8 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                   height: 44,
                   child: FilledButton(
                     style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.teal,
-                      foregroundColor: Colors.white,
+                      backgroundColor: AppColors.neon,
+                      foregroundColor: AppColors.onNeon,
                     ),
                     onPressed: () => setState(() => _boardMode = 0),
                     child: const Text('Reset filters'),
@@ -2038,7 +2014,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
-          color: selected ? AppColors.teal : scheme.surfaceContainer,
+          color: selected ? AppColors.neon : scheme.surfaceContainer,
           borderRadius: BorderRadius.circular(18),
         ),
         child: Text(
@@ -2046,7 +2022,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
           style: TextStyle(
             fontSize: 11.5,
             fontWeight: FontWeight.w700,
-            color: selected ? Colors.white : scheme.onSurfaceVariant,
+            color: selected ? AppColors.onNeon : scheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -2179,7 +2155,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                 children: [
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.auto_awesome_rounded,
                         size: 15,
                         color: AppColors.amber,
@@ -2207,8 +2183,8 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
               height: 46,
               child: FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.teal,
-                  foregroundColor: Colors.white,
+                  backgroundColor: AppColors.neon,
+                  foregroundColor: AppColors.onNeon,
                 ),
                 onPressed: () => _savePatch({
                   'heroes': {
@@ -2230,8 +2206,8 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
               height: 46,
               child: FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.teal,
-                  foregroundColor: Colors.white,
+                  backgroundColor: AppColors.neon,
+                  foregroundColor: AppColors.onNeon,
                 ),
                 onPressed: _pickHeroes,
                 child: const Text('Set tournament heroes'),
@@ -2254,7 +2230,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
             ),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.emoji_events_rounded,
                   color: AppColors.amber,
                   size: 22,
@@ -2431,8 +2407,8 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
             height: 46,
             child: FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.teal,
-                foregroundColor: Colors.white,
+                backgroundColor: AppColors.neon,
+                foregroundColor: AppColors.onNeon,
               ),
               onPressed: _addSponsor,
               child: const Text('ADD SPONSOR'),
@@ -2455,7 +2431,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
             ),
             child: Row(
               children: [
-                const Icon(Icons.campaign_rounded, color: AppColors.amber),
+                Icon(Icons.campaign_rounded, color: AppColors.amber),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -2656,49 +2632,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                 ),
               ),
               const SizedBox(height: 8),
-              if (kSupportPhone.trim().isNotEmpty)
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => _contactSupport(whatsApp: false),
-                        icon: const Icon(Icons.call_outlined, size: 15),
-                        label: const Text('Call', style: TextStyle(fontSize: 11)),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => _contactSupport(whatsApp: true),
-                        icon: const Icon(
-                          Icons.chat_bubble_outline_rounded,
-                          size: 15,
-                        ),
-                        label: const Text(
-                          'WhatsApp',
-                          style: TextStyle(fontSize: 11),
-                        ),
-                      ),
-                    ),
-                  ],
-                )
-              else
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Clipboard.setData(
-                        const ClipboardData(text: 'support@acticossportsandevents.com'),
-                      );
-                      _snack('Support email copied');
-                    },
-                    icon: const Icon(Icons.mail_outline_rounded, size: 15),
-                    label: const Text(
-                      'Copy support email',
-                      style: TextStyle(fontSize: 11),
-                    ),
-                  ),
-                ),
+              const SupportOptions(),
             ],
           ),
         ),
@@ -2745,8 +2679,8 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
               if (canCreate)
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.red,
-                    foregroundColor: Colors.white,
+                    backgroundColor: AppColors.neon,
+                    foregroundColor: AppColors.onNeon,
                     minimumSize: const Size(0, 38),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                   ),
@@ -2830,7 +2764,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (a['pinned'] == true)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(right: 6, top: 2),
                   child: Icon(Icons.push_pin_rounded, size: 15, color: AppColors.teal),
                 ),
@@ -2900,7 +2834,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                 Clipboard.setData(ClipboardData(text: attachment));
                 _snack('Attachment link copied');
               },
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(Icons.attach_file_rounded, size: 14, color: AppColors.teal),
@@ -2917,7 +2851,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
             const SizedBox(height: 8),
             Text(
               'Rejected: $rejection',
-              style: const TextStyle(fontSize: 11.5, color: AppColors.red),
+              style: TextStyle(fontSize: 11.5, color: AppColors.red),
             ),
           ],
           const SizedBox(height: 6),
@@ -2967,8 +2901,8 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(0, 34),
                       padding: const EdgeInsets.symmetric(horizontal: 12),
-                      backgroundColor: AppColors.teal,
-                      foregroundColor: Colors.white,
+                      backgroundColor: AppColors.neon,
+                      foregroundColor: AppColors.onNeon,
                     ),
                     onPressed: _collabBusy
                         ? null
@@ -3011,7 +2945,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                 if (canDelete)
                   TextButton(
                     onPressed: _collabBusy ? null : () => _deleteAnnouncement(a),
-                    child: const Text(
+                    child: Text(
                       'Delete',
                       style: TextStyle(fontSize: 11.5, color: AppColors.red),
                     ),
@@ -3147,8 +3081,8 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
             const Expanded(child: SectionHeader(title: 'Members & officials')),
             FilledButton.icon(
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.red,
-                foregroundColor: Colors.white,
+                backgroundColor: AppColors.neon,
+                foregroundColor: AppColors.onNeon,
                 minimumSize: const Size(0, 38),
                 padding: const EdgeInsets.symmetric(horizontal: 12),
               ),
@@ -3279,8 +3213,8 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                     if (_tournament.isDraft)
                       FilledButton(
                         style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.red,
-                          foregroundColor: Colors.white,
+                          backgroundColor: AppColors.neon,
+                          foregroundColor: AppColors.onNeon,
                           minimumSize: const Size(0, 38),
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                         ),
@@ -3291,8 +3225,8 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                         !_tournament.registrationOpen)
                       FilledButton(
                         style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.teal,
-                          foregroundColor: Colors.white,
+                          backgroundColor: AppColors.neon,
+                          foregroundColor: AppColors.onNeon,
                           minimumSize: const Size(0, 38),
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                         ),
@@ -3411,7 +3345,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
             const SizedBox(height: 5),
             Text(
               waitlistNote,
-              style: const TextStyle(fontSize: 11.5, color: AppColors.amber),
+              style: TextStyle(fontSize: 11.5, color: AppColors.amber),
             ),
           ],
           if (note.isNotEmpty) ...[
@@ -3653,7 +3587,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                 )
               : CircleAvatar(
                   radius: 30,
-                  backgroundColor: AppColors.teal.withValues(alpha: 0.2),
+                  backgroundColor: AppColors.neonSoft,
                   child: Text(
                     name.isEmpty ? '?' : name[0].toUpperCase(),
                     style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
@@ -3766,7 +3700,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                 ),
                 decoration: BoxDecoration(
                   color: _matchFilter == i
-                      ? AppColors.teal
+                      ? AppColors.neon
                       : scheme.surfaceContainer,
                   borderRadius: BorderRadius.circular(18),
                 ),
@@ -3776,7 +3710,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                     color: _matchFilter == i
-                        ? Colors.white
+                        ? AppColors.onNeon
                         : scheme.onSurfaceVariant,
                   ),
                 ),
@@ -3823,7 +3757,7 @@ class _TabStrip extends SliverPersistentHeaderDelegate {
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlaps) {
-    return Material(color: const Color(0xFF101214), child: tabBar);
+    return Material(color: AppColors.iosBg, child: tabBar);
   }
 
   @override

@@ -5,6 +5,7 @@ import '../data/friendly_error.dart';
 import '../data/message_api.dart';
 import '../state/unread.dart';
 import 'chat_screen.dart';
+import 'person_avatar.dart';
 import 'poll_while_visible.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -246,7 +247,7 @@ class _ConversationListState extends State<_ConversationList>
             today
                 ? DateFormat.jm().format(chat.lastMessageAt)
                 : chatDay(chat.lastMessageAt),
-            style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+            style: TextStyle(fontSize: 11, color: AppColors.textMuted),
           ),
         ],
       ),
@@ -296,16 +297,16 @@ class CountBadge extends StatelessWidget {
     constraints: const BoxConstraints(minWidth: 20),
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
     decoration: BoxDecoration(
-      color: AppColors.lime,
+      color: AppColors.neon,
       borderRadius: BorderRadius.circular(AppRadii.full),
     ),
     child: Text(
       count > 99 ? '99+' : '$count',
       textAlign: TextAlign.center,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 11,
         fontWeight: FontWeight.w800,
-        color: AppColors.onLimeVolt,
+        color: AppColors.onNeon,
       ),
     ),
   );

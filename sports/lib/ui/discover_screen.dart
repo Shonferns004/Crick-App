@@ -9,6 +9,7 @@ import '../state/app_state.dart';
 import 'connections_screen.dart';
 import 'discovery_settings_screen.dart';
 import 'groups_screen.dart';
+import 'person_avatar.dart';
 import 'share_sheet.dart';
 import 'skeletons.dart';
 import 'theme.dart';
@@ -262,7 +263,7 @@ class _ContactsTabState extends State<_ContactsTab>
             : await widget.api.contacts(token, numbers),
         header: ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-          leading: const Icon(Icons.share_rounded, color: AppColors.teal),
+          leading: Icon(Icons.share_rounded, color: AppColors.teal),
           title: const Text('Invite friends to ActiScore'),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: _invite,
@@ -634,9 +635,6 @@ class DiscoveryUserCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final initial = user.name.isEmpty
-        ? '?'
-        : user.name.substring(0, 1).toUpperCase();
     final meta = [
       if (user.role.isNotEmpty) user.role,
       if (user.teamName.isNotEmpty) user.teamName,
@@ -669,23 +667,10 @@ class DiscoveryUserCard extends StatelessWidget {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        CircleAvatar(
+                        PersonAvatar(
+                          name: user.name,
+                          url: user.avatarUrl,
                           radius: 25,
-                          backgroundColor: scheme.primary.withValues(
-                            alpha: 0.15,
-                          ),
-                          backgroundImage: user.avatarUrl.isEmpty
-                              ? null
-                              : NetworkImage(user.avatarUrl),
-                          child: user.avatarUrl.isEmpty
-                              ? Text(
-                                  initial,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w900,
-                                    color: scheme.primary,
-                                  ),
-                                )
-                              : null,
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -1157,9 +1142,6 @@ class _DiscoveryProfileScreenState extends State<DiscoveryProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final initial = _user.name.isEmpty
-        ? '?'
-        : _user.name.substring(0, 1).toUpperCase();
     return Scaffold(
       appBar: AppBar(
         title: const Text('Player profile'),
@@ -1195,22 +1177,10 @@ class _DiscoveryProfileScreenState extends State<DiscoveryProfileScreen> {
               children: [
                 Row(
                   children: [
-                    CircleAvatar(
+                    PersonAvatar(
+                      name: _user.name,
+                      url: _user.avatarUrl,
                       radius: 34,
-                      backgroundColor: scheme.primary.withValues(alpha: 0.15),
-                      backgroundImage: _user.avatarUrl.isEmpty
-                          ? null
-                          : NetworkImage(_user.avatarUrl),
-                      child: _user.avatarUrl.isEmpty
-                          ? Text(
-                              initial,
-                              style: TextStyle(
-                                fontSize: 24,
-                                fontWeight: FontWeight.w900,
-                                color: scheme.primary,
-                              ),
-                            )
-                          : null,
                     ),
                     const SizedBox(width: 14),
                     Expanded(

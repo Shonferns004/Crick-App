@@ -199,8 +199,14 @@ export function registerTeamAndTournamentRoutes(
     }
   }
 
+  async function addPlayer(row) {
+    const player = await store.createPlayer(row);
+    await store.addToFollowingSquads(row.team_id, player.id, row.created_at);
+    return player;
+  }
+
   async function addToSquad(team, userId, membershipId) {
-    const player = await store.createPlayer({
+    const player = await addPlayer({
       id: rid('pl'),
       name: (await store.findUserById(userId))?.name || 'Player',
       team_id: team.id,
@@ -214,6 +220,86 @@ export function registerTeamAndTournamentRoutes(
       membershipId,
       timestamp: now(),
     });
+  }
+
+  /** A link with which one person joins; the token is only in this answer. */
+  async function createInvitation(req, team, { role, phone = null, player = null, days = 7 }) {
+    const timestamp = now();
+    const token = randomBytes(24).toString('base64url');
+    // Only the newest link of a squad player works.
+    if (player) await store.revokePlayerInvitations(team.id, player.id, timestamp);
+    const row = await store.createTeamInvitation({
+      id: rid('inv'),
+      team_id: team.id,
+      phone_e164: phone,
+      role,
+      token_hash: sha256(token),
+      invited_by: req.user.sub,
+      expires_at: timestamp + days * 24 * 60 * 60 * 1000,
+      created_at: timestamp,
+      player_id: player?.id ?? null,
+    });
+    await audit(req, 'team.invitation_created', 'team', team.id, {
+      invitationId: row.id,
+      role,
+      playerId: player?.id ?? null,
+    });
+    return {
+      ...publicInvitation(row, timestamp),
+      token,
+      inviteUrl: `${publicBase}/invite/team/${token}`,
+    };
+  }
+
+  /** The captain and the person themself, as "Create your team" sends them. */
+  function readFirstPlayers(body = {}) {
+    const captain = body.captain == null ? null : {
+      id: clientId(body.captain.id),
+      name: validateString(body.captain.name, 'captain.name', { min: 1, max: 80 }),
+      phone: null,
+      canAddPlayers: body.captain.canAddPlayers !== false,
+    };
+    if (captain && body.captain.phone) {
+      captain.phone = normalizePhoneE164(body.captain.phone, env.WHATSAPP_COUNTRY_CODE || '91');
+      if (!captain.phone) throw ApiError.validation('Enter a valid phone number', { field: 'captain.phone' });
+    }
+    return { captain, me: body.me == null ? null : { playerId: clientId(body.me.playerId) } };
+  }
+
+  /**
+   * Puts them in the squad of a new team. The app chooses the ids, so the same
+   * request sent again adds nobody twice; the captain gets a fresh link then.
+   */
+  async function addFirstPlayers(req, team, { captain, me }) {
+    if (!captain && !me) return { team, captainInvite: null };
+    const user = await store.findUserById(req.user.sub);
+    const add = async (id, name) => {
+      const known = await store.getPlayer(id);
+      if (known && known.team_id !== team.id) throw ApiError.conflict('ID_IN_USE', 'Please try again.');
+      return known || addPlayer({ id, name, team_id: team.id, role: 'batter', created_at: now() });
+    };
+    const captainIsMe = Boolean(captain?.phone) && captain.phone === user?.phone_e164;
+    const captainPlayer = captain && (await add(captain.id, captain.name));
+    const myPlayer = captainIsMe ? captainPlayer : me && (await add(me.playerId, user?.name || 'Player'));
+    if (myPlayer) {
+      await store.linkTeamPlayer({
+        teamId: team.id,
+        playerId: myPlayer.id,
+        userId: req.user.sub,
+        membershipId: rid('tmem'),
+        timestamp: now(),
+      });
+    }
+    if (!captain) return { team, captainInvite: null };
+    const updated = (await store.setTeamCaptain(team.id, captainPlayer.id)) || team;
+    const joined = captainIsMe || (await store.listPlayerLinks(team.id, [captainPlayer.id])).length > 0;
+    if (!captain.phone || joined) return { team: updated, captainInvite: null };
+    const { inviteUrl } = await createInvitation(req, team, {
+      role: captain.canAddPlayers ? 'captain' : 'player',
+      phone: captain.phone,
+      player: captainPlayer,
+    });
+    return { team: updated, captainInvite: { name: captain.name, url: inviteUrl, canAddPlayers: captain.canAddPlayers } };
   }
 
   /** Accounts of these squad players. */
@@ -265,7 +351,7 @@ export function registerTeamAndTournamentRoutes(
       if (known) return res.json({ player: publicSquadPlayer(known), created: false });
       let row;
       try {
-        row = await store.createPlayer({
+        row = await addPlayer({
           id,
           name,
           team_id: team.id,
@@ -304,7 +390,7 @@ export function registerTeamAndTournamentRoutes(
     requireAuth,
     asyncRoute(async (req, res) => {
       const { team, player } = await loadSquadPlayer(req);
-      const entered = await store.listActiveRegistrationsOfPlayer(player.id);
+      const entered = (await store.listActiveRegistrationsOfPlayer(player.id)).filter((r) => !r.follows_team);
       if (entered.length) {
         throw ApiError.conflict(
           'PLAYER_IN_SQUAD',
@@ -361,7 +447,8 @@ export function registerTeamAndTournamentRoutes(
       if (body.playerId) {
         player = await store.getPlayer(String(body.playerId));
         if (!player || player.team_id !== team.id) throw ApiError.notFound('Player not found');
-        if (inviteRole !== 'player') {
+        // The team's captain may get the right to change the squad with it.
+        if (inviteRole !== 'player' && !(inviteRole === 'captain' && team.captain_player_id === player.id)) {
           throw ApiError.validation('A link for a squad player has the player role', { field: 'role' });
         }
         if ((await store.listPlayerLinks(team.id, [player.id])).length) {
@@ -369,33 +456,8 @@ export function registerTeamAndTournamentRoutes(
         }
       }
       const expiresInDays = validateInt(body.expiresInDays ?? 7, 'expiresInDays', { min: 1, max: 30 });
-      const timestamp = now();
-      const token = randomBytes(24).toString('base64url');
-      const expiresAt = timestamp + expiresInDays * 24 * 60 * 60 * 1000;
-      // Only the newest link of a squad player works.
-      if (player) await store.revokePlayerInvitations(team.id, player.id, timestamp);
-      const row = await store.createTeamInvitation({
-        id: rid('inv'),
-        team_id: team.id,
-        phone_e164: phone,
-        role: inviteRole,
-        token_hash: sha256(token),
-        invited_by: req.user.sub,
-        expires_at: expiresAt,
-        created_at: timestamp,
-        player_id: player?.id ?? null,
-      });
-      await audit(req, 'team.invitation_created', 'team', team.id, {
-        invitationId: row.id,
-        role: inviteRole,
-        playerId: player?.id ?? null,
-      });
       res.status(201).json({
-        invitation: {
-          ...publicInvitation(row, timestamp),
-          token,
-          inviteUrl: `${publicBase}/invite/team/${token}`,
-        },
+        invitation: await createInvitation(req, team, { role: inviteRole, phone, player, days: expiresInDays }),
       });
     }),
   );
@@ -558,9 +620,11 @@ export function registerTeamAndTournamentRoutes(
           if (member) role = member.role;
         }
         if (!role) continue;
+        const access = role === 'owner' ? null : await resolveTournamentAccess({ store, user: req.user, tournament: row });
         mine.push({
           ...managerTournament(row, { matchCount: Number(row.match_count || 0) }),
           membershipRole: role,
+          canAddTeams: row.state !== 'completed' && (!access || hasTournamentPermission(access, 'manage_registrations')),
         });
       }
       res.json({ items: mine });
@@ -854,7 +918,9 @@ export function registerTeamAndTournamentRoutes(
         : name.replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase().padEnd(3, 'X');
       const color = validateInt(body.color ?? 0x0b6b3a, 'color', { min: 0, max: 0xffffffff });
       const typed = Array.isArray(body.players) ? body.players : [];
-      if (typed.length < 2) {
+      // "Create your team" made the team just now: its players come later.
+      const existing = body.existingTeam === true;
+      if (typed.length < 2 && !existing) {
         throw ApiError.validation('Add at least 2 players', { field: 'players' });
       }
       if (typed.length > 30) {
@@ -871,6 +937,7 @@ export function registerTeamAndTournamentRoutes(
       if (known && known.owner_user_id !== req.user.sub) {
         throw ApiError.conflict('ID_IN_USE', 'Please try again.');
       }
+      if (existing && !known) throw ApiError.notFound('Team not found');
       if (known) {
         const entered = await store.findActiveTournamentRegistration(tournament.id, known.id);
         if (entered) {
@@ -941,6 +1008,7 @@ export function registerTeamAndTournamentRoutes(
           note: 'Added by the organiser',
           created_at: timestamp,
           completed_at: timestamp,
+          follows_team: existing,
         },
         playerIds,
       );
@@ -1305,5 +1373,5 @@ export function registerTeamAndTournamentRoutes(
     }),
   );
 
-  return { teamRole };
+  return { teamRole, readFirstPlayers, addFirstPlayers };
 }

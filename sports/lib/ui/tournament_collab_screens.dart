@@ -57,7 +57,7 @@ String permissionLabel(String key) => switch (key) {
   'manage_members' => 'Invite / manage members',
   'manage_registrations' => 'Review registrations',
   'manage_teams' => 'Manage teams & players',
-  'manage_fixtures' => 'Manage fixtures',
+  'manage_fixtures' => 'Manage fixtures and live video',
   'manage_rules' => 'Manage points rules',
   'manage_announcements' => 'Create & publish announcements',
   'approve_announcements' => 'Approve announcements',
@@ -249,7 +249,7 @@ class _TournamentMembersScreenState extends State<TournamentMembersScreen> {
               style: const TextStyle(fontSize: 12.5, height: 1.4),
             ),
             const SizedBox(height: 10),
-            SelectableText(link, style: const TextStyle(fontSize: 11.5, color: AppColors.teal)),
+            SelectableText(link, style: TextStyle(fontSize: 11.5, color: AppColors.teal)),
           ],
         ),
         actions: [
@@ -437,8 +437,8 @@ class _TournamentMembersScreenState extends State<TournamentMembersScreen> {
                           width: double.infinity,
                           child: FilledButton.icon(
                             style: FilledButton.styleFrom(
-                              backgroundColor: AppColors.red,
-                              foregroundColor: Colors.white,
+                              backgroundColor: AppColors.neon,
+                              foregroundColor: AppColors.onNeon,
                             ),
                             onPressed: _busy ? null : _invite,
                             icon: const Icon(Icons.person_add_alt_1_rounded),
@@ -498,7 +498,7 @@ class _TournamentMembersScreenState extends State<TournamentMembersScreen> {
         children: [
           CircleAvatar(
             radius: 19,
-            backgroundColor: AppColors.teal.withValues(alpha: 0.18),
+            backgroundColor: AppColors.neonSoft,
             child: Text(
               name.isNotEmpty ? name.substring(0, 1).toUpperCase() : '?',
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
@@ -689,8 +689,8 @@ class _InviteSheetState extends State<_InviteSheet> {
               width: double.infinity,
               child: FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.red,
-                  foregroundColor: Colors.white,
+                  backgroundColor: AppColors.neon,
+                  foregroundColor: AppColors.onNeon,
                 ),
                 onPressed: _submit,
                 child: const Text('Create invitation'),
@@ -774,8 +774,8 @@ class _EditMemberSheetState extends State<_EditMemberSheet> {
               width: double.infinity,
               child: FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.red,
-                  foregroundColor: Colors.white,
+                  backgroundColor: AppColors.neon,
+                  foregroundColor: AppColors.onNeon,
                 ),
                 onPressed: () => Navigator.pop(context, {
                   'role': _role,
@@ -1079,7 +1079,7 @@ class _AnnouncementComposerSheetState extends State<_AnnouncementComposerSheet> 
             ],
             if (_error != null) ...[
               const SizedBox(height: 8),
-              Text(_error!, style: const TextStyle(fontSize: 12, color: AppColors.red)),
+              Text(_error!, style: TextStyle(fontSize: 12, color: AppColors.red)),
             ],
             const SizedBox(height: 12),
             SizedBox(
@@ -1087,8 +1087,8 @@ class _AnnouncementComposerSheetState extends State<_AnnouncementComposerSheet> 
               width: double.infinity,
               child: FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.red,
-                  foregroundColor: Colors.white,
+                  backgroundColor: AppColors.neon,
+                  foregroundColor: AppColors.onNeon,
                 ),
                 onPressed: _saving ? null : _save,
                 child: Text(
@@ -1253,7 +1253,7 @@ class _TournamentInvitationAcceptScreenState extends State<TournamentInvitationA
               : Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.verified_rounded, size: 52, color: AppColors.green),
+                    Icon(Icons.verified_rounded, size: 52, color: AppColors.green),
                     const SizedBox(height: 12),
                     Text(
                       player.isEmpty ? 'Invitation accepted' : 'You are registered',

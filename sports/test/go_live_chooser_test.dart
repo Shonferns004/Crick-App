@@ -33,7 +33,7 @@ Future<void> _pumpLauncher(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('Go live offers phone and OBS', (tester) async {
+  testWidgets('Go live offers phone, camera and capture', (tester) async {
     await _pumpLauncher(tester);
 
     await tester.tap(find.text('open'));
@@ -41,8 +41,17 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Record with overlay'), findsOneWidget);
-    expect(find.text('Go live with OBS'), findsOneWidget);
+    expect(find.text('How do you plan to live stream?'), findsOneWidget);
+    expect(find.text('Via Mobile Phone'), findsOneWidget);
+    expect(find.text('Via Professional Camera'), findsOneWidget);
+    await tester.ensureVisible(find.text('Via Capture', skipOffstage: false));
+    await tester.pump();
+    await tester.tap(find.text('Via Capture'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.takeException(), isNull);
+    expect(find.text('Features that matter'), findsOneWidget);
+    expect(find.text('Start streaming'), findsOneWidget);
   });
 
   testWidgets('OBS option opens the OBS operator screen', (tester) async {
@@ -52,7 +61,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    await tester.tap(find.text('Go live with OBS'));
+    await tester.tap(find.text('Via Professional Camera'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('ActiScore Ticker'), findsOneWidget);
+
+    await tester.tap(find.text('Start streaming'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(seconds: 2));
@@ -69,7 +83,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    await tester.tap(find.text('Record with overlay'));
+    await tester.tap(find.text('Via Mobile Phone'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Your guide to going live'), findsOneWidget);
+
+    await tester.tap(find.text('Record video'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(seconds: 2));

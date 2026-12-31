@@ -41,6 +41,10 @@ class PhotoFiles {
   Future<void> thumbnail(String source, String target) =>
       _write(source, target, _thumbShortSide, 72);
 
+  /// Writes a profile photo to [target].
+  Future<void> portrait(String source, String target) =>
+      _write(source, target, 720, 82);
+
   static Future<void> _write(
     String source,
     String target,

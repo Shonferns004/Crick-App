@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'api_client.dart';
+import 'contact_player.dart';
 import 'models.dart';
 import 'session_store.dart';
 import 'team_access.dart';
@@ -344,6 +345,8 @@ class CricketRepository {
       'name': team.name,
       'shortName': team.shortName,
       'color': team.colorValue,
+      'city': team.city,
+      'logoUrl': team.logoUrl,
     };
     if (_teams.containsKey(team.id)) {
       await _client.v1('PATCH', '/teams/${team.id}', fields);
@@ -352,6 +355,46 @@ class CricketRepository {
       TeamAccess.update(team.id, 'owner');
     }
     _teams[team.id] = team;
+  }
+
+  /// "Create your team": the team, its captain and, with [myPlayerId], the
+  /// person themself. Asking again with the same ids adds nothing twice.
+  /// Answers the captain's invitation link when they still have to join.
+  Future<String?> createTeam(
+    Team team, {
+    ContactPlayer? captain,
+    bool captainMayAdd = true,
+    String? myPlayerId,
+  }) async {
+    final reply = await _client.v1('POST', '/teams', {
+      'id': team.id,
+      'name': team.name,
+      'shortName': team.shortName,
+      'color': team.colorValue,
+      'city': team.city,
+      'logoUrl': team.logoUrl,
+      if (captain != null)
+        'captain': {
+          'id': captain.id,
+          'name': captain.name,
+          if (captain.phone != null) 'phone': captain.phone,
+          'canAddPlayers': captainMayAdd,
+        },
+      if (myPlayerId != null) 'me': {'playerId': myPlayerId},
+    });
+    TeamAccess.update(team.id, 'owner');
+    _teams[team.id] = team.copyWith(captainId: () => captain?.id);
+    // The squad with the names the server gave it.
+    await refresh();
+    final invite = reply['captainInvite'];
+    return invite is Map ? invite['url']?.toString() : null;
+  }
+
+  Future<void> setTeamCaptain(Team team, String? playerId) async {
+    await _client.v1('PATCH', '/teams/${team.id}', {
+      'captainPlayerId': playerId,
+    });
+    _teams[team.id] = team.copyWith(captainId: () => playerId);
   }
 
   Future<void> deleteTeam(String id) async {

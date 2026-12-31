@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../data/community_api.dart';
 import '../data/friendly_error.dart';
 import '../data/message_api.dart';
+import '../data/player_api.dart';
 import 'dispose_on_close.dart';
 import 'theme.dart';
 
@@ -41,6 +42,21 @@ Future<Conversation?> askPlace(
   send: (_, text, clientId) => api.askPlace(place.id, text, clientId),
 );
 
+/// Writes to the player called [name]; [send] is given the text and its id.
+Future<Conversation?> askPlayer(
+  BuildContext context,
+  String name,
+  Future<Conversation> Function(String text, String clientId) send,
+) => _show(
+  context,
+  title: 'Message $name',
+  suggestions: const [
+    'Do you want to play with our team?',
+    'Can our teams play a match?',
+  ],
+  send: (_, text, clientId) => send(text, clientId),
+);
+
 /// After a "no" and the waiting time: the same person or place once more.
 Future<Conversation?> askInCommunityAgain(
   BuildContext context,
@@ -51,6 +67,14 @@ Future<Conversation?> askInCommunityAgain(
   if (chat.about!.startsWith(placeKey)) {
     final found = await api.place(chat.about!.substring(placeKey.length));
     return context.mounted ? askPlace(context, found.place, api: api) : null;
+  }
+  if (chat.about == 'player') {
+    return askPlayer(
+      context,
+      chat.otherName,
+      (text, clientId) =>
+          const PlayerApi().messageAccount(chat.otherId, text, clientId),
+    );
   }
   final found = await api.person(chat.otherId);
   return context.mounted ? askPersonFor(context, found.person, api: api) : null;
@@ -143,7 +167,7 @@ class _RequestSheetState extends State<_RequestSheet> {
     if (note.isEmpty && _date == null) {
       setState(
         () => _error = widget.roles.isEmpty
-            ? 'Write your question first.'
+            ? 'Write your message first.'
             : 'Choose a date or write a message first.',
       );
       return;
@@ -246,7 +270,7 @@ class _RequestSheetState extends State<_RequestSheet> {
               textCapitalization: TextCapitalization.sentences,
               decoration: InputDecoration(
                 hintText: widget.roles.isEmpty
-                    ? 'Your question'
+                    ? 'Your message'
                     : 'Message: overs, timing, fees…',
                 errorText: _error,
                 errorMaxLines: 3,

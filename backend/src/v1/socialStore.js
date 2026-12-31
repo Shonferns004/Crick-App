@@ -313,6 +313,7 @@ export function createSocialStore(db) {
              FROM unnest($1::text[], $2::text[], $3::int[], $4::text[]) AS v(kind, entity_id, day, viewer_key)
             WHERE (v.kind = 'tournament' AND EXISTS (SELECT 1 FROM tournaments t WHERE t.id = v.entity_id))
                OR (v.kind = 'match' AND EXISTS (SELECT 1 FROM matches m WHERE m.id = v.entity_id))
+               OR (v.kind = 'player' AND EXISTS (SELECT 1 FROM players p WHERE p.id = v.entity_id))
            ON CONFLICT DO NOTHING RETURNING kind, entity_id, day
          )
          INSERT INTO page_view_days AS d (kind, entity_id, day, views)

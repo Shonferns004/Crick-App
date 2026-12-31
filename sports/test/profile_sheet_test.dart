@@ -30,17 +30,19 @@ void main() {
       "What's New",
       'Your Cricket Profile',
       'My Performance',
-      'ActiScore Store',
       'Leaderboards',
       'Awards',
-      'Associations',
-      'Clubs',
+      'Teams',
       'Appearance',
       'Support',
       'Others',
       'Account Settings',
     ]) {
       expect(find.text(label), findsWidgets, reason: '$label missing');
+    }
+    // Nothing stands behind these yet.
+    for (final label in ['ActiScore Store', 'Associations']) {
+      expect(find.text(label), findsNothing, reason: label);
     }
   });
 }

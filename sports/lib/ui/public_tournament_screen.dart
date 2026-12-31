@@ -507,7 +507,7 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+          Text(label, style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
           const SizedBox(height: 2),
           Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
         ],
@@ -561,7 +561,7 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
           const SizedBox(height: 4),
           Text(
             [t['city'], t['ground']].where((v) => v != null && v.toString().trim().isNotEmpty).join(' · '),
-            style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
+            style: TextStyle(fontSize: 13, color: AppColors.textMuted),
           ),
           const SizedBox(height: 14),
           Wrap(
@@ -585,7 +585,7 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
           ),
           if (t['state'] == 'draft') ...[
             const SizedBox(height: 10),
-            const Text('Draft — not visible publicly in production.', style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
+            Text('Draft — not visible publicly in production.', style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
           ],
         ],
       ),
@@ -621,7 +621,7 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
 
   Widget _publicTeamsList() {
     if (_publicTeams.isEmpty) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.all(20),
         child: Text(
           'No approved teams yet. Teams appear here after the organiser approves their registration.',
@@ -657,7 +657,7 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
                     ),
                     Text(
                       '${(entry['roster'] as List?)?.length ?? 0} players',
-                      style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                      style: TextStyle(fontSize: 11, color: AppColors.textMuted),
                     ),
                   ],
                 ),
@@ -691,7 +691,7 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
 
   Widget _announcementsList() {
     if (_announcements.isEmpty) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.all(20),
         child: Text(
           'No announcements published yet.',
@@ -726,7 +726,7 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
                 Row(
                   children: [
                     if (item['pinned'] == true)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.only(right: 6),
                         child: Icon(Icons.push_pin_rounded, size: 15, color: AppColors.teal),
                       ),
@@ -745,7 +745,7 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
                     if ((item['publishedAt'] as num?) != null)
                       _date((item['publishedAt'] as num).toInt()),
                   ].join(' · '),
-                  style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                  style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -844,7 +844,7 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
           ),
           child: Text(
             _submittedText(entry),
-            style: const TextStyle(fontSize: 12.5, color: AppColors.onResultTealContainer),
+            style: TextStyle(fontSize: 12.5, color: AppColors.onResultTealContainer),
           ),
         ),
       );
@@ -932,7 +932,7 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
               Expanded(
                 child: Text(
                   _squadHint,
-                  style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                  style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                 ),
               ),
             ],
@@ -956,7 +956,7 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
                 title: Text(player['name']?.toString() ?? 'Player'),
                 secondary: Text(
                   playerRoleLabel(player['role']),
-                  style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                  style: TextStyle(fontSize: 11, color: AppColors.textMuted),
                 ),
               ),
             ),
@@ -1002,7 +1002,7 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
             label: const Text('Add from contacts'),
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Every player needs their own ActiScore account. After you submit, you get a link for each player who has not registered yet.',
             style: TextStyle(fontSize: 11.5, height: 1.4, color: AppColors.textMuted),
           ),
@@ -1022,7 +1022,7 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
     if (_regError != null) {
       children.addAll([
         const SizedBox(height: 8),
-        Text(_regError!, style: const TextStyle(fontSize: 12, color: AppColors.red)),
+        Text(_regError!, style: TextStyle(fontSize: 12, color: AppColors.red)),
         if (_alreadyRegistered) _statusButton('View registration'),
       ]);
     }
@@ -1039,7 +1039,7 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
 
   Widget _fixturesList() {
     if (_fixtures.isEmpty) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.all(20),
         child: Text(
           'No fixtures published yet.',
@@ -1056,7 +1056,7 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
 
   Widget _rulesCard() {
     if (_rules.isEmpty) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.all(20),
         child: Text(
           'Standard points rules apply: Win 2 pts · Tie 1 pt · No result 1 pt · Loss 0 pts.',
@@ -1088,11 +1088,11 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted)),
+            Text(label, style: TextStyle(fontSize: 10.5, color: AppColors.textMuted)),
             const SizedBox(height: 4),
             Text(
               value,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.teal),
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.teal),
             ),
           ],
         ),
@@ -1117,7 +1117,7 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 4),
-              const Text(
+              Text(
                 'Points awarded in the tournament points table.',
                 style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
               ),
@@ -1142,14 +1142,14 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
                   bonusMatches.isEmpty
                       ? 'The organiser has not chosen a bonus match yet.'
                       : 'Bonus matches: ${bonusMatches.join(', ')}',
-                  style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                  style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                 ),
               ],
               if (order.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text(
                   'Tie-break order: ${order.map((e) => e.toString().replaceAll('_', ' ')).join(' → ')}',
-                  style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                  style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                 ),
               ],
             ],
@@ -1161,7 +1161,7 @@ class _PublicTournamentScreenState extends State<PublicTournamentScreen> {
 
   Widget _standingsTable() {
     if (_standings.isEmpty) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.all(20),
         child: Text(
           'Standings appear once fixtures are published and played.',

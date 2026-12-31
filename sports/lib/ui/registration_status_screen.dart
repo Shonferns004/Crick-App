@@ -332,7 +332,7 @@ class _RegistrationStatusScreenState extends State<RegistrationStatusScreen> {
                   approved
                       ? 'Your team is approved, so a new player must register first. Copy their link, then add them here once they have joined.'
                       : 'If the player has not registered yet, your team waits until they do.',
-                  style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                  style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                 ),
                 const SizedBox(height: 10),
                 for (final player in others)

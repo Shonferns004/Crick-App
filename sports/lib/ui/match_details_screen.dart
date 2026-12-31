@@ -17,6 +17,7 @@ import 'scoring_screen.dart';
 import 'squad_sheet.dart';
 import 'staggered.dart';
 import 'start_match_shared.dart';
+import 'theme.dart';
 
 class MatchDetailsScreen extends StatefulWidget {
   const MatchDetailsScreen({
@@ -220,7 +221,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
                         ),
                       ),
                       const SizedBox(height: 3),
-                      const Text(
+                      Text(
                         'The selected official will get the match details on WhatsApp.',
                         style: TextStyle(fontSize: 11.5, color: flowMuted),
                       ),
@@ -236,7 +237,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.badge_outlined,
                                   size: 36,
                                   color: flowMuted,
@@ -250,7 +251,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 4),
-                                const Text(
+                                Text(
                                   'Add the first official and they will be saved for future matches.',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
@@ -304,13 +305,13 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
                               ),
                               subtitle: Text(
                                 '${MatchOfficialRole.fromCode(official.role).label} · ${official.phone}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 10.5,
                                   color: flowMuted,
                                 ),
                               ),
                               trailing: selected
-                                  ? const Icon(
+                                  ? Icon(
                                       Icons.check_circle_rounded,
                                       color: flowTeal,
                                       size: 21,
@@ -401,7 +402,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
       child: Column(
         children: [
           if (_officialsLoading)
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(14, 10, 14, 10),
               child: Row(
                 children: [
@@ -523,7 +524,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     'Overs in the first fielding restriction.',
                     style: TextStyle(fontSize: 12, color: flowMuted),
                   ),
@@ -783,7 +784,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (_loading)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.all(22),
                 child: Center(
                   child: SizedBox(
@@ -810,7 +811,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
           onBack: widget.onBack,
         ),
         body: _loading
-            ? const Center(
+            ? Center(
                 child: SizedBox(
                   width: 22,
                   height: 22,
@@ -945,7 +946,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
             children: [
               const FlowSectionTitle('Match officials'),
               const SizedBox(height: 4),
-              const Text(
+              Text(
                 'Selected officials get a WhatsApp message with the match details.',
                 style: TextStyle(fontSize: 11, color: flowMuted),
               ),
@@ -1062,10 +1063,10 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: flowTeal.withValues(alpha: 0.14),
+                        color: AppColors.neonSoft,
                         borderRadius: BorderRadius.circular(6),
                       ),
-                      child: const Text(
+                      child: Text(
                         'PRO',
                         style: TextStyle(
                           fontSize: 8.5,
@@ -1078,7 +1079,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
                   ],
                 ),
                 const SizedBox(height: 4),
-                const Text(
+                Text(
                   'The OBS operator will receive only the selected theme link.',
                   style: TextStyle(fontSize: 11, color: flowMuted),
                 ),
@@ -1108,7 +1109,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen> {
                 ),
                 if (_overlayLoading) ...[
                   const SizedBox(height: 10),
-                  const Row(
+                  Row(
                     children: [
                       SizedBox(
                         width: 13,
@@ -1306,14 +1307,14 @@ class _OfficialRoleRow extends StatelessWidget {
                 IconButton(
                   tooltip: 'Clear ${role.label}',
                   onPressed: onClear,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.close_rounded,
                     size: 17,
                     color: flowMuted,
                   ),
                 )
               else
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
                   size: 19,
                   color: flowMuted,
@@ -1371,7 +1372,7 @@ class _OfficialFormSheetState extends State<_OfficialFormSheet> {
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 4),
-            const Text(
+            Text(
               'Saved once and available for every upcoming match.',
               style: TextStyle(fontSize: 12, color: flowMuted),
             ),
@@ -1430,7 +1431,7 @@ class _StepperButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: flowSurfaceHigh,
-      shape: const CircleBorder(side: BorderSide(color: flowLine)),
+      shape: CircleBorder(side: BorderSide(color: flowLine)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -1486,7 +1487,7 @@ class _TossSheetState extends State<_TossSheet> {
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 4),
-            const Text(
+            Text(
               'Who won the toss and what did they choose?',
               style: TextStyle(fontSize: 12, color: flowMuted),
             ),
@@ -1574,7 +1575,7 @@ class _TossTeamCard extends StatelessWidget {
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
         decoration: BoxDecoration(
-          color: selected ? flowTeal.withValues(alpha: 0.10) : flowSurface,
+          color: selected ? AppColors.neonSoft : flowSurface,
           borderRadius: BorderRadius.circular(13),
           border: Border.all(
             color: selected ? flowTeal : flowLine,
@@ -1602,7 +1603,7 @@ class _TossTeamCard extends StatelessWidget {
               width: 20,
               height: 20,
               decoration: BoxDecoration(
-                color: selected ? flowTeal : Colors.transparent,
+                color: selected ? AppColors.neon : Colors.transparent,
                 shape: BoxShape.circle,
                 border: Border.all(
                   color: selected ? flowTeal : flowMuted,
@@ -1610,10 +1611,10 @@ class _TossTeamCard extends StatelessWidget {
                 ),
               ),
               child: selected
-                  ? const Icon(
+                  ? Icon(
                       Icons.check_rounded,
                       size: 13,
-                      color: Colors.white,
+                      color: AppColors.onNeon,
                     )
                   : null,
             ),

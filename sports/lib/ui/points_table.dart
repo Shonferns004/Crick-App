@@ -243,7 +243,7 @@ class _PointsTableState extends State<PointsTable> {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => _explainNrr(context),
-            child: const Padding(
+            child: Padding(
               padding: EdgeInsets.symmetric(horizontal: 12, vertical: 13),
               child: Row(
                 children: [

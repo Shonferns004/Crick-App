@@ -201,7 +201,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   Widget _header() {
     final state = AppScope.of(context);
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.iosCard,
         borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
       ),
@@ -225,6 +225,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   else
                     ProfileHeaderButton(
                       name: state.userName,
+                      url: state.avatarUrl,
                       onTap: () => _open(const ProfileScreen()),
                     ),
                   const Spacer(),
@@ -235,14 +236,14 @@ class _CommunityScreenState extends State<CommunityScreen> {
                     onTap: () => _open(const SearchScreen()),
                   ),
                   if (state.isLoggedIn)
-                    const MessagesHeaderButton(
+                    MessagesHeaderButton(
                       background: AppColors.iosCardElevated,
                     ),
                   RoundHeaderButton(
                     icon: Icons.add_rounded,
                     label: 'Add',
-                    background: AppColors.teal,
-                    foreground: AppColors.iosBg,
+                    background: AppColors.neon,
+                    foreground: AppColors.onNeon,
                     outlined: false,
                     onTap: _create,
                   ),
@@ -337,7 +338,7 @@ class _Tile extends StatelessWidget {
     color: AppColors.iosCard,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(16),
-      side: const BorderSide(color: AppColors.iosHairline),
+      side: BorderSide(color: AppColors.iosHairline),
     ),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
@@ -349,7 +350,7 @@ class _Tile extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(category.icon, size: 30, color: AppColors.textPrimary),
+              Icon(category.icon, size: 30, color: AppColors.limeVolt),
               const SizedBox(height: 10),
               Text(
                 category.title,

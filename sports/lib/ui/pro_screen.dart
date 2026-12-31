@@ -89,10 +89,10 @@ class ProScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
+              gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0x33C8F92E), AppColors.iosCard, AppColors.iosCard],
+                colors: [AppColors.neonSoft, AppColors.iosCard, AppColors.iosCard],
               ),
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: AppColors.limeVolt.withValues(alpha: 0.45)),
@@ -105,13 +105,13 @@ class ProScreen extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
-                        color: AppColors.limeVolt,
+                        color: AppColors.neon,
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
                         'PRO',
                         style: AppText.labelSm.copyWith(
-                          color: AppColors.onLimeVolt,
+                          color: AppColors.onNeon,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -141,8 +141,8 @@ class ProScreen extends StatelessWidget {
                     width: double.infinity,
                     child: FilledButton.icon(
                       style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.limeVolt,
-                        foregroundColor: AppColors.onLimeVolt,
+                        backgroundColor: AppColors.neon,
+                        foregroundColor: AppColors.onNeon,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
@@ -203,7 +203,7 @@ class ProScreen extends StatelessWidget {
                     width: 38,
                     height: 38,
                     decoration: BoxDecoration(
-                      color: AppColors.limeVolt.withValues(alpha: 0.14),
+                      color: AppColors.neonSoft,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(feature.icon, size: 19, color: AppColors.limeVolt),

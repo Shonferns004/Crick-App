@@ -371,9 +371,9 @@ class _TeamPickerScreenState extends State<TeamPickerScreen> {
   Widget _header(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.iosBg,
-        border: Border(bottom: BorderSide(color: Color(0x6638383A))),
+        border: Border(bottom: BorderSide(color: AppColors.iosHairline.withValues(alpha: 0.4))),
       ),
       child: Column(
         children: [
@@ -416,7 +416,7 @@ class _TeamPickerScreenState extends State<TeamPickerScreen> {
       final selected = _tab == value;
       return Expanded(
         child: Material(
-          color: selected ? AppColors.limeVolt : Colors.transparent,
+          color: selected ? AppColors.neon : Colors.transparent,
           borderRadius: BorderRadius.circular(AppRadii.lg),
           child: InkWell(
             borderRadius: BorderRadius.circular(AppRadii.lg),
@@ -429,7 +429,7 @@ class _TeamPickerScreenState extends State<TeamPickerScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppText.labelLg.copyWith(
-                  color: selected ? AppColors.onLimeVolt : AppColors.textMuted,
+                  color: selected ? AppColors.onNeon : AppColors.textMuted,
                 ),
               ),
             ),
@@ -469,7 +469,7 @@ class _TeamPickerScreenState extends State<TeamPickerScreen> {
         fillColor: AppColors.iosCard,
         hintText: _tab == 1 ? 'Search opponents' : 'Search your teams',
         hintStyle: AppText.bodyMd.copyWith(color: AppColors.textMuted),
-        prefixIcon: const Icon(
+        prefixIcon: Icon(
           Icons.search_rounded,
           size: 20,
           color: AppColors.textMuted,
@@ -502,12 +502,12 @@ class _TeamPickerScreenState extends State<TeamPickerScreen> {
     if (_tab == 2) {
       return Container(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: AppColors.iosBg,
-          border: Border(top: BorderSide(color: Color(0x6638383A))),
+          border: Border(top: BorderSide(color: AppColors.iosHairline.withValues(alpha: 0.4))),
         ),
         child: Material(
-          color: AppColors.limeVolt,
+          color: AppColors.neon,
           borderRadius: BorderRadius.circular(AppRadii.full),
           child: InkWell(
             borderRadius: BorderRadius.circular(AppRadii.full),
@@ -524,18 +524,18 @@ class _TeamPickerScreenState extends State<TeamPickerScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
               child: Center(
                 child: _saving
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 20,
                         height: 20,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: AppColors.onLimeVolt,
+                          color: AppColors.onNeon,
                         ),
                       )
                     : Text(
                         'Add team',
                         style: AppText.titleMd.copyWith(
-                          color: AppColors.onLimeVolt,
+                          color: AppColors.onNeon,
                         ),
                       ),
               ),
@@ -565,7 +565,7 @@ class _TeamPickerScreenState extends State<TeamPickerScreen> {
       return _buildAddForm();
     }
     if (_loading) {
-      return const Center(
+      return Center(
         child: SizedBox(
           width: 22,
           height: 22,
@@ -702,7 +702,7 @@ class _TeamPickerScreenState extends State<TeamPickerScreen> {
     return SizedBox(
       width: double.infinity,
       child: Material(
-        color: filled ? AppColors.limeVolt : AppColors.iosCard,
+        color: filled ? AppColors.neon : AppColors.iosCard,
         borderRadius: BorderRadius.circular(AppRadii.full),
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadii.full),
@@ -722,14 +722,14 @@ class _TeamPickerScreenState extends State<TeamPickerScreen> {
                 Icon(
                   icon,
                   size: 17,
-                  color: filled ? AppColors.onLimeVolt : AppColors.limeVolt,
+                  color: filled ? AppColors.onNeon : AppColors.limeVolt,
                 ),
                 const SizedBox(width: 8),
                 Text(
                   label,
                   style: AppText.titleMd.copyWith(
                     color: filled
-                        ? AppColors.onLimeVolt
+                        ? AppColors.onNeon
                         : AppColors.textPrimary,
                   ),
                 ),
@@ -799,15 +799,15 @@ class _TeamPickerScreenState extends State<TeamPickerScreen> {
             ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadii.xl),
-              borderSide: const BorderSide(color: AppColors.iosHairline),
+              borderSide: BorderSide(color: AppColors.iosHairline),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadii.xl),
-              borderSide: const BorderSide(color: AppColors.iosHairline),
+              borderSide: BorderSide(color: AppColors.iosHairline),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadii.xl),
-              borderSide: const BorderSide(color: AppColors.limeVolt),
+              borderSide: BorderSide(color: AppColors.limeVolt),
             ),
           ),
         ),
@@ -839,7 +839,7 @@ class _TeamPickerScreenState extends State<TeamPickerScreen> {
                   style: AppText.bodyMd.copyWith(color: AppColors.textPrimary),
                 ),
                 const SizedBox(width: 4),
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
                   size: 17,
                   color: AppColors.textMuted,
@@ -861,7 +861,7 @@ class _TeamPickerScreenState extends State<TeamPickerScreen> {
                   width: 24,
                   height: 24,
                   decoration: BoxDecoration(
-                    color: _addSelf ? AppColors.limeVolt : AppColors.iosCard,
+                    color: _addSelf ? AppColors.neon : AppColors.iosCard,
                     borderRadius: BorderRadius.circular(AppRadii.sm),
                     border: Border.all(
                       color: _addSelf
@@ -871,10 +871,10 @@ class _TeamPickerScreenState extends State<TeamPickerScreen> {
                     ),
                   ),
                   child: _addSelf
-                      ? const Icon(
+                      ? Icon(
                           Icons.check_rounded,
                           size: 15,
-                          color: AppColors.onLimeVolt,
+                          color: AppColors.onNeon,
                         )
                       : null,
                 ),
@@ -902,7 +902,7 @@ class _TeamPickerScreenState extends State<TeamPickerScreen> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(top: 4),
                 child: Icon(
                   Icons.info_outline_rounded,
@@ -989,7 +989,7 @@ class _TeamRow extends StatelessWidget {
     ].join(' · ');
     final brightness =
         0.299 * team.color.r + 0.587 * team.color.g + 0.114 * team.color.b;
-    final onBadge = brightness > 0.55 ? AppColors.iosBg : AppColors.textPrimary;
+    final onBadge = brightness > 0.55 ? const Color(0xFF0B0B0D) : Colors.white;
     final initials = (team.shortName.isEmpty ? team.name : team.shortName)
         .toUpperCase();
 

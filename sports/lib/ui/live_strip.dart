@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../data/api_client.dart';
 import '../state/app_state.dart';
+import 'live_videos.dart';
+import 'match_center_screen.dart';
+import 'match_video_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -101,17 +104,20 @@ class _LiveStripState extends State<LiveStrip> {
           ),
           SizedBox(
             height: 74,
-            child: ListView.separated(
+            child: LiveVideosBuilder(builder: (context, videos) => ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: _matches.length,
               separatorBuilder: (_, __) => const SizedBox(width: 8),
               itemBuilder: (context, i) {
                 final m = _matches[i];
+                final video = videos[m.matchId];
                 return InkWell(
                   borderRadius: BorderRadius.circular(12),
                   onTap: () {
                     if (widget.onTap != null) {
                       widget.onTap!(m);
+                    } else if (video != null) {
+                      openMatchVideo(context, video);
                     } else {
                       showModalBottomSheet<void>(
                         context: context,
@@ -143,7 +149,7 @@ class _LiveStripState extends State<LiveStrip> {
                             Container(
                               width: 6,
                               height: 6,
-                              decoration: const BoxDecoration(
+                              decoration: BoxDecoration(
                                 color: AppColors.red,
                                 shape: BoxShape.circle,
                               ),
@@ -160,6 +166,10 @@ class _LiveStripState extends State<LiveStrip> {
                                 ),
                               ),
                             ),
+                            if (video != null) ...const [
+                              SizedBox(width: 6),
+                              VideoTag(),
+                            ],
                           ],
                         ),
                         Row(
@@ -196,7 +206,7 @@ class _LiveStripState extends State<LiveStrip> {
                   ),
                 );
               },
-            ),
+            )),
           ),
         ],
       ),
@@ -249,13 +259,22 @@ class _RemoteMatchSheet extends StatelessWidget {
             style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 18),
-          Text(
-            'Updated ball by ball. Open the Cricket tab to score a match yourself.',
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.4,
-              color: scheme.onSurfaceVariant,
-            ),
+          // The video may begin while this is open.
+          WatchLiveButton(
+            matchId: match.matchId,
+            padding: const EdgeInsets.only(bottom: 8),
+          ),
+          OutlinedButton.icon(
+            onPressed: () {
+              final navigator = Navigator.of(context)..pop();
+              navigator.push(
+                MaterialPageRoute(
+                  builder: (_) => MatchCenterScreen(matchId: match.matchId),
+                ),
+              );
+            },
+            icon: const Icon(Icons.scoreboard_outlined, size: 18),
+            label: const Text('Open scorecard'),
           ),
         ],
       ),

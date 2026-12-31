@@ -202,7 +202,7 @@ class _ObsDashboardScreenState extends State<ObsDashboardScreen> {
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: Colors.black,
+        color: Appearance.palette.isDark ? Colors.black : AppColors.iosCard,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: scheme.outlineVariant),
       ),
@@ -231,7 +231,7 @@ class _ObsDashboardScreenState extends State<ObsDashboardScreen> {
                         color: AppColors.red.withValues(alpha: 0.16),
                         borderRadius: BorderRadius.circular(13),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.sensors_rounded,
                         color: AppColors.red,
                         size: 24,
@@ -261,7 +261,7 @@ class _ObsDashboardScreenState extends State<ObsDashboardScreen> {
                         ],
                       ),
                     ),
-                    const Pill(text: 'OBS', color: AppColors.red),
+                    Pill(text: 'OBS', color: AppColors.red),
                   ],
                 ),
                 const SizedBox(height: 16),
@@ -310,7 +310,7 @@ class _ObsDashboardScreenState extends State<ObsDashboardScreen> {
       ),
       child: Column(
         children: [
-          const Icon(Icons.cloud_off_rounded, size: 38, color: AppColors.red),
+          Icon(Icons.cloud_off_rounded, size: 38, color: AppColors.red),
           const SizedBox(height: 10),
           const Text(
             'Broadcast server unavailable',
@@ -398,7 +398,7 @@ class _ObsDashboardScreenState extends State<ObsDashboardScreen> {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: scheme.primary.withValues(alpha: 0.12),
+              color: AppColors.neonSoft,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(Icons.layers_rounded, color: scheme.primary, size: 22),
@@ -450,10 +450,10 @@ class _TournamentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    const accents = [
+    final accents = [
       AppColors.amber,
       AppColors.teal,
-      Color(0xFF7B61FF),
+      const Color(0xFF7B61FF),
       AppColors.green,
     ];
     final accent = accents[index % accents.length];

@@ -128,7 +128,7 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
                       'You have ${role.did} $matches '
                           '${matches == 1 ? 'match' : 'matches'}',
                   ].join('\n'),
-            trailing: const Icon(Icons.add_rounded, color: AppColors.teal),
+            trailing: Icon(Icons.add_rounded, color: AppColors.teal),
           )
         else
           _Box(
@@ -136,10 +136,10 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
             title: [for (final role in person.roles) role.label].join(', '),
             text: person.city,
             status: person.suspended
-                ? const Pill(text: 'Stopped by an admin', color: AppColors.red)
+                ? Pill(text: 'Stopped by an admin', color: AppColors.red)
                 : person.visible
-                ? const Pill(text: 'Shown', color: AppColors.teal)
-                : const Pill(text: 'Hidden', color: AppColors.amber),
+                ? Pill(text: 'Shown', color: AppColors.teal)
+                : Pill(text: 'Hidden', color: AppColors.amber),
             trailing: const Icon(Icons.edit_outlined),
           ),
         const SizedBox(height: 14),
@@ -151,15 +151,15 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
             title: place.name,
             text: '${place.kind.label} · ${place.city}',
             status: switch (place.status) {
-              PlaceStatus.approved => const Pill(
+              PlaceStatus.approved => Pill(
                 text: 'Shown',
                 color: AppColors.teal,
               ),
-              PlaceStatus.pending => const Pill(
+              PlaceStatus.pending => Pill(
                 text: 'Waiting for approval',
                 color: AppColors.amber,
               ),
-              PlaceStatus.rejected => const Pill(
+              PlaceStatus.rejected => Pill(
                 text: 'Not approved',
                 color: AppColors.red,
               ),
@@ -177,7 +177,7 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
                 ? 'Add an academy'
                 : 'Add box cricket or nets',
             text: 'Shown after an admin has checked it',
-            trailing: const Icon(Icons.add_rounded, color: AppColors.teal),
+            trailing: Icon(Icons.add_rounded, color: AppColors.teal),
           ),
       ],
     );
@@ -226,7 +226,7 @@ class _Box extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(
                       text,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         height: 1.35,
                         color: AppColors.textMuted,
@@ -328,7 +328,7 @@ class _FormPage extends StatelessWidget {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(
                       error!,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         color: AppColors.red,
                       ),
@@ -491,7 +491,7 @@ class _PersonFormState extends State<PersonForm> {
       onSave: _save,
       children: [
         if (_suspended)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 8),
             child: Text(
               'An admin has stopped this listing, so nobody sees it.',

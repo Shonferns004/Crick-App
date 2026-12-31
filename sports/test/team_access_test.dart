@@ -1,8 +1,10 @@
 import 'package:actiscore/data/api_client.dart';
 import 'package:actiscore/data/models.dart';
+import 'package:actiscore/data/player_api.dart';
 import 'package:actiscore/data/repository.dart';
 import 'package:actiscore/data/team_access.dart';
 import 'package:actiscore/state/app_state.dart';
+import 'package:actiscore/ui/team_detail_screen.dart';
 import 'package:actiscore/ui/team_members_screen.dart';
 import 'package:actiscore/ui/teams_screen.dart';
 import 'package:actiscore/ui/theme.dart';
@@ -57,6 +59,32 @@ class _Server extends ApiClient {
   }
 }
 
+/// The team page's own list: who has joined and who may change the team.
+class _Players extends PlayerApi {
+  const _Players();
+
+  static bool left = false;
+
+  @override
+  Future<List<SquadPlayer>> squad(String teamId) async => [
+    if (!left) SquadPlayer(
+      id: '${teamId}1',
+      name: teamId == 'a' ? 'Asha' : 'Bala',
+      joined: teamId == 'b',
+      admin: teamId == 'b',
+    ),
+  ];
+
+  @override
+  Future<PlayerCard> card(String playerId) async => PlayerCard.fromJson({
+    'player': {'id': playerId, 'name': 'Bala', 'role': 'bowler'},
+    'team': {'name': 'Lions', 'city': 'Nashik'},
+    'playerIds': [playerId],
+    'views': 3,
+    'user': {'id': 'u2', 'name': 'Bala R', 'username': 'bala', 'city': 'Mumbai'},
+  });
+}
+
 void main() {
   late _Server server;
   late CricketRepository repo;
@@ -65,6 +93,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     ApiClient.accessToken = () => 'token';
     TeamAccess.clear();
+    _Players.left = false;
     server = _Server();
     repo = CricketRepository(client: server);
     await repo.refresh();
@@ -123,32 +152,102 @@ void main() {
   testWidgets('another team can only be looked at', (tester) async {
     await open(
       tester,
-      const TeamDetailScreen(team: Team(id: 'b', name: 'Lions', shortName: 'LIO')),
+      const TeamDetailScreen(
+        team: Team(id: 'b', name: 'Lions', shortName: 'LIO'),
+        api: _Players(),
+      ),
     );
     expect(find.text('Bala'), findsOneWidget);
+    expect(find.text('Admin'), findsOneWidget);
     expect(find.textContaining('Only the owner, captain or manager'), findsOneWidget);
-    expect(find.text('Add'), findsNothing);
-    expect(find.text('Contacts'), findsNothing);
-    expect(find.byIcon(Icons.delete_outline), findsNothing);
-    expect(find.byTooltip('Members'), findsNothing);
+    expect(find.text('Team profile'), findsOneWidget);
+    expect(find.text('Add player'), findsNothing);
+    expect(find.byTooltip('Edit team'), findsNothing);
+    expect(find.byTooltip('More'), findsNothing);
+    expect(find.byTooltip('Options for Bala'), findsNothing);
+  });
+
+  testWidgets('tapping a player opens their card', (tester) async {
+    await open(
+      tester,
+      const TeamDetailScreen(
+        team: Team(id: 'b', name: 'Lions', shortName: 'LIO'),
+        api: _Players(),
+      ),
+    );
+    await tester.tap(find.text('Bala'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mumbai  |  3 views'), findsOneWidget);
+    for (final label in ['Follow', 'Insights', 'Matches', 'Runs', 'Wickets', 'Compare']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    expect(find.byTooltip('Message'), findsOneWidget);
+    expect(find.byTooltip('Share'), findsOneWidget);
+    await tester.tap(find.text('Full stats'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mumbai  ·  3 views'), findsOneWidget);
+    expect(find.byTooltip('Edit profile'), findsNothing);
+    await tester.ensureVisible(find.text('Teams'));
+    await tester.tap(find.text('Teams'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lions'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('squad banners show the players in every look', (tester) async {
+    await open(
+      tester,
+      const TeamDetailScreen(
+        team: Team(id: 'b', name: 'Lions', shortName: 'LIO'),
+        api: _Players(),
+      ),
+    );
+    await tester.tap(find.text('Get squad banners'));
+    await tester.pumpAndSettle();
+    expect(find.text('Select design'), findsOneWidget);
+    expect(find.text('Floodlight Night'), findsOneWidget);
+    await tester.tap(find.text('Tricolour'));
+    await tester.pumpAndSettle();
+    expect(find.text('Share banner'), findsOneWidget);
+    expect(find.text('LIONS'), findsOneWidget);
+    expect(find.text('Bala'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a captain edits the squad but cannot delete the team', (tester) async {
     await open(
       tester,
-      const TeamDetailScreen(team: Team(id: 'a', name: 'Tigers', shortName: 'TIG')),
+      const TeamDetailScreen(
+        team: Team(id: 'a', name: 'Tigers', shortName: 'TIG'),
+        api: _Players(),
+      ),
     );
-    expect(find.text('Contacts'), findsOneWidget);
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    expect(find.text('Add player'), findsOneWidget);
+    expect(find.byTooltip('Edit team'), findsOneWidget);
+    await tester.tap(find.byTooltip('More'));
     await tester.pumpAndSettle();
-    expect(find.text('Edit team'), findsOneWidget);
+    expect(find.text('Members'), findsOneWidget);
     expect(find.text('Leave team'), findsOneWidget);
     expect(find.text('Delete team'), findsNothing);
     await tester.tapAt(const Offset(10, 900));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.delete_outline));
+    // Not joined yet, so an invitation can be sent.
+    await tester.tap(find.byTooltip('Options for Asha'));
     await tester.pumpAndSettle();
+    expect(find.text('Send invitation'), findsOneWidget);
+    await tester.tap(find.text('Make captain'));
+    await tester.pumpAndSettle();
+    expect(find.text('©'), findsOneWidget);
+    expect(server.calls, ['PATCH /teams/a']);
+    server.calls.clear();
+
+    await tester.tap(find.byTooltip('Options for Asha'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove as captain'), findsOneWidget);
+    await tester.tap(find.text('Remove from team'));
+    await tester.pumpAndSettle();
+    _Players.left = true;
     await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
     await tester.pumpAndSettle();
     expect(server.calls, ['DELETE /teams/a/players/a1']);

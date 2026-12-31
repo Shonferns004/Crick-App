@@ -104,7 +104,7 @@ class _AddPlayersScreenState extends State<AddPlayersScreen> {
                 ),
                 Expanded(
                   child: _players.isEmpty
-                      ? const Center(
+                      ? Center(
                           child: Text(
                             'No players yet',
                             style: TextStyle(color: flowMuted, fontSize: 13),
@@ -139,7 +139,7 @@ class _AddPlayersScreenState extends State<AddPlayersScreen> {
                               ),
                               subtitle: Text(
                                 player.role.label,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
                                   color: flowMuted,
                                 ),
@@ -176,7 +176,7 @@ class _AddPlayersScreenState extends State<AddPlayersScreen> {
           ],
         ),
         body: _loading
-            ? const Center(
+            ? Center(
                 child: SizedBox(
                   width: 22,
                   height: 22,
@@ -264,7 +264,7 @@ class _AddPlayersScreenState extends State<AddPlayersScreen> {
                               ),
                               Text(
                                 player.role.label,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 10.5,
                                   color: flowMuted,
                                 ),
@@ -309,7 +309,7 @@ class _InviteCard extends StatelessWidget {
             style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 3),
-          const Text(
+          Text(
             'The player joins with their own account and is added to this squad. '
             'Each link works for one player, for 7 days.',
             style: TextStyle(fontSize: 11, height: 1.35, color: flowMuted),
@@ -319,7 +319,6 @@ class _InviteCard extends StatelessWidget {
             onPressed: busy ? null : onInvite,
             style: FilledButton.styleFrom(
               minimumSize: const Size(0, 38),
-              backgroundColor: flowTealDeep,
               textStyle: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
@@ -387,12 +386,12 @@ class _ManualTile extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
-                      style: const TextStyle(fontSize: 11, color: flowMuted),
+                      style: TextStyle(fontSize: 11, color: flowMuted),
                     ),
                   ],
                 ),
               ),
-              const Icon(
+              Icon(
                 Icons.chevron_right_rounded,
                 size: 19,
                 color: flowMuted,

@@ -11,10 +11,14 @@ import '../data/team_access.dart';
 import '../domain/live_score.dart';
 import '../state/app_state.dart';
 import '../state/unread.dart';
+import 'community_posts_screen.dart';
 import 'community_screen.dart';
+import 'create_team_screen.dart';
 import 'discover_screen.dart';
 import 'go_live_chooser.dart';
+import 'help_screen.dart';
 import 'profile_screen.dart';
+import 'live_videos.dart';
 import 'match_center_screen.dart';
 import 'match_page.dart';
 import 'match_setup_screen.dart';
@@ -27,7 +31,7 @@ import 'staggered.dart';
 import 'teams_screen.dart';
 import 'theme.dart';
 import 'search_screen.dart';
-import 'tournaments_screen.dart';
+import 'tournament_form_screen.dart';
 import 'widgets.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -37,39 +41,61 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-enum _HomeCreateAction { startMatch, tournament, addTeam, goLive, postUpdate }
+enum _HomeCreateAction {
+  startMatch,
+  goLive,
+  tournament,
+  addTeam,
+  lookingFor,
+  help,
+}
 
-const _createMenuItems = <(String, _HomeCreateAction, IconData, Color)>[
-  (
-    'Start a Match',
-    _HomeCreateAction.startMatch,
-    Icons.sports_cricket_rounded,
-    AppColors.limeVolt,
-  ),
-  (
-    'Create Tournament',
-    _HomeCreateAction.tournament,
-    Icons.emoji_events_rounded,
-    AppColors.textPrimary,
-  ),
-  (
-    'Add a Team',
-    _HomeCreateAction.addTeam,
-    Icons.groups_rounded,
-    AppColors.textPrimary,
-  ),
-  (
-    'Go Live',
-    _HomeCreateAction.goLive,
-    Icons.videocam_rounded,
-    AppColors.liveRed,
-  ),
-  (
-    'Post Update',
-    _HomeCreateAction.postUpdate,
-    Icons.edit_square,
-    AppColors.textPrimary,
-  ),
+/// The plus menu; a line is drawn between its sections.
+List<List<(String, _HomeCreateAction, IconData, Color)>> get _createMenuSections => [
+  [
+    (
+      'Start a match',
+      _HomeCreateAction.startMatch,
+      Icons.sports_cricket_rounded,
+      AppColors.limeVolt,
+    ),
+    (
+      'Go live',
+      _HomeCreateAction.goLive,
+      Icons.videocam_rounded,
+      AppColors.liveRed,
+    ),
+  ],
+  [
+    (
+      'Add a tournament / series',
+      _HomeCreateAction.tournament,
+      Icons.emoji_events_rounded,
+      AppColors.textPrimary,
+    ),
+    (
+      'Add team',
+      _HomeCreateAction.addTeam,
+      Icons.group_add_rounded,
+      AppColors.textPrimary,
+    ),
+  ],
+  [
+    (
+      'Looking for',
+      _HomeCreateAction.lookingFor,
+      Icons.person_search_rounded,
+      AppColors.textPrimary,
+    ),
+  ],
+  [
+    (
+      'Get help',
+      _HomeCreateAction.help,
+      Icons.help_outline_rounded,
+      AppColors.textPrimary,
+    ),
+  ],
 ];
 
 class _HomeScreenState extends State<HomeScreen>
@@ -524,14 +550,19 @@ class _HomeScreenState extends State<HomeScreen>
     switch (action) {
       case _HomeCreateAction.startMatch:
         _open(const MatchSetupScreen(), fromBottom: true);
-      case _HomeCreateAction.tournament:
-        _open(const TournamentsScreen(), fromBottom: true);
-      case _HomeCreateAction.addTeam:
-        _open(const TeamsScreen(), fromBottom: true);
       case _HomeCreateAction.goLive:
         showGoLive(context);
-      case _HomeCreateAction.postUpdate:
-        _open(const CommunityScreen(), fromBottom: true);
+      case _HomeCreateAction.tournament:
+        _open(const TournamentFormScreen(), fromBottom: true);
+      case _HomeCreateAction.addTeam:
+        _open(const CreateTeamScreen(), fromBottom: true);
+      case _HomeCreateAction.lookingFor:
+        _open(
+          const CommunityPostsScreen(kind: PostKind.looking),
+          fromBottom: true,
+        );
+      case _HomeCreateAction.help:
+        _open(const HelpScreen(), fromBottom: true);
     }
   }
 
@@ -557,7 +588,7 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           child: Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.search_rounded,
                 size: 20,
                 color: AppColors.textMuted,
@@ -571,7 +602,7 @@ class _HomeScreenState extends State<HomeScreen>
                   style: AppText.bodyMd.copyWith(color: AppColors.textMuted),
                 ),
               ),
-              const Icon(
+              Icon(
                 Icons.mic_none_rounded,
                 size: 19,
                 color: AppColors.textMuted,
@@ -739,7 +770,7 @@ class _HomeScreenState extends State<HomeScreen>
           InkWell(
             borderRadius: BorderRadius.circular(999),
             onTap: onAction,
-            child: const Icon(
+            child: Icon(
               Icons.chevron_right_rounded,
               size: 24,
               color: AppColors.textMuted,
@@ -762,7 +793,7 @@ class _HomeScreenState extends State<HomeScreen>
           Container(
             width: 6,
             height: 6,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               color: AppColors.liveRed,
               shape: BoxShape.circle,
             ),
@@ -782,7 +813,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   Widget _limeButton(String label, VoidCallback onTap) {
     return Material(
-      color: AppColors.limeVolt,
+      color: AppColors.neon,
       borderRadius: BorderRadius.circular(AppRadii.full),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadii.full),
@@ -791,7 +822,7 @@ class _HomeScreenState extends State<HomeScreen>
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Text(
             label,
-            style: AppText.labelLg.copyWith(color: AppColors.onLimeVolt),
+            style: AppText.labelLg.copyWith(color: AppColors.onNeon),
           ),
         ),
       ),
@@ -840,7 +871,7 @@ class _HomeScreenState extends State<HomeScreen>
       _open(matchPage(match));
     }
 
-    return Material(
+    final card = Material(
       color: AppColors.iosCard,
       borderRadius: BorderRadius.circular(AppRadii.xl),
       child: InkWell(
@@ -960,6 +991,16 @@ class _HomeScreenState extends State<HomeScreen>
         ),
       ),
     );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        card,
+        WatchLiveButton(
+          matchId: match.id,
+          padding: const EdgeInsets.only(top: 8),
+        ),
+      ],
+    );
   }
 
   Widget _noLiveCard(BuildContext context) {
@@ -980,7 +1021,7 @@ class _HomeScreenState extends State<HomeScreen>
               shape: BoxShape.circle,
               border: Border.all(color: AppColors.iosHairline),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.sports_cricket_outlined,
               size: 20,
               color: AppColors.textMuted,
@@ -1015,8 +1056,13 @@ class _HomeScreenState extends State<HomeScreen>
     void open() =>
         _open(needsTeams ? const TeamsScreen() : const MatchSetupScreen());
 
-    return Material(
-      color: AppColors.limeVolt,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        boxShadow: AppColors.glow,
+      ),
+      child: Material(
+      color: AppColors.neon,
       borderRadius: BorderRadius.circular(AppRadii.xl),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadii.xl),
@@ -1029,13 +1075,13 @@ class _HomeScreenState extends State<HomeScreen>
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: AppColors.onLimeVolt.withValues(alpha: 0.15),
+                  color: AppColors.onNeon.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.play_arrow_rounded,
                   size: 22,
-                  color: AppColors.onLimeVolt,
+                  color: AppColors.onNeon,
                 ),
               ),
               const SizedBox(width: 12),
@@ -1046,14 +1092,14 @@ class _HomeScreenState extends State<HomeScreen>
                     Text(
                       'Start a match',
                       style: AppText.headlineMd.copyWith(
-                        color: AppColors.onLimeVolt,
+                        color: AppColors.onNeon,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       'Ball-by-ball live scoring',
                       style: AppText.bodySm.copyWith(
-                        color: AppColors.onLimeVolt.withValues(alpha: 0.8),
+                        color: AppColors.onNeon.withValues(alpha: 0.8),
                       ),
                     ),
                   ],
@@ -1066,23 +1112,21 @@ class _HomeScreenState extends State<HomeScreen>
                   vertical: 8,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.iosBg,
+                  color: AppColors.onNeon,
                   borderRadius: BorderRadius.circular(AppRadii.full),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.play_arrow_rounded,
                       size: 17,
-                      color: AppColors.textPrimary,
+                      color: AppColors.neon,
                     ),
                     const SizedBox(width: 4),
                     Text(
                       'Start',
-                      style: AppText.labelLg.copyWith(
-                        color: AppColors.textPrimary,
-                      ),
+                      style: AppText.labelLg.copyWith(color: Colors.white),
                     ),
                   ],
                 ),
@@ -1090,6 +1134,7 @@ class _HomeScreenState extends State<HomeScreen>
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -1188,7 +1233,7 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.emoji_events_rounded,
                       size: 16,
                       color: AppColors.limeVolt,
@@ -1241,7 +1286,7 @@ class _HomeScreenState extends State<HomeScreen>
               color: AppColors.iosCardElevated,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.shield_outlined,
               size: 16,
               color: AppColors.textMuted,
@@ -1353,7 +1398,7 @@ class _HomeScreenState extends State<HomeScreen>
               const SizedBox(height: 12),
               Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.favorite_border_rounded,
                     size: 18,
                     color: AppColors.textMuted,
@@ -1364,7 +1409,7 @@ class _HomeScreenState extends State<HomeScreen>
                     style: AppText.bodySm.copyWith(color: AppColors.textMuted),
                   ),
                   const SizedBox(width: 18),
-                  const Icon(
+                  Icon(
                     Icons.chat_bubble_outline_rounded,
                     size: 17,
                     color: AppColors.textMuted,
@@ -1401,9 +1446,9 @@ class _HomeScreenState extends State<HomeScreen>
         AppLayout.pageMargin,
         12,
       ),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.iosBg,
-        border: Border(bottom: BorderSide(color: Color(0x6638383A))),
+        border: Border(bottom: BorderSide(color: AppColors.iosHairline.withValues(alpha: 0.4))),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1412,6 +1457,7 @@ class _HomeScreenState extends State<HomeScreen>
             children: [
               ProfileHeaderButton(
                 name: state.userName,
+                url: state.avatarUrl,
                 onTap: _openProfileSheet,
               ),
               const Spacer(),
@@ -1444,8 +1490,8 @@ class _HomeScreenState extends State<HomeScreen>
                     icon: Icons.add_rounded,
                     label: 'Start new match',
                     onTap: _handleCreateTap,
-                    background: AppColors.limeVolt,
-                    foreground: AppColors.onLimeVolt,
+                    background: AppColors.neon,
+                    foreground: AppColors.onNeon,
                     outlined: false,
                   ),
                 ),
@@ -1489,13 +1535,13 @@ class _HomeScreenState extends State<HomeScreen>
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: AppColors.limeVolt.withValues(alpha: 0.15),
+                  color: AppColors.neonSoft,
                   shape: BoxShape.circle,
                   border: Border.all(
                     color: AppColors.limeVolt.withValues(alpha: 0.3),
                   ),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.explore_outlined,
                   color: AppColors.limeVolt,
                   size: 22,
@@ -1588,7 +1634,7 @@ class _NotificationTile extends StatelessWidget {
                         ),
                       ),
                       if (live)
-                        const Pill(
+                        Pill(
                           text: 'LIVE',
                           color: AppColors.red,
                           dot: true,
@@ -1628,6 +1674,7 @@ class _CreateMenuCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    var row = 0;
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppRadii.xl),
@@ -1645,7 +1692,7 @@ class _CreateMenuCard extends StatelessWidget {
           filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
           child: Container(
             decoration: BoxDecoration(
-              color: const Color(0xF21C1C1E),
+              color: AppColors.iosCard.withValues(alpha: 0.95),
               borderRadius: BorderRadius.circular(AppRadii.xl),
               border: Border.all(color: AppColors.iosHairline),
             ),
@@ -1654,14 +1701,17 @@ class _CreateMenuCard extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  for (var i = 0; i < _createMenuItems.length; i++) ...[
-                    if (i > 0)
+                  for (final (s, section) in _createMenuSections.indexed) ...[
+                    if (s > 0)
                       Divider(
                         height: 1,
                         thickness: 1,
-                        color: AppColors.iosHairline.withValues(alpha: 0.6),
+                        color: AppColors.iosHairline,
                       ),
-                    _animatedRow(i),
+                    const SizedBox(height: 4),
+                    for (final item in section)
+                      _animatedRow(row++, item),
+                    const SizedBox(height: 4),
                   ],
                 ],
               ),
@@ -1672,8 +1722,10 @@ class _CreateMenuCard extends StatelessWidget {
     );
   }
 
-  Widget _animatedRow(int index) {
-    final item = _createMenuItems[index];
+  Widget _animatedRow(
+    int index,
+    (String, _HomeCreateAction, IconData, Color) item,
+  ) {
     const total = 340.0;
     final delay = 20.0 + index * 25.0;
     final start = (delay / total).clamp(0.0, 1.0);

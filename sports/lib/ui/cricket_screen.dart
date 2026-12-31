@@ -120,7 +120,6 @@ class _CricketScreenState extends State<CricketScreen> {
   }
 
   Widget _goLiveCard(BuildContext context) {
-    final isPro = AppScope.of(context).isPro;
     final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(16),
@@ -137,7 +136,7 @@ class _CricketScreenState extends State<CricketScreen> {
               color: AppColors.red.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.podcasts_rounded,
               color: AppColors.red,
               size: 26,
@@ -148,30 +147,17 @@ class _CricketScreenState extends State<CricketScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      'Go Live',
-                      style: TextStyle(
-                        color: scheme.onSurface,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
-                      ),
-                    ),
-                    Pill(
-                      text: isPro ? 'PRO' : 'LOCKED',
-                      color: isPro ? AppColors.amber : AppColors.grey2,
-                    ),
-                  ],
+                Text(
+                  'Go Live',
+                  style: TextStyle(
+                    color: scheme.onSurface,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                  ),
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  isPro
-                      ? 'Stream your match to your followers.'
-                      : 'Premium: stream matches and earn from highlights.',
+                  'Show your match to everybody, with the live score on it.',
                   style: TextStyle(
                     color: scheme.onSurfaceVariant,
                     fontSize: 11.5,
@@ -187,10 +173,7 @@ class _CricketScreenState extends State<CricketScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 14),
             ),
             onPressed: () => showGoLive(context),
-            child: Text(
-              isPro ? 'Open' : 'Unlock',
-              style: const TextStyle(fontSize: 12),
-            ),
+            child: const Text('Start', style: TextStyle(fontSize: 12)),
           ),
         ],
       ),
@@ -213,7 +196,7 @@ class _CricketScreenState extends State<CricketScreen> {
         label: Text(label),
         selected: _tab == value,
         showCheckmark: false,
-        selectedColor: AppColors.teal.withValues(alpha: 0.22),
+        selectedColor: AppColors.neonSoft,
         side: BorderSide(
           color: _tab == value ? AppColors.teal : scheme.outlineVariant,
         ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/models.dart';
 import 'start_match_shared.dart';
+import 'theme.dart';
 
 class CaptainRolesResult {
   const CaptainRolesResult(this.captainId, this.keeperId, this.twelfthManId);
@@ -73,7 +74,7 @@ class _CaptainRolesScreenState extends State<CaptainRolesScreen> {
             ),
             Expanded(
               child: widget.players.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: Text(
                         'Add players to this team first.',
                         style: TextStyle(color: flowMuted, fontSize: 13),
@@ -182,7 +183,7 @@ class _PlayerRoleTile extends StatelessWidget {
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
         decoration: BoxDecoration(
-          color: selected ? flowTeal.withValues(alpha: 0.08) : flowSurface,
+          color: selected ? AppColors.neonSoft : flowSurface,
           borderRadius: BorderRadius.circular(13),
           border: Border.all(
             color: selected ? flowTeal : flowLine,
@@ -220,7 +221,7 @@ class _PlayerRoleTile extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     player.role.label,
-                    style: const TextStyle(fontSize: 11, color: flowMuted),
+                    style: TextStyle(fontSize: 11, color: flowMuted),
                   ),
                 ],
               ),
@@ -230,7 +231,7 @@ class _PlayerRoleTile extends StatelessWidget {
               width: 24,
               height: 24,
               decoration: BoxDecoration(
-                color: selected ? flowTeal : Colors.transparent,
+                color: selected ? AppColors.neon : Colors.transparent,
                 shape: BoxShape.circle,
                 border: Border.all(
                   color: selected ? flowTeal : flowMuted,
@@ -238,10 +239,10 @@ class _PlayerRoleTile extends StatelessWidget {
                 ),
               ),
               child: selected
-                  ? const Icon(
+                  ? Icon(
                       Icons.check_rounded,
                       size: 15,
-                      color: Colors.white,
+                      color: AppColors.onNeon,
                     )
                   : null,
             ),

@@ -131,6 +131,9 @@ class Team {
     required this.shortName,
     this.colorValue = 0xFF1B5E20,
     this.createdAt,
+    this.city = '',
+    this.logoUrl = '',
+    this.captainId,
   });
 
   final String id;
@@ -138,15 +141,30 @@ class Team {
   final String shortName;
   final int colorValue;
   final DateTime? createdAt;
+  final String city;
+  final String logoUrl;
+
+  /// The squad player who is the captain.
+  final String? captainId;
 
   Color get color => Color(colorValue);
 
-  Team copyWith({String? name, String? shortName, int? colorValue}) => Team(
+  Team copyWith({
+    String? name,
+    String? shortName,
+    int? colorValue,
+    String? city,
+    String? logoUrl,
+    String? Function()? captainId,
+  }) => Team(
     id: id,
     name: name ?? this.name,
     shortName: shortName ?? this.shortName,
     colorValue: colorValue ?? this.colorValue,
     createdAt: createdAt,
+    city: city ?? this.city,
+    logoUrl: logoUrl ?? this.logoUrl,
+    captainId: captainId == null ? this.captainId : captainId(),
   );
 
   Map<String, Object?> toMap() => {
@@ -155,6 +173,9 @@ class Team {
     'short_name': shortName,
     'color': colorValue,
     'created_at': (createdAt ?? DateTime.now()).millisecondsSinceEpoch,
+    'city': city,
+    'logo_url': logoUrl,
+    'captain_player_id': captainId,
   };
 
   static Team fromMap(Map<String, Object?> m) => Team(
@@ -165,6 +186,9 @@ class Team {
     createdAt: DateTime.fromMillisecondsSinceEpoch(
       (m['created_at'] as int?) ?? 0,
     ),
+    city: m['city']?.toString() ?? '',
+    logoUrl: m['logo_url']?.toString() ?? '',
+    captainId: m['captain_player_id']?.toString(),
   );
 }
 

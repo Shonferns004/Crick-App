@@ -83,7 +83,7 @@ class _StreamPlayerScreenState extends State<StreamPlayerScreen> {
         title: Text(widget.title),
         actions: [
           if (widget.live)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(right: 12),
               child: Center(
                 child: Pill(text: 'LIVE', color: AppColors.red, dot: true),

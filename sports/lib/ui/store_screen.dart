@@ -361,7 +361,7 @@ class _StoreScreenState extends State<StoreScreen> {
                     ),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.lock_clock_rounded,
                           color: AppColors.amber,
                           size: 26,
@@ -396,7 +396,7 @@ class _StoreScreenState extends State<StoreScreen> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.workspace_premium_rounded,
                         color: AppColors.amber,
                         size: 30,

@@ -186,6 +186,8 @@ Map<String, Object?> sampleHighlight(
   'team': {'id': 'ta', 'name': longTeamA},
   'tournament': {'id': 'cup1', 'name': 'Maharashtra Inter-District Cup'},
   'match': {'teamA': longTeamA, 'teamB': longTeamB},
+  'over': '4.3',
+  'innings': 1,
 };
 
 /// An app that has read its data from the fake server; signed in when asked.

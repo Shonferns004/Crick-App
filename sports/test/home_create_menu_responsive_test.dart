@@ -35,7 +35,7 @@ void main() {
           '(${width.toInt()}px / ${scale}x)', (tester) async {
         await _openCreateMenu(tester, width, textScale: scale);
 
-        final label = find.text('Create Tournament');
+        final label = find.text('Add a tournament / series');
         expect(label, findsOneWidget);
 
         final text = tester.widget<Text>(label);
@@ -60,7 +60,7 @@ void main() {
   testWidgets('menu popover stays inside a 320px screen', (tester) async {
     await _openCreateMenu(tester, 320, textScale: 1.6);
 
-    final rect = tester.getRect(find.text('Start a Match'));
+    final rect = tester.getRect(find.text('Start a match').last);
     expect(rect.left, greaterThanOrEqualTo(0));
     expect(rect.right, lessThanOrEqualTo(320));
   });

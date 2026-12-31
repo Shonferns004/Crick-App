@@ -362,7 +362,7 @@ void main() {
             'Tournaments': 'Go live',
             'Teams': longTeamA,
             'Stats': 'Players tracked',
-            'Highlights': 'CATCH',
+            'Highlights': 'SIX',
           });
         });
       });
@@ -391,8 +391,12 @@ void main() {
           final highlight = Highlight.fromJson(
             Map<String, dynamic>.from(sampleHighlight('h0')),
           );
-          Widget player(String id, int? start, int? end) =>
-              const ColoredBox(color: Colors.black);
+          Widget player(
+            String id,
+            int? start,
+            int? end,
+            VoidCallback onEnded,
+          ) => const ColoredBox(color: Colors.black);
           for (final editing in [false, true]) {
             await page(
               HighlightScreen(
@@ -442,7 +446,8 @@ void main() {
           _noProblem(tester, 'scoring lower down, $where');
           await tester.tap(find.text('Mark highlight'));
           await _settle(tester);
-          expect(find.text('Mark the last ball'), findsOneWidget);
+          expect(find.text('Starts at'), findsOneWidget);
+          expect(find.text('Ends at'), findsOneWidget);
           _noProblem(tester, 'marking, $where');
           await tester.pumpWidget(const SizedBox());
         });
@@ -478,7 +483,7 @@ void main() {
             'Registrations',
           ], where, seen: {
             'Teams': longTeamA,
-            'Highlights': 'CATCH',
+            'Highlights': 'SIX',
             'Members': 'Pending invitations',
             'Registrations': longTeamA,
           });

@@ -2,19 +2,20 @@ import 'package:flutter/material.dart';
 
 import '../data/models.dart';
 import '../data/repository.dart';
+import 'theme.dart';
 
-/// The start-match flow is styled like the reference scoring app: near-black
-/// surfaces, teal selection states and quiet grey type. The rest of ActiScore
-/// keeps its lime theme; this wrapper only applies inside the flow.
-const flowTeal = Color(0xFF119C95);
-const flowTealDeep = Color(0xFF0B7D77);
-const flowBg = Color(0xFF0B0C0D);
-const flowSurface = Color(0xFF181A1C);
-const flowSurfaceLow = Color(0xFF111315);
-const flowSurfaceHigh = Color(0xFF25282B);
-const flowLine = Color(0xFF2C2F32);
-const flowMuted = Color(0xFF9BA1A6);
-const flowText = Color(0xFFF4F5F5);
+/// The start-match pages and forms: the colours of the chosen look, with
+/// smaller, quieter type than the rest of the app.
+AppPalette get _look => Appearance.palette;
+
+Color get flowTeal => _look.accent;
+Color get flowBg => _look.bg;
+Color get flowSurface => _look.card;
+Color get flowSurfaceLow => Color.lerp(_look.bg, _look.card, 0.5)!;
+Color get flowSurfaceHigh => _look.elevated;
+Color get flowLine => _look.hairline;
+Color get flowMuted => _look.muted;
+Color get flowText => _look.text;
 
 enum StartMatchMode { tournament, individual }
 
@@ -156,11 +157,11 @@ class FlowTheme extends StatelessWidget {
     final base = Theme.of(context);
     final scheme = base.colorScheme.copyWith(
       primary: flowTeal,
-      onPrimary: Colors.white,
+      onPrimary: AppTheme.onPrimary,
       primaryContainer: flowTeal.withValues(alpha: 0.16),
       onPrimaryContainer: flowTeal,
       secondary: flowTeal,
-      onSecondary: Colors.white,
+      onSecondary: AppTheme.onPrimary,
       surface: flowSurface,
       onSurface: flowText,
       onSurfaceVariant: flowMuted,
@@ -177,10 +178,17 @@ class FlowTheme extends StatelessWidget {
       data: base.copyWith(
         colorScheme: scheme,
         scaffoldBackgroundColor: flowBg,
-        textTheme: base.textTheme.apply(
-          bodyColor: flowText,
-          displayColor: flowText,
-        ),
+        textTheme: base.textTheme
+            .apply(bodyColor: flowText, displayColor: flowText)
+            .copyWith(
+              titleLarge: TextStyle(
+                fontFamily: AppFonts.body,
+                color: flowText,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.2,
+              ),
+            ),
         appBarTheme: base.appBarTheme.copyWith(
           backgroundColor: flowBg,
           foregroundColor: flowText,
@@ -188,14 +196,8 @@ class FlowTheme extends StatelessWidget {
           elevation: 0,
           scrolledUnderElevation: 0,
           centerTitle: true,
-          titleTextStyle: const TextStyle(
-            color: flowText,
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.2,
-          ),
         ),
-        dividerTheme: const DividerThemeData(
+        dividerTheme: DividerThemeData(
           color: flowLine,
           space: 1,
           thickness: 1,
@@ -203,12 +205,13 @@ class FlowTheme extends StatelessWidget {
         filledButtonTheme: FilledButtonThemeData(
           style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(50),
-            backgroundColor: flowTeal,
-            foregroundColor: Colors.white,
-            disabledBackgroundColor: flowTeal.withValues(alpha: 0.28),
-            disabledForegroundColor: Colors.white60,
+            backgroundColor: AppColors.neon,
+            foregroundColor: AppColors.onNeon,
+            disabledBackgroundColor: flowSurfaceHigh,
+            disabledForegroundColor: flowMuted,
             shape: const StadiumBorder(),
             textStyle: const TextStyle(
+              fontFamily: AppFonts.body,
               fontSize: 15,
               fontWeight: FontWeight.w700,
             ),
@@ -219,9 +222,10 @@ class FlowTheme extends StatelessWidget {
             minimumSize: const Size.fromHeight(50),
             foregroundColor: flowText,
             backgroundColor: flowSurface,
-            side: const BorderSide(color: flowLine),
+            side: BorderSide(color: flowLine),
             shape: const StadiumBorder(),
             textStyle: const TextStyle(
+              fontFamily: AppFonts.body,
               fontSize: 14,
               fontWeight: FontWeight.w700,
             ),
@@ -231,6 +235,7 @@ class FlowTheme extends StatelessWidget {
           style: TextButton.styleFrom(
             foregroundColor: flowTeal,
             textStyle: const TextStyle(
+              fontFamily: AppFonts.body,
               fontWeight: FontWeight.w700,
               fontSize: 12.5,
             ),
@@ -239,18 +244,18 @@ class FlowTheme extends StatelessWidget {
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
           fillColor: flowSurface,
-          hintStyle: const TextStyle(color: flowMuted, fontSize: 13.5),
+          hintStyle: TextStyle(color: flowMuted, fontSize: 13.5),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: flowLine),
+            borderSide: BorderSide(color: flowLine),
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: flowLine),
+            borderSide: BorderSide(color: flowLine),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: flowTeal, width: 1.4),
+            borderSide: BorderSide(color: flowTeal, width: 1.4),
           ),
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 15,
@@ -263,7 +268,7 @@ class FlowTheme extends StatelessWidget {
           margin: EdgeInsets.zero,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: flowLine),
+            side: BorderSide(color: flowLine),
           ),
         ),
         dialogTheme: DialogThemeData(
@@ -273,7 +278,7 @@ class FlowTheme extends StatelessWidget {
             borderRadius: BorderRadius.circular(20),
           ),
         ),
-        bottomSheetTheme: const BottomSheetThemeData(
+        bottomSheetTheme: BottomSheetThemeData(
           backgroundColor: flowSurface,
           surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
@@ -283,7 +288,7 @@ class FlowTheme extends StatelessWidget {
         snackBarTheme: SnackBarThemeData(
           behavior: SnackBarBehavior.floating,
           backgroundColor: flowSurfaceHigh,
-          contentTextStyle: const TextStyle(color: flowText),
+          contentTextStyle: TextStyle(color: flowText),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
@@ -291,12 +296,12 @@ class FlowTheme extends StatelessWidget {
         switchTheme: SwitchThemeData(
           thumbColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected)
-                ? Colors.white
+                ? AppColors.onNeon
                 : flowMuted,
           ),
           trackColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected)
-                ? flowTeal
+                ? AppColors.neon
                 : flowSurfaceHigh,
           ),
           trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
@@ -304,20 +309,20 @@ class FlowTheme extends StatelessWidget {
         checkboxTheme: CheckboxThemeData(
           fillColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected)
-                ? flowTeal
+                ? AppColors.neon
                 : Colors.transparent,
           ),
-          checkColor: const WidgetStatePropertyAll(Colors.white),
-          side: const BorderSide(color: flowMuted, width: 1.4),
+          checkColor: WidgetStatePropertyAll(AppColors.onNeon),
+          side: BorderSide(color: flowMuted, width: 1.4),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
         ),
-        datePickerTheme: const DatePickerThemeData(
+        datePickerTheme: DatePickerThemeData(
           backgroundColor: flowSurface,
           surfaceTintColor: Colors.transparent,
           headerBackgroundColor: flowSurfaceHigh,
           headerForegroundColor: flowText,
         ),
-        timePickerTheme: const TimePickerThemeData(
+        timePickerTheme: TimePickerThemeData(
           backgroundColor: flowSurface,
           dialBackgroundColor: flowSurfaceHigh,
           hourMinuteColor: flowSurfaceHigh,
@@ -397,7 +402,7 @@ class FlowCircleButton extends StatelessWidget {
     final button = Opacity(
       opacity: onTap == null ? 0.35 : 1,
       child: Material(
-        color: filled ? flowTeal : flowSurfaceHigh,
+        color: filled ? AppColors.neon : flowSurfaceHigh,
         shape: CircleBorder(
           side: BorderSide(color: filled ? Colors.transparent : flowLine),
         ),
@@ -410,7 +415,7 @@ class FlowCircleButton extends StatelessWidget {
             child: Icon(
               icon,
               size: size * 0.46,
-              color: filled ? Colors.white : flowText,
+              color: filled ? AppColors.onNeon : flowText,
             ),
           ),
         ),
@@ -467,11 +472,25 @@ class FlowTeamAvatar extends StatelessWidget {
             ),
     );
 
-    if (onTap == null) return avatar;
+    final logo = team?.logoUrl ?? '';
+    final shown = logo.isEmpty
+        ? avatar
+        : ClipOval(
+            child: Image.network(
+              logo,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              cacheWidth: (size * MediaQuery.devicePixelRatioOf(context))
+                  .round(),
+              errorBuilder: (_, _, _) => avatar,
+            ),
+          );
+    if (onTap == null) return shown;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: avatar,
+      child: shown,
     );
   }
 }
@@ -598,7 +617,7 @@ class FlowChoiceChip extends StatelessWidget {
         curve: Curves.easeOut,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         decoration: BoxDecoration(
-          color: selected ? flowTeal.withValues(alpha: 0.16) : flowSurfaceLow,
+          color: selected ? AppColors.neonSoft : flowSurfaceLow,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Row(
@@ -649,7 +668,7 @@ class FlowUnderlineField extends StatelessWidget {
         if (label != null)
           Text(
             label!,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w500,
               color: flowMuted,
@@ -675,7 +694,7 @@ class FlowUnderlineField extends StatelessWidget {
             isDense: true,
             filled: false,
             hintText: hint,
-            hintStyle: const TextStyle(
+            hintStyle: TextStyle(
               color: flowMuted,
               fontSize: 13,
               fontWeight: FontWeight.w400,
@@ -720,7 +739,7 @@ class FlowUnderlineTap extends StatelessWidget {
           if (label != null)
             Text(
               label!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w500,
                 color: flowMuted,
@@ -741,7 +760,7 @@ class FlowUnderlineTap extends StatelessWidget {
                   ),
                 ),
                 if (showChevron)
-                  const Icon(
+                  Icon(
                     Icons.chevron_right_rounded,
                     size: 18,
                     color: flowMuted,
@@ -832,7 +851,7 @@ class FlowNotice extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 height: 1.4,
                 color: flowMuted,

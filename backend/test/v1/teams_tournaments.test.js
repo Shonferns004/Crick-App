@@ -233,6 +233,7 @@ test('tournament lifecycle: draft hidden, publish, open registration, roster val
   const list = await app.request('GET', '/tournaments');
   assert.ok(!list.body.items.some((x) => x.id === t.id));
   const mine = await app.request('GET', '/me/tournaments', { token: alice.accessToken });
+  assert.equal(mine.body.items[0].canAddTeams, true);
   assert.ok(mine.body.items.some((x) => x.id === t.id && x.state === 'draft'));
   const bobMine = await app.request('GET', '/me/tournaments', { token: bob.accessToken });
   assert.ok(!bobMine.body.items.some((x) => x.id === t.id));

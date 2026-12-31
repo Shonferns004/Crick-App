@@ -3,9 +3,13 @@ import 'dart:convert';
 import 'package:actiscore/data/highlight_api.dart';
 import 'package:actiscore/data/match_api.dart';
 import 'package:actiscore/data/models.dart';
+import 'package:actiscore/data/saved_highlights.dart';
 import 'package:actiscore/data/scoring_lock.dart';
 import 'package:actiscore/state/app_state.dart';
+import 'package:actiscore/ui/clip_times.dart';
 import 'package:actiscore/ui/highlight_screen.dart';
+import 'package:actiscore/ui/highlight_widgets.dart';
+import 'package:actiscore/ui/mark_highlight_sheet.dart';
 import 'package:actiscore/ui/match_highlights_screen.dart';
 import 'package:actiscore/ui/scoring_screen.dart';
 import 'package:actiscore/ui/theme.dart';
@@ -55,7 +59,10 @@ Future<void> _pump(WidgetTester tester, AppState state, Widget home) async {
 
 void main() {
   setUpAll(loadAppFonts);
-  setUp(ScoringLock.clear);
+  setUp(() {
+    ScoringLock.clear();
+    SavedHighlights.ids.value = const [];
+  });
   tearDown(MatchApi.stopRetrying);
 
   test('the last ball says what the highlight is', () {
@@ -115,19 +122,19 @@ void main() {
     await server.run(() async {
       final state = await startApp();
       await _pump(tester, state, const Scaffold(body: HighlightsTab()));
-      expect(find.text('Asha'), findsWidgets);
-      expect(find.text('12:34'), findsWidgets);
+      expect(find.text('Asha hits a six'), findsWidgets);
+      expect(find.text('0:20'), findsWidgets, reason: 'how long the clip is');
       expect(find.text('Add highlights'), findsNothing, reason: 'signed out');
       expect(asked, [<String, String>{}]);
       expect(server.count('/api/v1/highlights/filters'), 0, reason: 'only when a filter is opened');
 
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 8; i++) {
         await tester.drag(find.byType(ListView), const Offset(0, -1200));
         await _settle(tester);
       }
       expect(asked.last, {'cursor': 'next'});
       expect(asked, hasLength(2));
-      expect(find.text('Bina'), findsWidgets);
+      expect(find.text('Bina hits a six'), findsWidgets);
 
       await tester.tap(find.text('Team'));
       await _settle(tester);
@@ -139,9 +146,217 @@ void main() {
       await tester.tap(find.byIcon(Icons.clear).hitTestable());
       await _settle(tester);
       expect(asked.last, isEmpty);
-      expect(find.text('Asha'), findsWidgets);
+      expect(find.text('Asha hits a six'), findsWidgets);
+
+      await tester.tap(find.text('Wickets'));
+      await _settle(tester);
+      expect(asked.last, {'event': 'wicket,catch'});
     });
   });
+
+  testWidgets('saved highlights come back, and only those', (tester) async {
+    final asked = <Map<String, String>>[];
+    final server = FakeServer({
+      '/api/health': {'ok': true},
+      '/api/state': sampleState('Cup'),
+      '/api/v1/highlights': (http.Request request) {
+        asked.add(request.url.queryParameters);
+        return {
+          'items': [sampleHighlight('a1', player: 'Asha')],
+          'nextCursor': null,
+        };
+      },
+    });
+    await server.run(() async {
+      final state = await startApp();
+      await _pump(tester, state, const Scaffold(body: HighlightsTab()));
+      await tester.tap(find.text('Saved'));
+      await _settle(tester);
+      expect(find.text('Nothing saved yet'), findsOneWidget);
+      expect(asked, hasLength(1), reason: 'nothing to ask for');
+
+      await tester.tap(find.text('All'));
+      await _settle(tester);
+      await tester.tap(find.byType(SaveHighlightButton));
+      await _settle(tester);
+      expect(SavedHighlights.ids.value, ['a1']);
+      await tester.tap(find.text('Saved'));
+      await _settle(tester);
+      expect(asked.last, {'ids': 'a1'});
+      expect(find.text('Asha hits a six'), findsOneWidget);
+
+      // They are still there after the app was closed.
+      SavedHighlights.ids.value = const [];
+      await SavedHighlights.load();
+      expect(SavedHighlights.has('a1'), isTrue);
+    });
+  });
+
+  testWidgets('a list plays one after the other', (tester) async {
+    Map<String, Object?> clip(String id, String player, int start) =>
+        sampleHighlight(id, player: player, start: start);
+    final server = FakeServer({
+      '/api/health': {'ok': true},
+      '/api/state': sampleState('Cup'),
+      '/api/v1/matches/m_live/highlights': {'canEdit': false, 'videos': [], 'items': []},
+    });
+    final queue = [
+      for (final item in [clip('q1', 'Asha', 10), clip('q2', 'Bina', 90)])
+        Highlight.fromJson(Map<String, dynamic>.from(item)),
+    ];
+    final clips = <(int?, int?)>[];
+    late VoidCallback ended;
+    await server.run(() async {
+      final state = await startApp();
+      await _pump(
+        tester,
+        state,
+        HighlightScreen(
+          matchId: 'm_live',
+          highlight: queue.first,
+          queue: queue,
+          player: (_, start, end, onEnded) {
+            clips.add((start, end));
+            ended = onEnded;
+            return const SizedBox();
+          },
+        ),
+      );
+      expect(clips.last, (10, 30));
+      ended();
+      await _settle(tester);
+      expect(clips.last, (90, 110));
+      // The last one stays.
+      ended();
+      await _settle(tester);
+      expect(clips.last, (90, 110));
+
+      await tester.tap(find.byTooltip('Previous highlight'));
+      await _settle(tester);
+      expect(clips.last, (10, 30));
+      await tester.tap(find.byType(Switch));
+      await _settle(tester);
+      ended();
+      await _settle(tester);
+      expect(clips.last, (10, 30), reason: 'switched off');
+    });
+  });
+
+  testWidgets('start and end stay in order and within five minutes', (
+    tester,
+  ) async {
+    var start = 60;
+    var end = 80;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.build(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: StatefulBuilder(
+              builder: (context, setState) => ClipTimes(
+                start: start,
+                end: end,
+                from: 0,
+                to: 140,
+                timeOf: clipTime,
+                canType: true,
+                onChanged: (a, b) => setState(() {
+                  start = a;
+                  end = b;
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<void> tap(String text, {required bool first}) async {
+      final found = find.text(text);
+      await tester.tap(first ? found.first : found.last);
+      await tester.pump();
+    }
+
+    await tap('−5', first: true);
+    await tap('+1', first: false);
+    expect((start, end), (55, 81));
+    expect(find.text('26 s clip'), findsOneWidget);
+    // The end cannot pass the start.
+    for (var i = 0; i < 8; i++) {
+      await tap('−5', first: false);
+    }
+    expect(end - start, ClipTimes.shortest);
+    expect(start, 38);
+
+    await tester.tap(find.text(clipTime(end)).last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '10:00');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect((start, end), (300, 600), reason: 'at most five minutes');
+  });
+
+  for (final width in [320.0, 430.0]) {
+    testWidgets('the marking sheet fits ${width.toInt()} px with large text', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(Size(width, 760));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final ball = DateTime.fromMillisecondsSinceEpoch(1000000 + 754 * 1000);
+      MarkedMoment? marked;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.build(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(1.4)),
+            child: child!,
+          ),
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => marked = await showModalBottomSheet(
+                context: context,
+                isScrollControlled: true,
+                builder: (_) => MarkHighlightSheet(
+                  event: HighlightEvent.six,
+                  player: (id: 'p1', name: longTeamA),
+                  where: 'Over 4.3 · $longTeamA 145/2',
+                  scoredAt: ball,
+                  loadPlayers: () async => const [],
+                  loadMatch: () async => (
+                    canEdit: true,
+                    videos: const [
+                      HighlightVideo(
+                        id: 'v1',
+                        youtubeId: 'aaaaaaaaaaa',
+                        startedAt: 1000000,
+                      ),
+                    ],
+                    items: const <Highlight>[],
+                    serverAhead: 0,
+                  ),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      // The real time in the video: 12 seconds before the ball to 8 after it.
+      expect(find.text('12:22'), findsWidgets);
+      expect(find.text('12:42'), findsWidgets);
+      await tester.ensureVisible(find.text('+5').last);
+      await tester.tap(find.text('+5').last);
+      await tester.pump();
+      await tester.tap(find.text('Mark highlight'));
+      await tester.pumpAndSettle();
+      expect(marked?.leadSeconds, 12);
+      expect(marked?.clipSeconds, 25);
+    });
+  }
 
   testWidgets('a scorer puts the time right while watching', (tester) async {
     final server = FakeServer({
@@ -168,22 +383,25 @@ void main() {
           highlight: Highlight.fromJson(
             Map<String, dynamic>.from(sampleHighlight('h1', automatic: true)),
           ),
-          player: (_, start, end) {
+          player: (_, start, end, _) {
             clips.add((start, end));
             return const SizedBox();
           },
         ),
       );
       expect(clips.last, (754, 774));
-      expect(find.text('More from this match'), findsOneWidget);
-      expect(find.text('Bina'), findsOneWidget);
+      expect(find.text('Up next'), findsOneWidget);
+      expect(find.text('Bina hits a six'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Change'));
       await _settle(tester);
       expect(clips.last, (754, null), reason: 'no stop while searching');
-      await tester.tap(find.text('−5 s'));
-      await tester.tap(find.text('30 s'));
+      // The start five seconds earlier, the end five seconds later.
+      await tester.tap(find.text('−5').first);
       await _settle(tester);
+      await tester.tap(find.text('+5').last);
+      await _settle(tester);
+      await tester.ensureVisible(find.text('Save highlight'));
       await tester.tap(find.text('Save highlight'));
       await _settle(tester);
       expect(server.requests, contains('PATCH /api/v1/highlights/h1'));
@@ -276,8 +494,10 @@ void main() {
 
       await tester.tap(find.text('Mark highlight'));
       await _settle(tester);
-      final six = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Six'));
-      expect(six.selected, isTrue, reason: 'filled in from the ball');
+      final sheet = tester.widget<HighlightWhat>(find.byType(HighlightWhat));
+      expect(sheet.event, HighlightEvent.six, reason: 'filled in from the ball');
+      expect(find.text('Starts at'), findsOneWidget);
+      expect(find.text('Ends at'), findsOneWidget);
       await tester.tap(find.text('Mark highlight').last);
       await _settle(tester);
       expect(find.text('Marked. Add the YouTube link to show it.'), findsOneWidget);
@@ -287,6 +507,8 @@ void main() {
       expect(sent['ballRef'], events.last.id);
       expect(sent['playerId'], events.last.batterId);
       expect(sent['agoSeconds'], isA<int>());
+      expect(sent['leadSeconds'], 12);
+      expect(sent['clipSeconds'], 20);
 
       await tester.tap(find.byTooltip('Undo last ball'));
       await _settle(tester);

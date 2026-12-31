@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/discovery_api.dart';
 import '../state/app_state.dart';
 import 'dispose_on_close.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
 class GroupsScreen extends StatefulWidget {
@@ -255,9 +256,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
                                       width: 46,
                                       height: 46,
                                       decoration: BoxDecoration(
-                                        color: scheme.primary.withValues(
-                                          alpha: 0.12,
-                                        ),
+                                        color: AppColors.neonSoft,
                                         shape: BoxShape.circle,
                                       ),
                                       child: Icon(
@@ -421,7 +420,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                         width: 52,
                         height: 52,
                         decoration: BoxDecoration(
-                          color: scheme.primary.withValues(alpha: 0.12),
+                          color: AppColors.neonSoft,
                           shape: BoxShape.circle,
                         ),
                         child: Icon(

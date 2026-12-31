@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../data/friendly_error.dart';
 import '../data/organiser_api.dart';
+import 'dropdown_scroll.dart';
 import 'match_center_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -90,7 +91,7 @@ class _TournamentInsightsScreenState extends State<TournamentInsightsScreen> {
       const SizedBox(height: 4),
       Text(
         'Updated ${DateFormat('d MMM, h:mm a').format(data.updatedAt)}',
-        style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+        style: TextStyle(fontSize: 12, color: AppColors.textMuted),
       ),
       const SizedBox(height: 14),
       Row(
@@ -251,7 +252,7 @@ class _Card extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               hint!,
-              style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+              style: TextStyle(fontSize: 12, color: AppColors.textMuted),
             ),
           ],
           const SizedBox(height: 14),
@@ -272,7 +273,7 @@ class _Nothing extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 10),
     child: Text(
       text,
-      style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
+      style: TextStyle(fontSize: 13, color: AppColors.textMuted),
     ),
   );
 }
@@ -298,7 +299,7 @@ class _Total extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+            style: TextStyle(fontSize: 12, color: AppColors.textMuted),
           ),
           const SizedBox(height: 4),
           // A big number gets smaller, but the box stays as high as the next.
@@ -367,7 +368,7 @@ class _DayChart extends StatelessWidget {
     }
     final step = _step(highest);
     final top = (highest / step).ceil() * step;
-    const small = TextStyle(fontSize: 10.5, color: AppColors.textMuted);
+    final small = TextStyle(fontSize: 10.5, color: AppColors.textMuted);
     return _Card(
       title: title,
       hint: hint,
@@ -386,7 +387,7 @@ class _DayChart extends StatelessWidget {
                   gridData: FlGridData(
                     drawVerticalLine: false,
                     horizontalInterval: step.toDouble(),
-                    getDrawingHorizontalLine: (_) => const FlLine(
+                    getDrawingHorizontalLine: (_) => FlLine(
                       color: AppColors.iosHairline,
                       strokeWidth: 1,
                     ),
@@ -444,7 +445,7 @@ class _DayChart extends StatelessWidget {
                       fitInsideVertically: true,
                       getTooltipItem: (group, _, _, _) => BarTooltipItem(
                         '${_value(days[group.x].$2)}\n',
-                        const TextStyle(
+                        TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
                           color: AppColors.textPrimary,
@@ -482,36 +483,39 @@ class _DayChart extends StatelessWidget {
           ),
           Theme(
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: const Text(
-                'Day by day',
-                style: TextStyle(fontSize: 13, color: AppColors.textMuted),
-              ),
-              children: [
-                for (final (date, count) in days.reversed)
-                  if (count > 0)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              _day.format(date),
-                              style: const TextStyle(fontSize: 13),
+            child: ScrollsUpWhenOpened(
+              builder: (onExpansionChanged) => ExpansionTile(
+                onExpansionChanged: onExpansionChanged,
+                tilePadding: EdgeInsets.zero,
+                title: Text(
+                  'Day by day',
+                  style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+                ),
+                children: [
+                  for (final (date, count) in days.reversed)
+                    if (count > 0)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _day.format(date),
+                                style: const TextStyle(fontSize: 13),
+                              ),
                             ),
-                          ),
-                          Text(
-                            _number.format(count),
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontFeatures: [FontFeature.tabularFigures()],
+                            Text(
+                              _number.format(count),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-              ],
+                ],
+              ),
             ),
           ),
         ],

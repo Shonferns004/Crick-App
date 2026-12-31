@@ -1,8 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { many, one, pool, q } from '../db.js';
 import { sideDb } from '../sideDb.js';
+import { createAccountStore } from './accountStore.js';
 import { createCommunityStore } from './communityStore.js';
 import { createSocialStore } from './socialStore.js';
+import { createTeamStore } from './teamStore.js';
 
 /**
  * PostgreSQL data access for /api/v1. Every method is an explicit query with
@@ -27,6 +29,8 @@ const TEAM_COLUMNS = {
   name: 'name',
   shortName: 'short_name',
   color: 'color',
+  city: 'city',
+  logoUrl: 'logo_url',
 };
 
 const TOURNAMENT_COLUMNS = {
@@ -164,9 +168,18 @@ const HIGHLIGHT_SELECT = `
          t.name AS team_name, t.short_name AS team_short_name, t.color AS team_color,
          tr.name AS tournament_name,
          a.name AS team_a_name, b.name AS team_b_name,
-         m.result_text, m.created_at AS match_created_at
+         m.result_text, m.created_at AS match_created_at,
+         ball.innings_number, ball.legal_before
     FROM highlights h
     JOIN matches m ON m.id = h.match_id
+    LEFT JOIN LATERAL (
+      SELECT i.number AS innings_number,
+             (SELECT COUNT(*)::int FROM ball_events x
+               WHERE x.innings_id = e.innings_id AND x.seq < e.seq AND x.voided_at IS NULL
+                 AND x.extra_type NOT IN ('wide', 'noBall')) AS legal_before
+        FROM ball_events e JOIN innings i ON i.id = e.innings_id
+       WHERE e.id = h.ball_ref AND i.match_id = h.match_id
+    ) ball ON TRUE
     LEFT JOIN match_videos v ON v.id = h.video_id
     LEFT JOIN players p ON p.id = h.player_id
     LEFT JOIN teams t ON t.id = h.team_id
@@ -183,6 +196,8 @@ export function createPgStore(db = { q, one, many }) {
   return {
     ...createSocialStore(sideDb),
     ...createCommunityStore(sideDb),
+    ...createTeamStore(sideDb),
+    ...createAccountStore({ pool }),
 
     async ping() {
       const row = await one('SELECT 1 AS ok');
@@ -225,6 +240,13 @@ export function createPgStore(db = { q, one, many }) {
             WHERE team_id = $1 AND player_id = $2 AND state = 'active'`,
           [teamId, playerId, timestamp],
         );
+        await client.query('UPDATE teams SET captain_player_id = NULL WHERE id = $1 AND captain_player_id = $2', [teamId, playerId]);
+        await client.query(
+          `DELETE FROM registration_roster rr USING tournament_registrations r, tournaments t
+            WHERE r.id = rr.registration_id AND t.id = r.tournament_id AND rr.player_id = $1
+              AND r.follows_team AND t.state <> 'completed'`,
+          [playerId],
+        );
         const played = await client.query(
           `SELECT 1 WHERE EXISTS (SELECT 1 FROM match_players WHERE player_id = $1)
               OR EXISTS (SELECT 1 FROM registration_roster WHERE player_id = $1)
@@ -265,9 +287,9 @@ export function createPgStore(db = { q, one, many }) {
       many('SELECT id, name, role, team_id FROM players WHERE team_id = $1 ORDER BY name', [teamId]),
     createTeam: (team) =>
       one(
-        `INSERT INTO teams (id, name, short_name, color, owner_user_id, created_at)
-         VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-        [team.id, team.name, team.short_name, team.color, team.owner_user_id ?? null, team.created_at],
+        `INSERT INTO teams (id, name, short_name, color, owner_user_id, created_at, city, logo_url)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+        [team.id, team.name, team.short_name, team.color, team.owner_user_id ?? null, team.created_at, team.city ?? '', team.logo_url ?? ''],
       ),
     updateTeam: (id, fields) => updateAllowlisted('teams', id, fields, TEAM_COLUMNS),
     async deleteTeam(id) {
@@ -685,7 +707,7 @@ export function createPgStore(db = { q, one, many }) {
            SELECT $1, id, n FROM squad
            ON CONFLICT (registration_id, player_id) DO UPDATE SET batting_order = EXCLUDED.batting_order
          )
-         UPDATE tournament_registrations SET updated_at = $3 WHERE id = $1`,
+         UPDATE tournament_registrations SET updated_at = $3, follows_team = FALSE WHERE id = $1`,
         [registrationId, playerIds, timestamp],
       );
       return true;
@@ -1598,8 +1620,8 @@ export function createPgStore(db = { q, one, many }) {
         const inserted = await client.query(
           `INSERT INTO tournament_registrations
              (id, tournament_id, team_id, submitted_by, status, fee_status, note, created_at, updated_at,
-              players_required, wait_reason, completed_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,$9,$10,$11) RETURNING *`,
+              players_required, wait_reason, completed_at, follows_team)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,$9,$10,$11,$12) RETURNING *`,
           [
             row.id,
             row.tournament_id,
@@ -1612,6 +1634,7 @@ export function createPgStore(db = { q, one, many }) {
             Boolean(row.players_required),
             row.wait_reason || '',
             row.completed_at ?? null,
+            Boolean(row.follows_team),
           ],
         );
         await insertRoster(client, row.id, playerIds);
@@ -2839,7 +2862,7 @@ export function createPgStore(db = { q, one, many }) {
     async insertHighlight(row) {
       const keys = [
         'id', 'match_id', 'video_id', 'ball_ref', 'event', 'player_id', 'team_id', 'tournament_id',
-        'happened_at', 'start_seconds', 'end_seconds', 'source', 'created_by', 'created_at',
+        'happened_at', 'start_seconds', 'end_seconds', 'lead_seconds', 'clip_seconds', 'source', 'created_by', 'created_at',
       ];
       const created = await sideDb.one(
         `INSERT INTO highlights (${keys.join(', ')}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')})
@@ -2855,9 +2878,9 @@ export function createPgStore(db = { q, one, many }) {
       return { id: known.id, created: false };
     },
     async updateHighlight(id, fields) {
-      const keys = ['event', 'player_id', 'team_id', 'video_id', 'start_seconds', 'end_seconds'].filter(
-        (key) => fields[key] !== undefined,
-      );
+      const keys = [
+        'event', 'player_id', 'team_id', 'video_id', 'start_seconds', 'end_seconds', 'lead_seconds', 'clip_seconds',
+      ].filter((key) => fields[key] !== undefined);
       if (!keys.length) return;
       await sideDb.q(`UPDATE highlights SET ${keys.map((key, i) => `${key} = $${i + 2}`).join(', ')} WHERE id = $1`, [
         id,
@@ -2867,7 +2890,7 @@ export function createPgStore(db = { q, one, many }) {
     deleteHighlight: (id) => sideDb.q('DELETE FROM highlights WHERE id = $1', [id]),
     getHighlight: (id) => sideDb.one(`${HIGHLIGHT_SELECT} WHERE h.id = $1`, [id]),
     /** Newest first. [playable] leaves out what has no video or no time in it yet. */
-    listHighlights: ({ player, team, tournament, match, playable = false, after = null, limit }) => {
+    listHighlights: ({ player, team, tournament, match, events, ids, playable = false, after = null, limit }) => {
       const params = [];
       const where = [];
       const add = (sql, value) => {
@@ -2878,6 +2901,8 @@ export function createPgStore(db = { q, one, many }) {
       if (team) add('h.team_id = ?', team);
       if (tournament) add('h.tournament_id = ?', tournament);
       if (match) add('h.match_id = ?', match);
+      if (events) add('h.event = ANY(?)', events);
+      if (ids) add('h.id = ANY(?)', ids);
       if (playable) where.push(HIGHLIGHT_PLAYABLE);
       if (after) {
         params.push(after[0], after[1]);

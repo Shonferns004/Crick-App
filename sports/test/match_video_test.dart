@@ -1,5 +1,6 @@
 import 'package:actiscore/data/api_client.dart';
 import 'package:actiscore/data/match_video.dart';
+import 'package:actiscore/ui/live_videos.dart';
 import 'package:actiscore/ui/match_video_screen.dart';
 import 'package:actiscore/ui/theme.dart';
 import 'package:actiscore/ui/video_link_screen.dart';
@@ -240,7 +241,7 @@ void main() {
       ),
     );
     await tester.enterText(find.byType(TextField), 'https://vimeo.com/1');
-    await tester.tap(find.text('Save link'));
+    await tester.tap(find.text('Save for later'));
     await tester.pump();
     expect(find.textContaining('Paste the share link of one'), findsOneWidget);
     expect(api.saved, isEmpty);
@@ -251,7 +252,8 @@ void main() {
     await tester.pump();
     expect(find.text('player $_a'), findsOneWidget);
 
-    await tester.tap(find.text('Save link'));
+    await tester.ensureVisible(find.text('Save for later'));
+    await tester.tap(find.text('Save for later'));
     await _settle(tester);
     expect(find.textContaining('even if it is unlisted'), findsOneWidget);
     await tester.tap(find.text('Save'));
@@ -260,7 +262,7 @@ void main() {
       'match': '1',
       'version': 0,
       'url': youtubeWatchUrl(_a),
-      'state': null,
+      'state': 'scheduled',
     });
     expect(find.text('NOT LIVE YET'), findsOneWidget);
 
@@ -275,6 +277,51 @@ void main() {
     await _settle(tester);
     expect(find.text('ENDED'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('one tap saves the link and shows the match as live', (
+    tester,
+  ) async {
+    final api = _FakeApi();
+    await _pump(
+      tester,
+      VideoLinkScreen(matchId: '1', title: 'Tigers vs Lions', api: api, player: _player),
+    );
+    await tester.enterText(find.byType(TextField), 'https://youtube.com/live/$_a?feature=share');
+    await tester.pump();
+    await tester.tap(find.text('Go live now'));
+    await _settle(tester);
+    await tester.tap(find.text('Go live'));
+    await _settle(tester);
+    expect(api.saved.single, {
+      'match': '1',
+      'version': 0,
+      'url': youtubeWatchUrl(_a),
+      'state': 'live',
+    });
+    expect(find.text('LIVE'), findsOneWidget);
+    expect(find.text('End video'), findsOneWidget);
+  });
+
+  testWidgets('a match with a live video can be watched, and only that one', (
+    tester,
+  ) async {
+    LiveVideos.clear();
+    LiveVideos.load = () async => [_video(_a)];
+    addTearDown(() {
+      LiveVideos.load = const MatchVideoApi().live;
+      LiveVideos.clear();
+    });
+    await _pump(
+      tester,
+      const Scaffold(
+        body: Column(
+          children: [WatchLiveButton(matchId: '1'), WatchLiveButton(matchId: '2')],
+        ),
+      ),
+    );
+    await _settle(tester);
+    expect(find.text('Watch live'), findsOneWidget);
   });
 
   testWidgets('a change made on another phone is shown, not overwritten', (

@@ -131,9 +131,9 @@ class _MatchTeamsScreenState extends State<MatchTeamsScreen> {
   Widget _header(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.iosBg,
-        border: Border(bottom: BorderSide(color: Color(0x6638383A))),
+        border: Border(bottom: BorderSide(color: AppColors.iosHairline.withValues(alpha: 0.4))),
       ),
       child: Padding(
         padding: const EdgeInsets.only(top: 4),
@@ -301,7 +301,7 @@ class _TeamSlotView extends StatelessWidget {
         children: [
           Material(
             color: selected
-                ? AppColors.limeVolt.withValues(alpha: 0.15)
+                ? AppColors.neonSoft
                 : AppColors.iosCardElevated,
             shape: const CircleBorder(),
             child: InkWell(
@@ -327,7 +327,7 @@ class _TeamSlotView extends StatelessWidget {
                           color: AppColors.limeVolt,
                         ),
                       )
-                    : const Icon(
+                    : Icon(
                         Icons.add_rounded,
                         size: 28,
                         color: AppColors.textPrimary,
@@ -340,7 +340,7 @@ class _TeamSlotView extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Material(
-                color: AppColors.limeVolt,
+                color: AppColors.neon,
                 borderRadius: BorderRadius.circular(AppRadii.full),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(AppRadii.full),
@@ -355,7 +355,7 @@ class _TeamSlotView extends StatelessWidget {
                       maxLines: 2,
                       textAlign: TextAlign.center,
                       style: AppText.titleMd.copyWith(
-                        color: AppColors.onLimeVolt,
+                        color: AppColors.onNeon,
                       ),
                     ),
                   ),

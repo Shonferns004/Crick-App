@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'palette.dart';
+
+export 'palette.dart';
+
 /// Font families loaded from `assets/fonts` (see `pubspec.yaml`).
 ///
 /// Wix Madefor Display carries every display/headline, Instrument Sans carries
@@ -11,46 +15,71 @@ class AppFonts {
   static const mono = 'SplineSansMono';
 }
 
+/// The colours of the chosen theme. They change while the app runs, so they
+/// cannot be used in const widgets.
 class AppColors {
-  // iOS dark cricket palette.
-  static const limeVolt = Color(0xFFC8F92E);
-  static const onLimeVolt = Color(0xFF161F00);
-  static const liveRed = Color(0xFFFF453A);
-  static const liveRedContainer = Color(0xFF3A1518);
-  static const onLiveRedContainer = Color(0xFFFFB4AB);
-  static const resultTeal = Color(0xFF30D158);
-  static const resultTealContainer = Color(0xFF162E22);
-  static const onResultTealContainer = Color(0xFF6EE7B7);
+  static AppPalette get _p => Appearance.palette;
+
+  /// The chosen colour for text, icons and lines.
+  static Color get limeVolt => _p.accent;
+
+  /// The chosen neon, for what lies behind [onNeon]: buttons, badges, ticks.
+  static Color get neon => _p.neon;
+  static Color get onNeon => _p.onNeon;
+
+  /// Behind chosen chips and small icons.
+  static Color get neonSoft => _p.soft;
+
+  /// From neon to near black, behind white text in every look: headers without
+  /// a picture of their own.
+  static List<Color> get hero => [
+    for (final part in const [0.40, 0.17, 0.0])
+      Color.lerp(const Color(0xFF0C0F13), _p.neon, part)!,
+  ];
+
+  /// Black or white, whichever can be read on [back].
+  static Color textOn(Color back) =>
+      ThemeData.estimateBrightnessForColor(back) == Brightness.light
+      ? const Color(0xFF101418)
+      : Colors.white;
+
+  /// Light around the few things that matter most on a page.
+  static List<BoxShadow> get glow => [
+    BoxShadow(
+      color: _p.neon.withValues(alpha: _p.isDark ? 0.30 : 0.38),
+      blurRadius: _p.isDark ? 26 : 20,
+      offset: Offset(0, _p.isDark ? 2 : 7),
+    ),
+  ];
+  static Color get liveRed => _p.red;
+  static Color get liveRedContainer => _p.redSoft;
+  static Color get onLiveRedContainer => _p.onRedSoft;
+  static Color get resultTeal => _p.green;
+  static Color get resultTealContainer => _p.greenSoft;
+  static Color get onResultTealContainer => _p.onGreenSoft;
   static const teamOrange = Color(0xFFFF7A00);
   static const teamBlue = Color(0xFF2563EB);
-  static const iosBg = Color(0xFF0B0B0D);
-  static const iosCard = Color(0xFF1C1C1E);
-  static const iosCardElevated = Color(0xFF2C2C2E);
-  static const iosHairline = Color(0xFF38383A);
-  static const textPrimary = Color(0xFFFFFFFF);
-  static const textMuted = Color(0xFFC4C9AE);
+  static Color get iosBg => _p.bg;
+  static Color get iosCard => _p.card;
+  static Color get iosCardElevated => _p.elevated;
+  static Color get iosHairline => _p.hairline;
+  static Color get textPrimary => _p.text;
+  static Color get textMuted => _p.muted;
 
-  // Legacy aliases used across the existing screens.
-  static const red = liveRed;
-  static const redDark = Color(0xFFD93025);
-  static const redSoft = liveRedContainer;
-  static const teal = resultTeal;
-  static const tealSoft = resultTealContainer;
-  static const black = iosBg;
-  static const grey = Color(0xFF8E8E93);
-  static const grey2 = Color(0xFFAEAEB2);
-  static const grey4 = Color(0xFF636366);
-  static const grey5 = iosHairline;
-  static const grey6 = iosCard;
-  static const white = textPrimary;
-  static const green = resultTeal;
-  static const amber = Color(0xFFFFB020);
-  static const pitch = Color(0xFF13221A);
+  // Other names for the same colours, used across the older screens.
+  static Color get red => liveRed;
+  static Color get redDark => _p.redDark;
+  static Color get grey => _p.grey;
+  static Color get grey2 => _p.grey2;
+  static Color get grey4 => _p.grey4;
+  static Color get green => resultTeal;
+  static Color get amber => _p.amber;
+  static Color get amberSoft => _p.amberSoft;
+  static Color get onAmberSoft => _p.onAmberSoft;
 
-  static const darkBg = iosBg;
-  static const darkCard = iosCard;
-  static const darkLine = iosHairline;
-  static const lime = limeVolt;
+  /// Other names for the chosen colour, used across the older screens.
+  static Color get teal => limeVolt;
+  static Color get tealSoft => neonSoft;
 }
 
 class AppRadii {
@@ -148,33 +177,34 @@ class AppLayout {
 /// Single app theme, matched to the provided iOS cricket design:
 /// near-black surfaces, lime primary, rounded cards and pill controls.
 class AppTheme {
-  static const bg = AppColors.iosBg;
-  static const containerLow = AppColors.iosCard;
-  static const container = AppColors.iosCard;
-  static const containerHigh = AppColors.iosCardElevated;
-  static const containerHighest = AppColors.iosHairline;
-  static const onSurface = AppColors.textPrimary;
-  static const onSurfaceVariant = AppColors.textMuted;
-  static const primary = AppColors.limeVolt;
-  static const onPrimary = AppColors.onLimeVolt;
-  static const border = AppColors.iosHairline;
-  static const outlineVariant = AppColors.iosHairline;
-  static const error = AppColors.liveRed;
+  static Color get bg => AppColors.iosBg;
+  static Color get containerLow => AppColors.iosCard;
+  static Color get container => AppColors.iosCard;
+  static Color get containerHigh => AppColors.iosCardElevated;
+  static Color get containerHighest => AppColors.iosHairline;
+  static Color get onSurface => AppColors.textPrimary;
+  static Color get onSurfaceVariant => AppColors.textMuted;
+  static Color get primary => AppColors.limeVolt;
+  static Color get onPrimary =>
+      Appearance.palette.isDark ? AppColors.onNeon : Colors.white;
+  static Color get border => AppColors.iosHairline;
+  static Color get outlineVariant => AppColors.iosHairline;
+  static Color get error => AppColors.liveRed;
 
   static ThemeData build() {
     final scheme =
         ColorScheme.fromSeed(
           seedColor: primary,
-          brightness: Brightness.dark,
+          brightness: Appearance.palette.brightness,
         ).copyWith(
           primary: primary,
           onPrimary: onPrimary,
           primaryContainer: containerHigh,
           onPrimaryContainer: primary,
-          secondary: AppColors.resultTeal,
+          secondary: primary,
           onSecondary: onPrimary,
-          secondaryContainer: AppColors.resultTealContainer,
-          onSecondaryContainer: AppColors.onResultTealContainer,
+          secondaryContainer: AppColors.neonSoft,
+          onSecondaryContainer: primary,
           tertiary: AppColors.liveRed,
           onTertiary: Colors.white,
           tertiaryContainer: AppColors.liveRedContainer,
@@ -199,7 +229,7 @@ class AppTheme {
           onInverseSurface: bg,
         );
 
-    final baseText = ThemeData(brightness: Brightness.dark).textTheme;
+    final baseText = ThemeData(brightness: Appearance.palette.brightness).textTheme;
     final textTheme = baseText
         .apply(
           fontFamily: AppFonts.body,
@@ -216,7 +246,13 @@ class AppTheme {
             fontFamily: AppFonts.display,
             color: onSurface,
           ),
-          titleLarge: AppText.headlineMd.copyWith(color: onSurface),
+          // Titles of the bars at the top; there the bar's own colour is used.
+          titleLarge: AppText.titleMd.copyWith(
+            fontFamily: AppFonts.display,
+            fontSize: 19,
+            fontWeight: FontWeight.w700,
+            color: onSurface,
+          ),
           titleMedium: AppText.titleMd.copyWith(color: onSurface),
           titleSmall: AppText.labelLg.copyWith(color: onSurface),
           bodyLarge: AppText.bodyMd.copyWith(fontSize: 17, color: onSurface),
@@ -235,7 +271,7 @@ class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: Appearance.palette.brightness,
       fontFamily: AppFonts.body,
       colorScheme: scheme,
       scaffoldBackgroundColor: bg,
@@ -250,12 +286,9 @@ class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        systemOverlayStyle: SystemUiOverlayStyle.light,
-        titleTextStyle: AppText.titleMd.copyWith(
-          fontFamily: AppFonts.display,
-          fontSize: 19,
-          fontWeight: FontWeight.w700,
-        ),
+        systemOverlayStyle: Appearance.palette.isDark
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark,
       ),
       cardTheme: CardThemeData(
         color: container,
@@ -263,10 +296,10 @@ class AppTheme {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.xl),
-          side: const BorderSide(color: border),
+          side: BorderSide(color: border),
         ),
       ),
-      dividerTheme: const DividerThemeData(
+      dividerTheme: DividerThemeData(
         color: border,
         space: 1,
         thickness: 1,
@@ -274,8 +307,8 @@ class AppTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size.fromHeight(52),
-          backgroundColor: primary,
-          foregroundColor: onPrimary,
+          backgroundColor: AppColors.neon,
+          foregroundColor: AppColors.onNeon,
           shape: const StadiumBorder(),
           textStyle: AppText.labelLg.copyWith(
             fontFamily: AppFonts.body,
@@ -287,8 +320,8 @@ class AppTheme {
         style: ElevatedButton.styleFrom(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           shape: const StadiumBorder(),
-          backgroundColor: primary,
-          foregroundColor: onPrimary,
+          backgroundColor: AppColors.neon,
+          foregroundColor: AppColors.onNeon,
           textStyle: AppText.labelLg.copyWith(fontFamily: AppFonts.body),
         ),
       ),
@@ -296,7 +329,7 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           minimumSize: const Size.fromHeight(52),
           foregroundColor: primary,
-          side: BorderSide.none,
+          side: BorderSide(color: primary.withValues(alpha: 0.45)),
           shape: const StadiumBorder(),
           textStyle: AppText.labelLg.copyWith(fontFamily: AppFonts.body),
         ),
@@ -328,7 +361,7 @@ class AppTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: container,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: primary.withValues(alpha: 0.15),
+        indicatorColor: AppColors.neonSoft,
         height: 68,
         elevation: 0,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
@@ -352,7 +385,8 @@ class AppTheme {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: container,
-        selectedColor: primary.withValues(alpha: 0.15),
+        selectedColor: AppColors.neonSoft,
+        checkmarkColor: primary,
         labelStyle: AppText.labelMd.copyWith(
           fontFamily: AppFonts.body,
           color: onSurface,
@@ -366,7 +400,7 @@ class AppTheme {
           side: const WidgetStatePropertyAll(BorderSide.none),
           backgroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected)
-                ? containerHigh
+                ? AppColors.neonSoft
                 : Colors.transparent,
           ),
           foregroundColor: WidgetStateProperty.resolveWith(
@@ -380,14 +414,37 @@ class AppTheme {
         ),
       ),
       switchTheme: SwitchThemeData(
-        // The standard knob of a switch that is off has the colour of its track.
         thumbColor: WidgetStateProperty.resolveWith(
-          (states) =>
-              states.contains(WidgetState.selected) ||
-                  states.contains(WidgetState.disabled)
+          (states) => states.contains(WidgetState.disabled)
               ? null
+              : states.contains(WidgetState.selected)
+              ? AppColors.onNeon
+              // The standard knob of a switch that is off has the colour of
+              // its track.
               : onSurfaceVariant,
         ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (states) =>
+              states.contains(WidgetState.selected) &&
+                  !states.contains(WidgetState.disabled)
+              ? AppColors.neon
+              : null,
+        ),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith(
+          (states) =>
+              states.contains(WidgetState.selected) &&
+                  !states.contains(WidgetState.disabled)
+              ? AppColors.neon
+              : null,
+        ),
+        checkColor: WidgetStatePropertyAll(AppColors.onNeon),
+      ),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: primary,
+        selectionHandleColor: primary,
+        selectionColor: primary.withValues(alpha: 0.28),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
@@ -395,10 +452,10 @@ class AppTheme {
         contentTextStyle: AppText.bodySm.copyWith(color: onSurface),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
-      bottomSheetTheme: const BottomSheetThemeData(
+      bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: container,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
+        shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
       ),
@@ -409,9 +466,9 @@ class AppTheme {
           borderRadius: BorderRadius.circular(AppRadii.xl),
         ),
       ),
-      floatingActionButtonTheme: const FloatingActionButtonThemeData(
-        backgroundColor: primary,
-        foregroundColor: onPrimary,
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: AppColors.neon,
+        foregroundColor: AppColors.onNeon,
       ),
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {

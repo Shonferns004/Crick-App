@@ -51,6 +51,9 @@ export function publicTeam(row, players = null) {
     name: row.name || '',
     shortName: row.short_name || '',
     color: Number(row.color ?? 0),
+    city: row.city || '',
+    logoUrl: row.logo_url || '',
+    captainPlayerId: row.captain_player_id ?? null,
     createdAt: num(row.created_at),
   };
   if (Array.isArray(players)) out.players = players.map(publicPlayer);
