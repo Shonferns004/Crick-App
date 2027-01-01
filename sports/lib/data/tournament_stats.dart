@@ -183,8 +183,11 @@ class TournamentStats {
 
     for (final match in matches) {
       final inningsList = await repo.getInnings(match.id);
-      if (inningsList.isEmpty) continue;
-      matchesPlayed++;
+      // A walkover has a winner but no innings.
+      if (inningsList.isEmpty && MatchOutcome.of(match, const []) == null) {
+        continue;
+      }
+      if (inningsList.isNotEmpty) matchesPlayed++;
 
       final squad = await repo.getMatchPlayers(match.id);
       final states = <InningsState>[];
@@ -199,7 +202,8 @@ class TournamentStats {
           innings: innings,
           battingOrder: order,
           events: events,
-          oversLimit: match.overs,
+          oversLimit: match.oversOf(innings.number),
+          lastBatter: match.lastBatterBats,
           target: innings.target,
         );
         states.add(state);
@@ -241,14 +245,8 @@ class TournamentStats {
 
         for (final event in events) {
           final bowler = line(event.bowlerId);
-          final isWide = event.extraType == ExtraType.wide;
-          final isNoBall = event.extraType == ExtraType.noBall;
-          final batRuns = (event.extraType == ExtraType.none || isNoBall)
-              ? event.runsBat
-              : 0;
-          final conceded = batRuns + (isWide || isNoBall ? event.extraRuns : 0);
-          bowler.runsConceded += conceded;
-          if (!isWide && !isNoBall) bowler.ballsBowled++;
+          bowler.runsConceded += event.bowlerRuns;
+          if (event.isLegalDelivery) bowler.ballsBowled++;
           if (event.isWicket && event.wicketType?.creditedToBowler == true) {
             bowler.wickets++;
           }
@@ -262,39 +260,29 @@ class TournamentStats {
         }
       }
 
-      if (match.status != MatchStatus.completed || states.length < 2) {
-        continue;
+      final outcome = MatchOutcome.of(match, states);
+      if (outcome == null) continue;
+      for (final state in states) {
+        standing(state.innings.battingTeamId)
+          ..runsFor += state.runs
+          ..ballsFaced += state.legalBalls;
+        standing(state.innings.bowlingTeamId)
+          ..runsAgainst += state.runs
+          ..ballsBowled += state.legalBalls;
       }
-      final first = states.first;
-      final last = states.last;
-      final firstTeam = first.innings.battingTeamId;
-      final lastTeam = last.innings.battingTeamId;
-
-      final firstDraft = standing(firstTeam)..played += 1;
-      final lastDraft = standing(lastTeam)..played += 1;
-
-      firstDraft.runsFor += first.runs;
-      firstDraft.ballsFaced += first.legalBalls;
-      firstDraft.runsAgainst += last.runs;
-      firstDraft.ballsBowled += last.legalBalls;
-      lastDraft.runsFor += last.runs;
-      lastDraft.ballsFaced += last.legalBalls;
-      lastDraft.runsAgainst += first.runs;
-      lastDraft.ballsBowled += first.legalBalls;
-
-      if (last.runs > first.runs) {
-        lastDraft.won += 1;
-        lastDraft.points += 2;
-        firstDraft.lost += 1;
-      } else if (first.runs > last.runs) {
-        firstDraft.won += 1;
-        firstDraft.points += 2;
-        lastDraft.lost += 1;
-      } else {
-        firstDraft.tied += 1;
-        lastDraft.tied += 1;
-        firstDraft.points += 1;
-        lastDraft.points += 1;
+      for (final team in [match.teamAId, match.teamBId]) {
+        final draft = standing(team)..played += 1;
+        if (outcome.winnerTeamId == null) {
+          draft
+            ..tied += 1
+            ..points += 1;
+        } else if (outcome.winnerTeamId == team) {
+          draft
+            ..won += 1
+            ..points += 2;
+        } else {
+          draft.lost += 1;
+        }
       }
     }
 

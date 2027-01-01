@@ -146,8 +146,8 @@ class ObsTournamentScreen extends StatelessWidget {
                 const SizedBox(width: 9),
                 Expanded(
                   child: Text(
-                    'Open a match to copy its OBS browser-source link. '
-                    'Choose the built-in scorebar/ticker or an imported overlay graphic.',
+                    'Open a match to copy its OBS browser-source link: the '
+                    'score bar, the ticker, FOUR, SIX and OUT.',
                     style: TextStyle(
                       fontSize: 11,
                       height: 1.4,

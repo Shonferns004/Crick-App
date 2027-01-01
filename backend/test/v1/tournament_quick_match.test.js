@@ -57,3 +57,31 @@ test('a match started inside a tournament counts in its points table', async (t)
   const alpha = rows.find((r) => r.teamId === teams[0]);
   assert.deepEqual([alpha.position, alpha.played, alpha.won, alpha.points], [1, 1, 1, 2]);
 });
+
+test('a semi final gives no points, a league match does', async (t) => {
+  const { store, call, id, teams } = await setup(t);
+  const play = async (round) => {
+    const made = await call('org', 'POST', `/tournaments/${id}/matches`, {
+      teamAId: teams[0], teamBId: teams[1], overs: 5, round,
+    });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    store.__state.matches.find((m) => m.id === made.body.match.matchId).status = 'completed';
+    await store.updateFixture(made.body.fixture.id, { status: 'completed', winnerTeamId: teams[0] });
+    return made.body.match.matchId;
+  };
+  const played = async (matchId) =>
+    (await call(null, 'GET', `/matches/${matchId}/points-table`)).body.rows.find((r) => r.teamId === teams[0])?.played ?? 0;
+  assert.equal(await played(await play('Semi Final 1')), 0);
+  assert.equal(await played(await play('League Matches')), 1);
+  assert.equal(await played(await play('Warm up Match')), 1);
+  assert.equal(await played(await play('Super Six')), 2);
+});
+
+test('the shared page says why play has stopped', async (t) => {
+  const { store, call, id, teams } = await setup(t);
+  const made = await call('org', 'POST', `/tournaments/${id}/matches`, { teamAId: teams[0], teamBId: teams[1], overs: 5 });
+  const matchId = made.body.match.matchId;
+  const match = store.__state.matches.find((m) => m.id === matchId);
+  Object.assign(match, { status: 'live', details: { break: 'Rain' } });
+  assert.equal((await call(null, 'GET', `/matches/${matchId}/score`)).body.statusText, 'Rain');
+});

@@ -88,6 +88,9 @@ test('a phone opens shared links in the app, and Google Play without it', async 
     // These have a web page of their own for people without the app.
     '/t/t1': intent('/t/t1', 'https://cups.example/t/t1?web=1'),
     '/m/m1': intent('/m/m1', 'https://cups.example/m/m1?web=1'),
+    // The code of a new scorer goes to the app; anything odd is left out.
+    '/m/m1?scorer=abc_DEF-123.x': intent('/m/m1?scorer=abc_DEF-123.x', 'https://cups.example/m/m1?web=1'),
+    '/m/m1?scorer=a%22;end': intent('/m/m1', 'https://cups.example/m/m1?web=1'),
   };
   for (const [path, location] of Object.entries(cases)) {
     const res = await get(path, CHROME);

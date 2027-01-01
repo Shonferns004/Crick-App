@@ -480,6 +480,11 @@ class CricketRepository {
     if (!await _client.deleteMatch(id)) {
       throw const ApiException('Could not delete this match. Please try again.');
     }
+    forgetMatch(id);
+  }
+
+  /// Takes a match off this phone only, e.g. one that never reached the server.
+  void forgetMatch(String id) {
     dropUnsaved(id);
     final inningsIds = _innings.values
         .where((i) => i.matchId == id)
@@ -501,6 +506,13 @@ class CricketRepository {
   Future<void> upsertInnings(Innings innings) async {
     _innings[innings.id] = innings;
     _changed(innings.matchId);
+  }
+
+  /// Forgets an innings and its balls: the scorer went back to the one before.
+  Future<void> removeInnings(String id) async {
+    final matchId = _innings.remove(id)?.matchId;
+    _events.removeWhere((_, e) => e.inningsId == id);
+    _changed(matchId);
   }
 
   // ------------------------------------------------------------ match squad
@@ -549,6 +561,16 @@ class CricketRepository {
     _changed(_innings[event.inningsId]?.matchId);
   }
 
+  /// Saves balls that were corrected.
+  Future<void> updateEvents(Iterable<BallEvent> events) async {
+    String? matchId;
+    for (final event in events) {
+      _events[event.id] = event;
+      matchId = _innings[event.inningsId]?.matchId;
+    }
+    _changed(matchId);
+  }
+
   Future<void> deleteLastEvent(String inningsId) async {
     BallEvent? last;
     for (final e in _events.values) {
@@ -578,13 +600,9 @@ class CricketRepository {
     }
 
     for (final e in _events.values) {
-      final batRuns =
-          e.extraType == ExtraType.none || e.extraType == ExtraType.noBall
-          ? e.runsBat
-          : 0;
-      bump(runs, e.batterId, batRuns);
-      if (batRuns == 4) bump(fours, e.batterId, 1);
-      if (batRuns == 6) bump(sixes, e.batterId, 1);
+      bump(runs, e.batterId, e.batRuns);
+      if (e.isFour) bump(fours, e.batterId, 1);
+      if (e.isSix) bump(sixes, e.batterId, 1);
       if (e.isWicket && e.wicketType?.creditedToBowler == true) {
         bump(wickets, e.bowlerId, 1);
       }

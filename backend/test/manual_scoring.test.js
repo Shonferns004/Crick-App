@@ -33,6 +33,94 @@ test('the panel works out who faces the next ball', () => {
  * Runs only with a throwaway PostgreSQL (create the Supabase role "anon" in it first):
  *   TEST_DATABASE_URL=postgres://... PGSSL=0 node --test test/manual_scoring.test.js
  */
+test('the rules and details of a match are kept', { skip: !TEST_DATABASE_URL }, async (t) => {
+  const { closeDb, initDb, pool } = await import('../src/db.js');
+  const { api, matchHooks } = await import('../src/routes.js');
+  const { createPgStore } = await import('../src/v1/store.js');
+  const { signUser } = await import('../src/auth.js');
+  await initDb();
+  const store = createPgStore();
+  Object.assign(matchHooks, { store, changed: async () => {} });
+  const app = express();
+  app.use(express.json());
+  app.use('/api', api);
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+
+  const run = `r${Date.now().toString(36)}`;
+  const id = (name) => `${name}_${run}`;
+  const matchId = id('m');
+  for (const who of ['raj', 'mina']) {
+    await pool.query("INSERT INTO users (id, name, email, password_hash, created_at) VALUES ($1, $2, $3, 'x', 1)", [
+      id(who), who, `${who}.${run}@example.com`,
+    ]);
+  }
+  const phone = { 'content-type': 'application/json', authorization: `Bearer ${signUser({ id: id('raj'), name: 'Raj', role: 'user' })}` };
+  const base = `http://127.0.0.1:${server.address().port}/api`;
+  let epoch = 0;
+  const save = async (details, events, status = 'live') => {
+    const res = await fetch(`${base}/match`, {
+      method: 'POST',
+      headers: phone,
+      body: JSON.stringify({
+        match: { id: matchId, teamAId: id('A'), teamBId: id('B'), overs: 2, status, createdAt: 1, ...(details ? { details } : {}) },
+        teams: ['A', 'B'].map((team) => ({ id: id(team), name: `Team ${team}`, shortName: team })),
+        players: ['A', 'B'].flatMap((team) => [1, 2, 3].map((n) => ({ id: id(`${team}${n}`), name: `${team}${n}`, teamId: id(team) }))),
+        matchPlayers: ['A', 'B'].flatMap((team) => [1, 2, 3].map((n) => ({ playerId: id(`${team}${n}`), teamId: id(team), battingOrder: n - 1 }))),
+        innings: [{ id: `${matchId}_i1`, number: 1, battingTeamId: id('A'), bowlingTeamId: id('B') }],
+        events,
+        scoring: { deviceId: 'phone', epoch },
+      }),
+    });
+    assert.equal(res.status, 200, await res.text());
+  };
+  const ball = (n, more) => ({
+    id: id(`e${n}`), inningsId: `${matchId}_i1`, seq: n, batterId: id('A1'), nonStrikerId: id('A2'), bowlerId: id('B1'), runsBat: 0, ...more,
+  });
+  const row = async () => (await pool.query('SELECT * FROM matches WHERE id = $1', [matchId])).rows[0];
+  const view = async () => {
+    const list = await (await fetch(`${base}/matches`)).json();
+    return (list.matches ?? list).find((one) => one.matchId === matchId);
+  };
+
+  const rules = { format: 'limited', ballType: 'TENNIS', powerPlays: [[2], [], []] };
+  await save(rules, [], 'setup');
+  const held = await store.acquireScorerLease({ matchId, userId: id('raj'), deviceId: 'phone', ttlMs: 300_000, timestamp: Date.now() });
+  epoch = held.lease.epoch;
+  await save(rules, [
+    ball(1, { runsBat: 4, details: { ran: true, shot: 'cover' } }),
+    ball(2, { extraType: 'wide', extraRuns: 1, details: { legal: true } }),
+    ball(3, { extraType: 'penalty', extraRuns: 5, details: { legal: false } }),
+  ]);
+  const saved = (await pool.query('SELECT details FROM ball_events WHERE innings_id = $1 ORDER BY seq', [`${matchId}_i1`])).rows;
+  assert.deepEqual(saved.map((one) => one.details), [{ ran: true, shot: 'cover' }, { legal: true }, { legal: false }]);
+  assert.deepEqual((await row()).details, rules);
+  const state = await view();
+  assert.equal(state.score.runs, 10);
+  assert.equal(state.score.legalBalls, 2, 'the wide counts here, the penalty is no ball');
+  assert.equal(state.batters[0].fours, 0, 'four runs that were run are no boundary');
+
+  // Play stops for rain and goes on. An older app sends no details at all.
+  await save({ ...rules, break: 'Rain' }, [ball(1, { runsBat: 4 })]);
+  assert.equal((await view()).breakStatus, 'Rain');
+  await save(null, [ball(1, { runsBat: 4 })]);
+  assert.equal((await view()).breakStatus, 'Rain');
+  await save({}, [ball(1, { runsBat: 4 })]);
+  assert.equal((await view()).breakStatus, '');
+
+  // Somebody else is asked to go on with this match.
+  assert.ok(!(await store.listScorableMatchIds(id('mina'))).includes(matchId));
+  const invite = { matchId, userId: id('mina'), addedBy: id('raj'), at: 5 };
+  assert.deepEqual([await store.addMatchScorer(invite), await store.addMatchScorer(invite)], [true, false]);
+  assert.equal(await store.isMatchScorer(matchId, id('mina')), true);
+  assert.deepEqual(await store.listScorableMatchIds(id('mina')), [matchId]);
+  assert.equal(await store.findUserOfPlayer(id('A1')), null);
+});
+
 test('the admin panel and a phone share one match', { skip: !TEST_DATABASE_URL }, async (t) => {
   const { closeDb, initDb, pool } = await import('../src/db.js');
   const { api, matchHooks } = await import('../src/routes.js');

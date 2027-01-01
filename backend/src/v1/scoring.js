@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { chaseResult, computeInnings } from '../score.js';
+import { chaseResult, computeInnings, oversOfInnings, rulesOf } from '../score.js';
 import { ApiError, validateInt } from './http.js';
 import { CONSOLE_DEVICE, currentScorer, matchAccess } from './matchAccess.js';
 import { isAdmin } from './policy.js';
@@ -170,7 +170,7 @@ export function createScoringService({ store, env = process.env, now = () => Dat
     }
     const mayTakeOver =
       Boolean(takeOver) &&
-      (access.canManage || (await store.getScorerLease(matchId))?.scorer_user_id === user.sub);
+      (access.canManage || access.invited || (await store.getScorerLease(matchId))?.scorer_user_id === user.sub);
     const ttl = Math.min(3600, Math.max(60, Number(ttlSeconds) || Number(env.SCORER_LEASE_SECONDS) || 300));
     const result = await store.acquireScorerLease({
       matchId,
@@ -197,7 +197,7 @@ export function createScoringService({ store, env = process.env, now = () => Dat
           leaseExpiresAt: result.leaseExpiresAt,
           epoch: result.epoch,
           scorerName: name,
-          canTakeOver: access.canManage || mine,
+          canTakeOver: Boolean(access.canManage || access.invited || mine),
         },
       );
     }
@@ -313,7 +313,8 @@ export function createScoringService({ store, env = process.env, now = () => Dat
             throw ApiError.conflict('MATCH_FINISHED', 'This match has finished.');
           }
           const squad = await tx.countSquad(currentInnings.batting_team_id);
-          if (computeInnings(activeEvents, match.overs, currentInnings.target, squad).complete) {
+          const overs = oversOfInnings(match, currentInnings.number);
+          if (computeInnings(activeEvents, overs, currentInnings.target, squad, rulesOf(match)).complete) {
             throw ApiError.conflict('INNINGS_OVER', 'This innings is over.');
           }
           const normalized = normalizeDelivery(payload);
@@ -327,7 +328,7 @@ export function createScoringService({ store, env = process.env, now = () => Dat
           });
           eventRow = publicEvent(inserted);
           const nextEvents = [...activeEvents, inserted];
-          const score = computeInnings(nextEvents, match.overs, currentInnings.target, squad);
+          const score = computeInnings(nextEvents, overs, currentInnings.target, squad, rulesOf(match));
           result = {
             revision: newRevision,
             inningsId: currentInnings.id,
@@ -384,7 +385,8 @@ export function createScoringService({ store, env = process.env, now = () => Dat
           await tx.voidEvent(last.id, timestamp, commandId);
           const remaining = targetEvents.slice(0, -1);
           const score = computeInnings(
-            remaining, match.overs, targetInnings.target, await tx.countSquad(targetInnings.batting_team_id),
+            remaining, oversOfInnings(match, targetInnings.number), targetInnings.target,
+            await tx.countSquad(targetInnings.batting_team_id), rulesOf(match),
           );
           const wasCompleted = match.status === 'completed';
           if (wasCompleted) {
@@ -441,7 +443,8 @@ export function createScoringService({ store, env = process.env, now = () => Dat
           if (currentInnings) {
             const refreshed = await tx.getEvents(currentInnings.id);
             score = computeInnings(
-              refreshed, match.overs, currentInnings.target, await tx.countSquad(currentInnings.batting_team_id),
+              refreshed, oversOfInnings(match, currentInnings.number), currentInnings.target,
+              await tx.countSquad(currentInnings.batting_team_id), rulesOf(match),
             );
           }
           result = {

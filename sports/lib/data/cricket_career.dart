@@ -369,7 +369,8 @@ class CricketCareer {
             innings: innings,
             battingOrder: battingSquad,
             events: events,
-            oversLimit: match.overs,
+            oversLimit: match.oversOf(innings.number),
+            lastBatter: match.lastBatterBats,
             target: innings.target,
           ),
         );
@@ -381,18 +382,13 @@ class CricketCareer {
         var bFours = 0, bSixes = 0, bDots = 0;
         var overBalls = 0, overRuns = 0;
         for (final e in delivered) {
-          final isWide = e.extraType == ExtraType.wide;
-          final isNoBall = e.extraType == ExtraType.noBall;
-          final batRuns = (e.extraType == ExtraType.none || isNoBall)
-              ? e.runsBat
-              : 0;
-          final conceded = batRuns + (isWide || isNoBall ? e.extraRuns : 0);
+          final conceded = e.bowlerRuns;
           bRuns += conceded;
           overRuns += conceded;
-          if (batRuns == 4) bFours++;
-          if (batRuns == 6) bSixes++;
-          if (conceded == 0 && !isWide) bDots++;
-          if (!isWide && !isNoBall) {
+          if (e.isFour) bFours++;
+          if (e.isSix) bSixes++;
+          if (conceded == 0 && e.isFaced) bDots++;
+          if (e.isLegalDelivery) {
             bBalls++;
             overBalls++;
             if (overBalls == 6) {
@@ -450,21 +446,11 @@ class CricketCareer {
         }
       }
 
-      String? winnerId;
-      if (match.status == MatchStatus.completed && states.length >= 2) {
-        final first = states.first;
-        final last = states.last;
-        if (last.runs > first.runs) {
-          winnerId = last.innings.battingTeamId;
-        } else if (first.runs > last.runs) {
-          winnerId = first.innings.battingTeamId;
-        }
-      }
+      final outcome = MatchOutcome.of(match, states);
+      final winnerId = outcome?.winnerTeamId;
       final isWin = winnerId != null && winnerId == myTeamId;
       final isLoss = winnerId != null && winnerId != myTeamId;
-      if (match.status == MatchStatus.completed && states.length >= 2) {
-        winners[match.id] = winnerId;
-      }
+      if (outcome != null) winners[match.id] = winnerId;
       if (isWin) wins++;
       if (isLoss) losses++;
 

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../data/discovery_api.dart';
 import '../data/shared_link.dart';
@@ -18,7 +17,6 @@ import 'help_screen.dart';
 import 'messages_screen.dart';
 import 'person_avatar.dart';
 import 'player_performance_screen.dart';
-import 'pro_screen.dart';
 import 'settings_pages.dart';
 import 'stats_screen.dart';
 import 'support_sheet.dart';
@@ -86,8 +84,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                         children: [
                           _identityCard(context, state),
-                          const SizedBox(height: 16),
-                          _proBanner(context, state),
                           const SizedBox(height: 16),
                           _bentoGrid(context),
                           const SizedBox(height: 16),
@@ -504,100 +500,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _pillButton(String label, VoidCallback onTap) {
-    return Material(
-      color: AppColors.neon,
-      borderRadius: BorderRadius.circular(AppRadii.full),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadii.full),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Text(
-            label,
-            style: AppText.labelLg.copyWith(color: AppColors.onNeon),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _proBanner(BuildContext context, AppState state) {
-    final isPro = state.isPro;
-    final expiry = state.proUntil;
-    final subtitle = isPro
-        ? (expiry == null
-              ? 'Active subscription'
-              : 'expiring on ${DateFormat('d MMM, yyyy').format(expiry)}')
-        : 'Score overlays for your live video, live ticker and the PRO badge';
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.neonSoft, AppColors.iosCard, AppColors.iosCard],
-          stops: [0, 0.55, 1],
-        ),
-        borderRadius: BorderRadius.circular(AppRadii.xl),
-        border: Border.all(color: AppColors.limeVolt.withValues(alpha: 0.4)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.neon,
-                        borderRadius: BorderRadius.circular(AppRadii.full),
-                      ),
-                      child: Text(
-                        'PRO',
-                        style: AppText.labelSm.copyWith(
-                          color: AppColors.onNeon,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        isPro ? 'PRO member' : 'Free member',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.titleMd.copyWith(
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  style: AppText.bodySm.copyWith(color: AppColors.textMuted),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          _pillButton(
-            isPro ? 'Privileges' : 'Go PRO',
-            () => _push(context, const ProScreen()),
-          ),
-        ],
       ),
     );
   }

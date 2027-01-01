@@ -998,6 +998,7 @@ class TournamentApi {
     required String teamBId,
     required int overs,
     String venue = '',
+    String round = '',
   }) async {
     final data = await _json(
       '/tournaments/${Uri.encodeComponent(id)}/matches',
@@ -1008,6 +1009,7 @@ class TournamentApi {
         'teamBId': teamBId,
         'overs': overs,
         if (venue.trim().isNotEmpty) 'venue': venue.trim(),
+        if (round.isNotEmpty) 'round': round,
       },
     );
     final match = data['match'];

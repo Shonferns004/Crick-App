@@ -1,4 +1,4 @@
-import { countsAsWicket } from './score.js';
+import { batRunsOf, bowlerRunsOf, countsAsWicket, isBowlersWicket, isDelivery, isFaced, isFour, isLegalBall, isSix } from './score.js';
 
 /**
  * Our own MVP scoring engine.
@@ -32,14 +32,6 @@ import { countsAsWicket } from './score.js';
  */
 
 const sigmoid = (x) => 1 / (1 + Math.exp(-x));
-
-const isLegal = (event) =>
-  event.extra_type !== 'wide' && event.extra_type !== 'noBall';
-
-const batRunsOf = (event) =>
-  event.extra_type === 'none' || event.extra_type === 'noBall'
-    ? Number(event.runs_bat || 0)
-    : 0;
 
 export const DEFAULT_CONFIG = {
   batting_run: 1.0,
@@ -106,14 +98,6 @@ export function winProbabilityFor({
   return sigmoid(((projection - par) / par) * 5);
 }
 
-const WICKET_TYPES = new Set([
-  'bowled',
-  'lbw',
-  'stumped',
-  'caught',
-  'hitWicket',
-]);
-
 export function computeMatchMvp({
   match,
   innings,
@@ -172,7 +156,7 @@ export function computeMatchMvp({
     let teamBalls = 0;
     for (const event of events) {
       teamRuns += batRunsOf(event) + Number(event.extra_runs || 0);
-      if (isLegal(event)) teamBalls += 1;
+      if (isLegalBall(event)) teamBalls += 1;
     }
     const teamSr = teamBalls === 0 ? 0 : (teamRuns / teamBalls) * 100;
     const teamRpo = teamBalls === 0 ? 0 : teamRuns / (teamBalls / 6);
@@ -199,7 +183,7 @@ export function computeMatchMvp({
       const bat = batRunsOf(event);
       const total = bat + Number(event.extra_runs || 0);
       runs += total;
-      if (isLegal(event)) legalBalls += 1;
+      if (isLegalBall(event)) legalBalls += 1;
       if (countsAsWicket(event)) wickets += 1;
 
       const next = winProbabilityFor({
@@ -214,16 +198,16 @@ export function computeMatchMvp({
       probability = next;
 
       batterRuns.set(event.batter_id, (batterRuns.get(event.batter_id) || 0) + bat);
-      if (event.extra_type !== 'wide') {
+      if (isFaced(event)) {
         batterBalls.set(
           event.batter_id,
           (batterBalls.get(event.batter_id) || 0) + 1,
         );
       }
-      if (bat === 4) {
+      if (isFour(event)) {
         batterFours.set(event.batter_id, (batterFours.get(event.batter_id) || 0) + 1);
       }
-      if (bat === 6) {
+      if (isSix(event)) {
         batterSixes.set(event.batter_id, (batterSixes.get(event.batter_id) || 0) + 1);
       }
       // Someone who retired hurt earlier may be batting again.
@@ -245,10 +229,10 @@ export function computeMatchMvp({
         overBalls: 0,
         overRuns: 0,
       };
-      const conceded = bat + (isLegal(event) ? 0 : Number(event.extra_runs || 0));
+      const conceded = bowlerRunsOf(event);
       bowlerEntry.runs += conceded;
       bowlerEntry.overRuns += conceded;
-      if (isLegal(event)) {
+      if (isLegalBall(event)) {
         bowlerEntry.balls += 1;
         bowlerEntry.overBalls += 1;
         if (bowlerEntry.overBalls === 6) {
@@ -257,8 +241,8 @@ export function computeMatchMvp({
           bowlerEntry.overRuns = 0;
         }
       }
-      if (conceded === 0 && event.extra_type !== 'wide') bowlerEntry.dots += 1;
-      if (event.is_wicket && WICKET_TYPES.has(event.wicket_type)) {
+      if (conceded === 0 && isDelivery(event) && event.extra_type !== 'wide') bowlerEntry.dots += 1;
+      if (isBowlersWicket(event)) {
         bowlerEntry.wickets += 1;
       }
       bowlers.set(event.bowler_id, bowlerEntry);
@@ -291,7 +275,7 @@ export function computeMatchMvp({
             points,
           );
         }
-        fielder.catches += 1;
+        if (event.wicket_type === 'caught') fielder.catches += 1;
       }
     }
 

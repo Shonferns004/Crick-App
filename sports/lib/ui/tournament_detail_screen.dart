@@ -22,7 +22,7 @@ import 'fixture_sheets.dart';
 import 'gallery.dart';
 import 'go_live_chooser.dart';
 import 'match_center_screen.dart';
-import 'match_details_screen.dart';
+import 'match_teams_screen.dart';
 import 'manual_team_screen.dart';
 import 'match_setup_screen.dart';
 import 'message_organiser.dart';
@@ -424,18 +424,18 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
       return;
     }
     final draft = StartMatchDraft(
-      mode: StartMatchMode.tournament,
-      tournamentName: _tournament.name,
-    )
+      tournament: _tournament,
+      round: fixture.round,
+    );
+    draft
+      ..ground = fixture.venue
+      ..likeTournament(await repo.getMatches())
       ..teamA = teamA
       ..teamB = teamB
-      ..tossWinnerId = teamA.id
-      ..ground = fixture.venue
+      ..scheduledAt = fixture.scheduledAt ?? draft.scheduledAt
       ..linkMatch = (overs) => _authed(
         (token) => _api.fixtureMatchId(token, _tournament.id, fixture.id, overs: overs),
       );
-    if (_tournament.city.isNotEmpty) draft.city = _tournament.city;
-    draft.scheduledAt = fixture.scheduledAt ?? draft.scheduledAt;
     for (final team in [teamA, teamB]) {
       final players = await repo.getPlayers(teamId: team.id);
       final entry = _approvedTeams.where(
@@ -447,17 +447,22 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
             if (player is Map) player['playerId'].toString(),
       };
       draft.squads[team.id] = players;
+      // The squad the captain registered; without one the scorer chooses.
       draft.selected[team.id] = {
         for (final player in players)
-          if (squad.isEmpty || squad.contains(player.id)) player.id,
+          if (squad.contains(player.id)) player.id,
       };
     }
     if (!mounted) return;
     final matchId = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => MatchDetailsScreen(draft: draft)),
+      MaterialPageRoute(builder: (_) => MatchTeamsScreen(draft: draft)),
     );
     if (matchId == null || !mounted) return;
-    await _open(ScoringScreen(matchId: matchId, fresh: true));
+    // A walkover needs no scoring.
+    if (!((await repo.getMatch(matchId))?.isOver ?? false)) {
+      if (!mounted) return;
+      await _open(ScoringScreen(matchId: matchId, fresh: true));
+    }
     if (mounted) await _load();
   }
 
@@ -1281,7 +1286,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
     return switch (_matchFilter) {
       1 => m.status == MatchStatus.live,
       2 => m.status == MatchStatus.setup,
-      3 => m.status == MatchStatus.completed,
+      3 => m.isOver,
       _ => true,
     };
   }).toList();
@@ -1381,7 +1386,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
     final teamA = _teams[match.teamAId];
     final teamB = _teams[match.teamBId];
     final status = switch (match.status) {
-      MatchStatus.live => ('LIVE', AppColors.red),
+      MatchStatus.live => (match.liveLabel, AppColors.red),
       MatchStatus.completed => ('RESULT', AppColors.green),
       MatchStatus.setup => ('UPCOMING', AppColors.grey),
       MatchStatus.abandoned => ('ABANDONED', AppColors.grey),

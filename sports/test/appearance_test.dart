@@ -148,10 +148,13 @@ void main() {
       await tester.tap(find.text('Light'));
       await tester.pumpAndSettle();
       expect(Appearance.mode, ThemeMode.light);
-      expect(appearanceLabel(), 'Light · Volt Lime');
-      await tester.scrollUntilVisible(find.text('Neon\nViolet'), 120);
+      expect(appearanceLabel(), 'Light · Lime');
+      await tester.scrollUntilVisible(find.text('Violet'), 120);
+      // Only the names of the colours.
+      expect(find.textContaining('Neon'), findsNothing);
+      expect(find.textContaining('neon'), findsNothing);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Neon\nViolet'));
+      await tester.tap(find.text('Violet'));
       await tester.pumpAndSettle();
       expect(Appearance.accent, AppAccent.violet);
       // "Same as phone" is marked even when it shows the same colours.
@@ -161,7 +164,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Same as phone'));
       await tester.pumpAndSettle();
-      expect(appearanceLabel(), 'Same as phone · Neon Violet');
+      expect(appearanceLabel(), 'Same as phone · Violet');
       expect(tester.takeException(), isNull);
     });
   }

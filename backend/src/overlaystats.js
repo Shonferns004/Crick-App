@@ -1,4 +1,6 @@
-import { countsAsWicket, isBowlersWicket, runsSwapStrike } from './score.js';
+import {
+  batRunsOf, bowlerRunsOf, countsAsWicket, isBowlersWicket, isDelivery, isFaced, isFour, isLegalBall, isSix, runsSwapStrike, teamRunsOf,
+} from './score.js';
 
 /**
  * Broadcast scorebar data: who is batting, who is bowling, this over, partnership.
@@ -27,45 +29,54 @@ export function buildOverlayStats(events, playerName, battingOrder = []) {
   let prevOverCompleted = false;
   let rows = [];
   let lastBall = null;
+  let lastEvent = null;
 
   for (const e of events) {
     const isWide = e.extra_type === 'wide';
     const isNoBall = e.extra_type === 'noBall';
-    const batRuns = e.extra_type === 'none' || isNoBall ? Number(e.runs_bat) : 0;
-    const total = batRuns + Number(e.extra_runs || 0);
+    const legalBall = isLegalBall(e);
+    const batRuns = batRunsOf(e);
+    const total = teamRunsOf(e);
 
     // First ball of a new over clears the over strip and swaps the display rows.
-    if (prevOverCompleted) {
+    if (prevOverCompleted && isDelivery(e)) {
       thisOver.length = 0;
       if (rows.length === 2 && rows[1] === e.batter_id) rows = [rows[1], rows[0]];
       prevOverCompleted = false;
     }
 
-    if (e.extra_type !== 'penalty') runs += total;
+    runs += total;
+    // Penalty and bonus runs belong to no ball: who is in stays as it was.
+    if (!isDelivery(e) && !e.is_wicket) {
+      partnershipRuns += total;
+      if (total) thisOver.push(`P${total}`);
+      continue;
+    }
+    lastEvent = e;
     retired.delete(e.batter_id);
     retired.delete(e.non_striker_id);
 
     const bat = batters.get(e.batter_id) ?? { runs: 0, balls: 0, fours: 0, sixes: 0 };
     bat.runs += batRuns;
-    if (!isWide) bat.balls += 1;
-    if (batRuns === 4) bat.fours += 1;
-    if (batRuns === 6) bat.sixes += 1;
+    if (isFaced(e)) bat.balls += 1;
+    if (isFour(e)) bat.fours += 1;
+    if (isSix(e)) bat.sixes += 1;
     batters.set(e.batter_id, bat);
 
     const bowl = bowlers.get(e.bowler_id) ?? { balls: 0, runs: 0, wickets: 0 };
-    if (!isWide && !isNoBall) bowl.balls += 1;
-    if (!['bye', 'legBye', 'penalty'].includes(e.extra_type)) bowl.runs += total;
+    if (legalBall) bowl.balls += 1;
+    bowl.runs += bowlerRunsOf(e);
     if (isBowlersWicket(e)) bowl.wickets += 1;
     bowlers.set(e.bowler_id, bowl);
 
-    if (!isWide && !isNoBall) {
+    if (legalBall) {
       legal += 1;
       partnershipBalls += 1;
       if (legal > 0 && legal % 6 === 0) prevOverCompleted = true;
     }
     partnershipRuns += total;
-    if (batRuns === 6) sixes += 1;
-    if (batRuns === 4) fours += 1;
+    if (isSix(e)) sixes += 1;
+    if (isFour(e)) fours += 1;
 
     // Keep the two display rows stable. A new batter takes the row of the
     // batter who left, so only the striker arrow moves during an over.
@@ -87,17 +98,18 @@ export function buildOverlayStats(events, playerName, battingOrder = []) {
     else if (isNoBall) display = batRuns ? `${batRuns}nb` : 'nb';
     else if (e.extra_type === 'bye') display = `${e.extra_runs}b`;
     else if (e.extra_type === 'legBye') display = `${e.extra_runs}lb`;
+    else if (!isDelivery(e)) display = total ? `P${total}` : '';
     else if (batRuns) display = `${batRuns}`;
     if (countsAsWicket(e)) display = 'W';
-    thisOver.push(display);
+    if (display) thisOver.push(display);
 
     // What the overlay celebrates: a wicket beats a boundary off the same ball.
     // Retiring hurt is not a wicket to celebrate.
     const wicketType = e.wicket_type ?? e.wicketType ?? null;
     let kind = 'ball';
     if (countsAsWicket(e)) kind = 'wicket';
-    else if (batRuns === 6) kind = 'six';
-    else if (batRuns === 4) kind = 'four';
+    else if (isSix(e)) kind = 'six';
+    else if (isFour(e)) kind = 'four';
     lastBall = {
       id: e.id ?? null,
       kind,
@@ -107,6 +119,7 @@ export function buildOverlayStats(events, playerName, battingOrder = []) {
       dismissedId: e.is_wicket ? e.dismissed_player_id || e.dismissedPlayerId || e.batter_id || null : null,
       wicketType,
       fielderId: e.fielder_id ?? e.fielderId ?? null,
+      how: e.details?.how ?? null,
       inningsFours: fours,
       inningsSixes: sixes,
     };
@@ -119,14 +132,19 @@ export function buildOverlayStats(events, playerName, battingOrder = []) {
       } else {
         retired.add(leftId);
       }
-      partnershipRuns = 0;
-      partnershipBalls = 0;
+      // Somebody who is absent never came in: the two at the crease go on.
+      lastWasWicket = leftId === e.batter_id || leftId === e.non_striker_id;
+      if (lastWasWicket) {
+        partnershipRuns = 0;
+        partnershipBalls = 0;
+      }
+    } else {
+      lastWasWicket = false;
     }
 
     strikerId = e.batter_id;
     nonStrikerId = e.non_striker_id;
     bowlerId = e.bowler_id;
-    lastWasWicket = Boolean(e.is_wicket);
   }
 
   const playerCard = (id) => {
@@ -152,7 +170,6 @@ export function buildOverlayStats(events, playerName, battingOrder = []) {
 
   // Stable rows for the scorebar: rows only swap when an over ends.
   const overEnd = prevOverCompleted;
-  const lastEvent = events.length ? events[events.length - 1] : null;
 
   // Mirror the app engine: a wicket brings in the next batter at the dismissed
   // batter's end, then odd runs / over-end swap the strike.
@@ -173,12 +190,15 @@ export function buildOverlayStats(events, playerName, battingOrder = []) {
       if (rowIndex >= 0) rows[rowIndex] = incoming;
     }
   }
-  if (lastEvent && runsSwapStrike(lastEvent)) {
+  // The last batter may bat on alone: nobody to change ends with.
+  const both = finalStrikerId && finalNonStrikerId;
+  if (both && lastEvent && runsSwapStrike(lastEvent)) {
     [finalStrikerId, finalNonStrikerId] = [finalNonStrikerId, finalStrikerId];
   }
-  if (overEnd) {
+  if (both && overEnd) {
     [finalStrikerId, finalNonStrikerId] = [finalNonStrikerId, finalStrikerId];
   }
+  if (!finalStrikerId) [finalStrikerId, finalNonStrikerId] = [finalNonStrikerId, null];
 
   const nextStrikerId = finalStrikerId;
   if (overEnd && rows.length === 2 && rows[1] === nextStrikerId) rows = [rows[1], rows[0]];
@@ -258,24 +278,22 @@ export function buildInningsCard(events, playerName, innings = {}, top = 5) {
     return batting.get(id);
   };
   for (const e of events) {
-    const wide = e.extra_type === 'wide';
-    const noBall = e.extra_type === 'noBall';
-    const bat = e.extra_type === 'none' || noBall ? Number(e.runs_bat || 0) : 0;
-    const extra = Number(e.extra_runs || 0);
-    if (e.extra_type !== 'penalty') sum.runs += bat + extra;
-    sum.extras += extra;
-    if (!wide && !noBall) sum.legal += 1;
+    const legal = isLegalBall(e);
+    const bat = batRunsOf(e);
+    sum.runs += teamRunsOf(e);
+    sum.extras += Number(e.extra_runs || 0);
+    if (legal) sum.legal += 1;
 
     const row = batter(e.batter_id);
     row.runs += bat;
-    if (!wide) row.balls += 1;
-    if (bat === 4) { row.fours += 1; sum.fours += 1; }
-    if (bat === 6) { row.sixes += 1; sum.sixes += 1; }
+    if (isFaced(e)) row.balls += 1;
+    if (isFour(e)) { row.fours += 1; sum.fours += 1; }
+    if (isSix(e)) { row.sixes += 1; sum.sixes += 1; }
 
     if (!bowling.has(e.bowler_id)) bowling.set(e.bowler_id, { name: playerName(e.bowler_id), balls: 0, runs: 0, wickets: 0 });
     const bowl = bowling.get(e.bowler_id);
-    if (!wide && !noBall) bowl.balls += 1;
-    if (!['bye', 'legBye', 'penalty'].includes(e.extra_type)) bowl.runs += bat + extra;
+    if (legal) bowl.balls += 1;
+    bowl.runs += bowlerRunsOf(e);
     if (isBowlersWicket(e)) bowl.wickets += 1;
     if (countsAsWicket(e)) {
       sum.wickets += 1;
@@ -327,6 +345,7 @@ function howOut(ball, playerName) {
     case 'stumped':
       return [fielder && `st ${fielder}`, bowler && `b ${bowler}`].filter(Boolean).join(' ') || 'stumped';
     case 'runOut':
+      if (ball.how === 'mankad') return bowler ? `run out (${bowler})` : 'run out';
       return fielder ? `run out (${fielder})` : 'run out';
     case 'hitWicket':
       return bowler ? `hit wicket b ${bowler}` : 'hit wicket';
@@ -334,6 +353,12 @@ function howOut(ball, playerName) {
       return 'obstructing the field';
     case 'timedOut':
       return 'timed out';
+    case 'retiredOut':
+      return 'retired out';
+    case 'absent':
+      return 'absent';
+    case 'hitBallTwice':
+      return 'hit the ball twice';
     default:
       return bowler ? `b ${bowler}` : '';
   }

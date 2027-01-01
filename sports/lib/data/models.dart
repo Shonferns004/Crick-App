@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+
+import 'match_details.dart';
 
 /// ---------------------------------------------------------------------------
 /// Core domain models. Everything is plain Dart + a toMap/fromMap pair so the
@@ -214,6 +218,7 @@ class Match {
     this.resultText = '',
     this.oversPerBowler,
     this.powerPlay,
+    this.details = const MatchDetails(),
   });
 
   final String id;
@@ -238,27 +243,61 @@ class Match {
   /// Power Play overs at the start of each innings; null or 0 for none.
   final int? powerPlay;
 
+  /// Match type, ball, pitch, rules, captains, breaks, notes ...
+  final MatchDetails details;
+
+  /// Overs of innings [number]: a revised chase may be shorter than the first.
+  int oversOf(int number) =>
+      number == 1 ? details.firstOvers ?? overs : overs;
+
+  /// Nothing more is bowled: there is a result, or the match was abandoned.
+  bool get isOver =>
+      status == MatchStatus.completed || status == MatchStatus.abandoned;
+
+  /// What to write on a match that goes on: 'LIVE', or why play has stopped.
+  String get liveLabel => details.breakStatus.isEmpty
+      ? 'LIVE'
+      : details.breakStatus.toUpperCase();
+
+  /// True when the last batter bats on alone.
+  bool get lastBatterBats => details.rules.lastBatter;
+
+  /// The powerplay (1, 2 or 3) that over [number] belongs to; 0 for none.
+  int powerPlayOf(int number) {
+    final chosen = details.powerPlays;
+    if (chosen.isEmpty) return number <= (powerPlay ?? 0) ? 1 : 0;
+    return chosen.indexWhere((overs) => overs.contains(number)) + 1;
+  }
+
   Match copyWith({
+    String? tossWinnerId,
+    TossDecision? tossDecision,
+    String? venue,
     MatchStatus? status,
     String? resultText,
-    DateTime? completedAt,
+    DateTime? Function()? completedAt,
+    int? overs,
+    int? oversPerBowler,
+    int? powerPlay,
+    MatchDetails? details,
   }) => Match(
     id: id,
     teamAId: teamAId,
     teamBId: teamBId,
-    overs: overs,
-    tossWinnerId: tossWinnerId,
-    tossDecision: tossDecision,
-    venue: venue,
+    overs: overs ?? this.overs,
+    tossWinnerId: tossWinnerId ?? this.tossWinnerId,
+    tossDecision: tossDecision ?? this.tossDecision,
+    venue: venue ?? this.venue,
     tournament: tournament,
     overlaySlug: overlaySlug,
     overlayName: overlayName,
     status: status ?? this.status,
     createdAt: createdAt,
-    completedAt: completedAt ?? this.completedAt,
+    completedAt: completedAt == null ? this.completedAt : completedAt(),
     resultText: resultText ?? this.resultText,
-    oversPerBowler: oversPerBowler,
-    powerPlay: powerPlay,
+    oversPerBowler: oversPerBowler ?? this.oversPerBowler,
+    powerPlay: powerPlay ?? this.powerPlay,
+    details: details ?? this.details,
   );
 
   Map<String, Object?> toMap() => {
@@ -278,6 +317,7 @@ class Match {
     'result_text': resultText,
     'overs_per_bowler': oversPerBowler,
     'power_play': powerPlay,
+    if (!details.isEmpty) 'details': details.raw,
   };
 
   static Match fromMap(Map<String, Object?> m) => Match(
@@ -308,7 +348,18 @@ class Match {
     resultText: (m['result_text'] as String?) ?? '',
     oversPerBowler: (m['overs_per_bowler'] as num?)?.toInt(),
     powerPlay: (m['power_play'] as num?)?.toInt(),
+    details: MatchDetails.fromJson(_json(m['details'])),
   );
+}
+
+/// The server sends JSON columns as objects; a text is read as well.
+Object? _json(Object? value) {
+  if (value is! String) return value;
+  try {
+    return jsonDecode(value);
+  } catch (_) {
+    return null;
+  }
 }
 
 /// One innings of a match. The scoring engine derives everything else.
@@ -328,6 +379,15 @@ class Innings {
   final String bowlingTeamId;
   final int number;
   final int? target;
+
+  Innings withTarget(int? target) => Innings(
+    id: id,
+    matchId: matchId,
+    battingTeamId: battingTeamId,
+    bowlingTeamId: bowlingTeamId,
+    number: number,
+    target: target,
+  );
 
   Map<String, Object?> toMap() => {
     'id': id,
@@ -377,6 +437,8 @@ class MatchPlayer {
   );
 }
 
+/// [penalty] is not a ball: penalty or bonus runs, or a batter who leaves
+/// between two balls.
 enum ExtraType { none, wide, noBall, bye, legBye, penalty }
 
 enum WicketType {
@@ -388,11 +450,19 @@ enum WicketType {
   hitWicket('Hit wicket', true),
   retiredHurt('Retired hurt', false),
   obstructing('Obstructing the field', false),
-  timedOut('Timed out', false);
+  timedOut('Timed out', false),
+  retired('Retired', false),
+  retiredOut('Retired out', false),
+  absent('Absent', false),
+  hitBallTwice('Hit the ball twice', false);
 
   const WicketType(this.label, this.creditedToBowler);
   final String label;
   final bool creditedToBowler;
+
+  /// The batter leaves the field but is not out, and may bat again.
+  bool get isNotOut =>
+      this == WicketType.retiredHurt || this == WicketType.retired;
 }
 
 /// The atomic unit of the whole app: one delivery.
@@ -411,6 +481,7 @@ class BallEvent {
     this.wicketType,
     this.dismissedPlayerId,
     this.fielderId,
+    this.details = BallDetails.none,
   });
 
   final String id;
@@ -426,23 +497,89 @@ class BallEvent {
   final WicketType? wicketType;
   final String? dismissedPlayerId;
   final String? fielderId;
+  final BallDetails details;
+
+  BallEvent copyWith({
+    String? batterId,
+    String? nonStrikerId,
+    String? bowlerId,
+    int? runsBat,
+    int? extraRuns,
+    ExtraType? extraType,
+    WicketType? wicketType,
+    String? dismissedPlayerId,
+    String? Function()? fielderId,
+    BallDetails? details,
+  }) => BallEvent(
+    id: id,
+    inningsId: inningsId,
+    seq: seq,
+    batterId: batterId ?? this.batterId,
+    nonStrikerId: nonStrikerId ?? this.nonStrikerId,
+    bowlerId: bowlerId ?? this.bowlerId,
+    runsBat: runsBat ?? this.runsBat,
+    extraRuns: extraRuns ?? this.extraRuns,
+    extraType: extraType ?? this.extraType,
+    isWicket: isWicket,
+    wicketType: wicketType ?? this.wicketType,
+    dismissedPlayerId: dismissedPlayerId ?? this.dismissedPlayerId,
+    fielderId: fielderId == null ? this.fielderId : fielderId(),
+    details: details ?? this.details,
+  );
+
+  /// This player batted, bowled or fielded on this ball.
+  bool involves(String playerId) =>
+      batterId == playerId ||
+      nonStrikerId == playerId ||
+      bowlerId == playerId ||
+      fielderId == playerId ||
+      dismissedPlayerId == playerId;
 
   int get totalRuns => runsBat + extraRuns;
 
   /// False for a batter who retires hurt: they leave, but nobody is out.
-  bool get countsAsWicket => isWicket && wicketType != WicketType.retiredHurt;
+  bool get countsAsWicket => isWicket && !(wicketType?.isNotOut ?? false);
 
-  /// Runs the batters ran between the ends. One run of every wide and no-ball
-  /// is the penalty, which nobody runs.
-  int get runsRun => switch (extraType) {
-    ExtraType.none || ExtraType.bye || ExtraType.legBye => totalRuns,
-    ExtraType.wide => extraRuns > 1 ? extraRuns - 1 : 0,
-    ExtraType.noBall => runsBat + (extraRuns > 1 ? extraRuns - 1 : 0),
-    ExtraType.penalty => 0,
+  /// False for what is written down between two balls.
+  bool get isDelivery => extraType != ExtraType.penalty;
+
+  /// A ball the striker faced.
+  bool get isFaced => isDelivery && extraType != ExtraType.wide;
+
+  /// Runs off the bat.
+  int get batRuns =>
+      extraType == ExtraType.none || extraType == ExtraType.noBall
+      ? runsBat
+      : 0;
+
+  bool get isFour => batRuns == 4 && !details.ran;
+  bool get isSix => batRuns == 6 && !details.ran;
+
+  /// Runs of a wide or no-ball that nobody ran.
+  int get givenRuns =>
+      extraType == ExtraType.wide || extraType == ExtraType.noBall
+      ? (details.given ?? 1).clamp(0, extraRuns)
+      : 0;
+
+  /// Byes and leg byes, also the ones taken off a no-ball.
+  int get byes => switch (extraType) {
+    ExtraType.bye || ExtraType.legBye => extraRuns,
+    ExtraType.noBall when details.via != null => extraRuns - givenRuns,
+    _ => 0,
   };
 
+  /// Runs that count against the bowler.
+  int get bowlerRuns => isDelivery ? batRuns + extraRuns - byes : 0;
+
+  /// Runs the batters ran between the ends. The runs of a wide or a no-ball
+  /// itself are given: nobody runs them.
+  int get runsRun => isDelivery ? batRuns + extraRuns - givenRuns : 0;
+
+  /// One of the six balls of the over.
   bool get isLegalDelivery =>
-      extraType != ExtraType.wide && extraType != ExtraType.noBall;
+      isDelivery &&
+      ((extraType != ExtraType.wide && extraType != ExtraType.noBall) ||
+          details.counts);
 
   Map<String, Object?> toMap() => {
     'id': id,
@@ -458,6 +595,7 @@ class BallEvent {
     'wicket_type': wicketType?.name,
     'dismissed_player_id': dismissedPlayerId,
     'fielder_id': fielderId,
+    'details': details.toJson(),
   };
 
   static BallEvent fromMap(Map<String, Object?> m) => BallEvent(
@@ -482,10 +620,15 @@ class BallEvent {
           ),
     dismissedPlayerId: m['dismissed_player_id'] as String?,
     fielderId: m['fielder_id'] as String?,
+    details: BallDetails.fromJson(_json(m['details'])),
   );
 
   /// Human readable, the way a scorecard margin shows it.
   String get display {
+    if (!isDelivery) {
+      if (countsAsWicket) return 'W';
+      return extraRuns > 0 ? 'P$extraRuns' : '';
+    }
     final parts = <String>[];
     if (extraType == ExtraType.wide) {
       parts.add(extraRuns > 1 ? '${extraRuns}wd' : 'wd');

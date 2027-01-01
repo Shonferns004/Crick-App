@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
-/// "Dark · Volt Lime", for the row in the settings.
+/// "Dark · Lime", for the row in the settings.
 String appearanceLabel() {
   final mode = switch (Appearance.mode) {
     ThemeMode.light => 'Light',
@@ -27,7 +27,7 @@ class AppearanceScreen extends StatelessWidget {
           _Title('Theme'),
           _Modes(),
           SizedBox(height: 26),
-          _Title('Neon colour', 'The same neon in light and dark.'),
+          _Title('Colour', 'The same colour in light and dark.'),
           _Colours(),
           SizedBox(height: 26),
           _Title('Preview'),

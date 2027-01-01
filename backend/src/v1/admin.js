@@ -739,7 +739,7 @@ export function createAdminRouter({
           entityId: r.entity_id,
           reporterUserId: r.reporter_user_id || null,
           reason: r.reason || '',
-          // What the reporter saw: the last messages, the photo or the review.
+          // What the reporter saw: the last messages, the photo, the story or the review.
           context: r.context ?? null,
           status: r.status,
           createdAt: Number(r.created_at || 0),
@@ -764,6 +764,7 @@ export function createAdminRouter({
         if (report.entity_type === 'post') await store.hidePost(report.entity_id, `admin:${req.admin.id}`, timestamp);
         else if (report.entity_type === 'comment') await store.hideComment(report.entity_id);
         else if (report.entity_type === 'review') await store.hideOrganiserReview(report.entity_id, timestamp);
+        else if (report.entity_type === 'story') await store.endStory(report.entity_id, timestamp);
         // The files are removed with the next clean-up.
         else if (report.entity_type === 'media' && (await store.getMedia(report.entity_id))) {
           await store.setMediaDeleting(report.entity_id, timestamp);

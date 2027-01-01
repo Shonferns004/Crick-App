@@ -148,7 +148,7 @@ class _PlayerPerformanceScreenState extends State<PlayerPerformanceScreen>
       final shots = <int, int>{};
       for (final innings in career.recent) {
         for (final event in await repo.getEvents(innings.inningsId)) {
-          if (!batted(event) || event.extraType == ExtraType.wide) continue;
+          if (!batted(event) || !event.isFaced) continue;
           final runs = runsOffBat(event);
           shots[runs] = (shots[runs] ?? 0) + 1;
         }

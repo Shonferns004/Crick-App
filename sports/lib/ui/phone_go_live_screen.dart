@@ -1,15 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 
 import '../data/friendly_error.dart';
-import '../data/api.dart';
 import '../data/api_client.dart';
 import '../data/repository.dart';
 import '../state/app_state.dart';
@@ -239,10 +235,6 @@ class PhoneLiveScreen extends StatefulWidget {
 }
 
 class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
-  static const _packagesCacheKey = 'phone_overlay_packages';
-  static const _packageCacheKey = 'phone_overlay_package_slug';
-  static const _graphicCacheKey = 'phone_overlay_graphic_key';
-
   final RTCVideoRenderer _renderer = RTCVideoRenderer();
   MediaStream? _stream;
   MediaRecorder? _recorder;
@@ -255,12 +247,6 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
   BurstEvent? _burst;
   String _customTicker = '';
   List<RemoteTicker> _tickerLines = [];
-  List<RemoteOverlayPackage> _packages = [];
-  String? _packageSlug;
-  String? _graphicKey;
-  WebViewController? _overlayWeb;
-  String? _overlayWebUrl;
-  bool _overlayLoading = false;
   bool _savingTicker = false;
   bool _rendererReady = false;
   bool _cameraReady = false;
@@ -284,13 +270,6 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
     _openCamera();
     _loadScore();
     _loadTicker();
-    _loadCachedPackages();
-    _loadPackages();
-    // Paint the overlay immediately with the match's own package instead of
-    // waiting for the package list round-trip.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _syncOverlayWeb();
-    });
     _scorePoll = Timer.periodic(
       const Duration(seconds: 2),
       (_) => _loadScore(),
@@ -397,305 +376,6 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
     }
   }
 
-  /// An imported package with its own graphic for this event shows it itself.
-  bool _packageShows(BurstKind kind) {
-    if (_overlayWeb == null || _overlayLoading) return false;
-    final key = switch (kind) {
-      BurstKind.four => 'event-four',
-      BurstKind.six => 'event-six',
-      BurstKind.wicket => 'event-wicket',
-    };
-    return _activePackage?.graphics.any((g) => g.key == key) ?? false;
-  }
-
-  String get _base {
-    final base = kApiBaseUrl;
-    return base.endsWith('/') ? base.substring(0, base.length - 1) : base;
-  }
-
-  RemoteOverlayPackage? get _activePackage {
-    final slug = _packageSlug;
-    if (slug == null) return null;
-    for (final package in _packages) {
-      if (package.slug == slug) return package;
-    }
-    return null;
-  }
-
-  RemoteOverlayGraphic? get _activeGraphic {
-    final package = _activePackage;
-    if (package == null || package.graphics.isEmpty) return null;
-    for (final graphic in package.graphics) {
-      if (graphic.key == _graphicKey) return graphic;
-    }
-    for (final graphic in package.graphics) {
-      if (graphic.key == 'scoreboard') return graphic;
-    }
-    return package.graphics.first;
-  }
-
-  Future<void> _loadCachedPackages() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_packagesCacheKey);
-      if (raw == null || raw.isEmpty) return;
-      final list = jsonDecode(raw);
-      if (list is! List) return;
-      final packages = <RemoteOverlayPackage>[];
-      for (final item in list) {
-        if (item is! Map) continue;
-        final graphics = <RemoteOverlayGraphic>[];
-        final rawGraphics = item['graphics'];
-        if (rawGraphics is List) {
-          for (final g in rawGraphics) {
-            if (g is! Map) continue;
-            final key = g['key']?.toString() ?? '';
-            if (key.isEmpty) continue;
-            graphics.add(
-              RemoteOverlayGraphic(
-                key: key,
-                name: g['name']?.toString() ?? key,
-                file: g['file']?.toString() ?? '',
-              ),
-            );
-          }
-        }
-        final slug = item['slug']?.toString() ?? '';
-        if (slug.isEmpty || graphics.isEmpty) continue;
-        packages.add(
-          RemoteOverlayPackage(
-            id: item['id']?.toString() ?? slug,
-            name: item['name']?.toString() ?? slug,
-            slug: slug,
-            version: item['version']?.toString() ?? '',
-            graphics: graphics,
-          ),
-        );
-      }
-      if (!mounted || packages.isEmpty) return;
-      final savedSlug = prefs.getString(_packageCacheKey);
-      RemoteOverlayPackage? chosen;
-      for (final package in packages) {
-        if (package.slug == savedSlug) chosen = package;
-      }
-      chosen ??= packages.first;
-      setState(() {
-        _packages = packages;
-        _packageSlug = chosen?.slug;
-        // Always start on the scoreboard so it is instant.
-        _graphicKey = null;
-      });
-      _syncOverlayWeb();
-    } catch (_) {}
-  }
-
-  Future<void> _cachePackages() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _packagesCacheKey,
-        jsonEncode([
-          for (final package in _packages)
-            {
-              'id': package.id,
-              'name': package.name,
-              'slug': package.slug,
-              'version': package.version,
-              'graphics': [
-                for (final graphic in package.graphics)
-                  {
-                    'key': graphic.key,
-                    'name': graphic.name,
-                    'file': graphic.file,
-                  },
-              ],
-            },
-        ]),
-      );
-    } catch (_) {}
-  }
-
-  Future<void> _cacheSelection() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final slug = _packageSlug;
-      if (slug == null) {
-        await prefs.remove(_packageCacheKey);
-      } else {
-        await prefs.setString(_packageCacheKey, slug);
-      }
-      final graphic = _graphicKey;
-      if (graphic == null) {
-        await prefs.remove(_graphicCacheKey);
-      } else {
-        await prefs.setString(_graphicCacheKey, graphic);
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _loadPackages() async {
-    for (var attempt = 0; attempt < 3; attempt++) {
-      try {
-        final packages = await ApiClient().overlayPackages();
-        if (!mounted) return;
-        if (packages.isNotEmpty) {
-          final matchSlug = widget.match.overlaySlug.trim();
-          RemoteOverlayPackage? firstWithGraphics;
-          RemoteOverlayPackage? matched;
-          for (final package in packages) {
-            if (package.graphics.isEmpty) continue;
-            firstWithGraphics ??= package;
-            if (package.slug == matchSlug) matched = package;
-          }
-          final chosen = matched ?? firstWithGraphics;
-          final previousSlug = _packageSlug;
-          setState(() {
-            _packages = packages;
-            if (chosen != null) {
-              _packageSlug = chosen.slug;
-              if (previousSlug != chosen.slug) _graphicKey = null;
-            }
-          });
-          await _cachePackages();
-          _syncOverlayWeb();
-          return;
-        }
-      } catch (_) {}
-      if (attempt < 2 && mounted) {
-        await Future<void>.delayed(const Duration(seconds: 2));
-      }
-    }
-  }
-
-  void _syncOverlayWeb() {
-    final package = _activePackage;
-    var slug = package?.slug;
-    var graphicKey = _activeGraphic?.key;
-    if (slug == null) {
-      // Use the match's own package right away; the package list only refines
-      // which templates are available.
-      final matchSlug = widget.match.overlaySlug.trim();
-      if (matchSlug.isNotEmpty && matchSlug != 'builtin') {
-        slug = matchSlug;
-        graphicKey = _graphicKey ?? 'scoreboard';
-      }
-    }
-    // The main scoreboard is drawn natively so it is on screen instantly.
-    // Only the extra templates (player intro, FOUR, SIX, etc.) load the
-    // package's HTML page in the WebView.
-    if (slug == null || graphicKey == null || graphicKey == 'scoreboard') {
-      if (_overlayWeb != null || _overlayLoading) {
-        setState(() {
-          _overlayWeb = null;
-          _overlayWebUrl = null;
-          _overlayLoading = false;
-        });
-      }
-      return;
-    }
-    final url =
-        '$_base/output/package/$slug/$graphicKey'
-        '?match=${Uri.encodeQueryComponent(widget.match.matchId)}';
-    if (_overlayWebUrl == url && _overlayWeb != null) return;
-    final controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0x00000000))
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onPageStarted: (_) {
-            if (mounted) setState(() => _overlayLoading = true);
-          },
-          onPageFinished: (_) {
-            if (mounted) setState(() => _overlayLoading = false);
-          },
-        ),
-      )
-      ..loadRequest(Uri.parse(url));
-    setState(() {
-      _overlayWeb = controller;
-      _overlayWebUrl = url;
-      _overlayLoading = true;
-    });
-  }
-
-  Future<void> _changePackage() async {
-    if (_packages.isEmpty) {
-      _toast('No imported overlays on the server yet.');
-      return;
-    }
-    final scheme = Theme.of(context).colorScheme;
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(sheetContext).size.height * 0.8,
-          ),
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
-            children: [
-              const Padding(
-                padding: EdgeInsets.only(bottom: 4),
-                child: Text(
-                  'Overlay package',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                ),
-              ),
-              Text(
-                'Same imported overlays as OBS, drawn over the camera.',
-                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: 8),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.crop_16_9_rounded),
-                title: const Text('Simple score bug'),
-                trailing: _packageSlug == null
-                    ? Icon(Icons.check_rounded, color: AppColors.teal)
-                    : null,
-                onTap: () => Navigator.pop(sheetContext, 'none'),
-              ),
-              for (final package in _packages)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(
-                    Icons.layers_rounded,
-                    color: package.slug == _packageSlug
-                        ? AppColors.teal
-                        : scheme.onSurfaceVariant,
-                  ),
-                  title: Text(
-                    package.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12.5),
-                  ),
-                  subtitle: Text(
-                    'v${package.version} · ${package.graphics.length} graphics',
-                    style: const TextStyle(fontSize: 10),
-                  ),
-                  trailing: package.slug == _packageSlug
-                      ? Icon(Icons.check_rounded, color: AppColors.teal)
-                      : null,
-                  onTap: () => Navigator.pop(sheetContext, package.slug),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (choice == null || !mounted) return;
-    setState(() {
-      _packageSlug = choice == 'none' ? null : choice;
-      _graphicKey = null;
-    });
-    _cacheSelection();
-    _syncOverlayWeb();
-  }
-
   Future<void> _loadTicker() async {
     try {
       final tickers = await ApiClient().tickers(matchId: widget.match.matchId);
@@ -719,8 +399,6 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
 
   Future<void> _changeTicker() async {
     if (_savingTicker) return;
-    if (!await ensureProForTicker(context)) return;
-    if (!mounted) return;
 
     final lines = _tickerLines;
     final scheme = Theme.of(context).colorScheme;
@@ -1042,62 +720,14 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
             // Top bar
             if (_chrome)
               Positioned(top: 0, left: 0, right: 0, child: _topBar()),
-            // Imported overlay package, rendered exactly like the OBS source.
-            if (_showOverlay && _overlayWeb != null)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: WebViewWidget(controller: _overlayWeb!),
-                ),
-              ),
-            if (_showOverlay && _overlayWeb != null && _overlayLoading)
-              Positioned(
-                top: 128,
-                left: 0,
-                right: 0,
-                child: Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.55),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          width: 11,
-                          height: 11,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 1.6,
-                            color: Colors.white70,
-                          ),
-                        ),
-                        SizedBox(width: 8),
-                        Text(
-                          'Loading overlay…',
-                          style: TextStyle(
-                            color: Colors.white70,
-                            fontSize: 10.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            // Simple score bug shows instantly, and stays as a fallback while
-            // the package overlay page is still loading.
-            if (_showOverlay && (_overlayWeb == null || _overlayLoading))
+            if (_showOverlay)
               Positioned(
                 left: 16,
                 bottom: _customTicker.isEmpty ? 16 : 40,
                 child: _overlayCard(),
               ),
             // FOUR / SIX / OUT, recorded with the picture.
-            if (_showOverlay && _burst != null && !_packageShows(_burst!.kind))
+            if (_showOverlay && _burst != null)
               Positioned.fill(
                 child: EventBurst(
                   event: _burst,
@@ -1299,12 +929,6 @@ class _PhoneLiveScreenState extends State<PhoneLiveScreen> {
           tooltip: 'Flip camera',
           icon: Icons.flip_camera_ios_rounded,
           onPressed: _busy ? null : _flip,
-        ),
-        const SizedBox(width: 10),
-        _CircleButton(
-          tooltip: 'Overlay package',
-          icon: Icons.layers_rounded,
-          onPressed: _changePackage,
         ),
         const SizedBox(width: 10),
         _CircleButton(

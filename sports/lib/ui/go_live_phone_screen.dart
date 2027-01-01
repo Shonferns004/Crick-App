@@ -21,12 +21,10 @@ class _GoLivePhoneScreenState extends State<GoLivePhoneScreen> {
   bool _inHindi = false;
 
   static const _needs = [
-    (Icons.phone_android_rounded, 'A phone to film'),
-    (Icons.scoreboard_outlined, 'A phone to score'),
-    (Icons.smart_display_rounded, 'YouTube channel'),
-    (Icons.videocam_rounded, 'Tripod or stand'),
-    (Icons.network_cell_rounded, 'Fast 4G, 5G or Wi-Fi'),
-    (Icons.battery_charging_full_rounded, 'Power bank'),
+    ('need-power', 'A power bank'),
+    ('need-internet', 'Stable internet'),
+    ('need-tripod', 'A tripod'),
+    ('need-camera', 'A good phone camera'),
   ];
 
   static const _looks = <LivePicture>[
@@ -85,7 +83,11 @@ class _GoLivePhoneScreenState extends State<GoLivePhoneScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Via Mobile Phone')),
+    appBar: AppBar(
+      titleSpacing: 0,
+      title: const Text('Via Mobile Phone'),
+      actions: const [LiveContactButton()],
+    ),
     bottomNavigationBar: LiveBottomBar(
       other: 'Record video',
       onOther: () => Navigator.of(
@@ -134,9 +136,15 @@ class _GoLivePhoneScreenState extends State<GoLivePhoneScreen> {
             ],
           ),
         ),
-        const LiveSection(title: 'All you need is', child: NeedTiles(_needs)),
         const LiveSection(
-          title: 'How does it look?',
+          title: 'All you',
+          accent: 'need is',
+          text: 'Also a second phone to score, and a YouTube channel.',
+          child: NeedPictures(_needs),
+        ),
+        const LiveSection(
+          title: 'How does it',
+          accent: 'look?',
           text: 'What everyone sees in ActiScore while you stream.',
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: 16),

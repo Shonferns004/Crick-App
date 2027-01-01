@@ -293,6 +293,7 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Add player'));
     await tester.pumpAndSettle();
     for (final name in ['Asha', 'Bala']) {
@@ -302,6 +303,8 @@ void main() {
     }
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
+    // Somebody added now is meant to play.
+    expect(find.textContaining('(2)', findRichText: true), findsOneWidget);
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
     expect(find.text('Captain'), findsOneWidget);

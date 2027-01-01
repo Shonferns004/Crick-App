@@ -1,16 +1,10 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
-/// Paid PRO plans and the Store are not open yet. While these are false the
-/// buttons show a lock and explain that the feature is coming soon.
-const bool kProLive = false;
+/// The Store is not open yet. While this is false its buttons show a lock and
+/// explain that it is coming soon.
 const bool kStoreLive = false;
-
-/// Only debug builds (`flutter run`) can unlock PRO on the phone for testing;
-/// a release build never shows that button.
-bool get canUnlockProForTesting => kDebugMode;
 
 /// One calm, consistent message for a feature that is not live yet.
 Future<void> showComingSoon(

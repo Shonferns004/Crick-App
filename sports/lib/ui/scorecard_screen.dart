@@ -77,7 +77,8 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
             innings: innings,
             battingOrder: squad.map((e) => e.playerId).toList(),
             events: events,
-            oversLimit: match.overs,
+            oversLimit: match.oversOf(innings.number),
+            lastBatter: match.lastBatterBats,
             target: innings.target,
           ),
         ),
@@ -402,7 +403,10 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
       var legal = 0;
       final numbered = <(String, BallEvent)>[];
       for (final e in view.events) {
-        numbered.add(('${legal ~/ 6}.${legal % 6 + 1}', e));
+        numbered.add((
+          e.isDelivery ? '${legal ~/ 6}.${legal % 6 + 1}' : '',
+          e,
+        ));
         if (e.isLegalDelivery) legal++;
       }
       for (final (overLabel, e) in numbered.reversed) {
@@ -457,7 +461,9 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
                       ),
                       Text(
                         e.isWicket
-                            ? '${e.wicketType?.label ?? 'Out'} — ${_name(e.dismissedPlayerId ?? e.batterId)}'
+                            ? '${e.details.brilliant ? 'Brilliant catch' : e.wicketType?.label ?? 'Out'} — ${_name(e.dismissedPlayerId ?? e.batterId)}'
+                            : !e.isDelivery
+                            ? '${e.details.how == 'bonus' ? 'Bonus' : 'Penalty'}: ${e.extraRuns} run${e.extraRuns == 1 ? '' : 's'}'
                             : e.totalRuns == 0
                             ? 'Dot ball'
                             : '${e.totalRuns} run${e.totalRuns == 1 ? '' : 's'}',
@@ -795,9 +801,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
     for (final e in view.events) {
       if (e.isLegalDelivery) legal++;
       final idx = legal == 0 ? 0 : (legal - 1) ~/ 6;
-      overs[idx] =
-          (overs[idx] ?? 0) +
-          (e.extraType == ExtraType.penalty ? 0 : e.totalRuns);
+      overs[idx] = (overs[idx] ?? 0) + (e.isDelivery ? e.totalRuns : 0);
     }
     final maxOver = overs.keys.isEmpty
         ? 0
@@ -806,10 +810,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
   }
 
   int _boundaryCount(_InningsView view) => view.events
-      .where(
-        (e) =>
-            e.extraType == ExtraType.none && (e.runsBat == 4 || e.runsBat == 6),
-      )
+      .where((e) => e.isFour || e.isSix)
       .length;
 }
 
@@ -897,7 +898,16 @@ class _InningsCard extends StatelessWidget {
                 ...batters.map(
                   (b) => TableRow(
                     children: [
-                      _cell(context, nameOf(b.playerId), bold: b.atCrease),
+                      _cell(
+                        context,
+                        nameOf(b.playerId),
+                        bold: b.atCrease,
+                        below: b.outBall == null
+                            ? b.atCrease
+                                  ? 'not out'
+                                  : ''
+                            : howOut(b.outBall!, nameOf),
+                      ),
                       _cell(context, '${b.runs}'),
                       _cell(context, '${b.balls}'),
                       _cell(context, '${b.fours}'),
@@ -916,7 +926,7 @@ class _InningsCard extends StatelessWidget {
               ),
             const SizedBox(height: 10),
             Text(
-              'Extras ${s.extrasTotal}  (wd ${s.extrasWide}, nb ${s.extrasNoBall}, b ${s.extrasBye}, lb ${s.extrasLegBye})',
+              'Extras ${s.extrasTotal}  (wd ${s.extrasWide}, nb ${s.extrasNoBall}, b ${s.extrasBye}, lb ${s.extrasLegBye}${s.extrasPenalty > 0 ? ', p ${s.extrasPenalty}' : ''})',
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 16),
@@ -987,16 +997,40 @@ class _InningsCard extends StatelessWidget {
     );
   }
 
-  Widget _cell(BuildContext context, String text, {bool bold = false}) =>
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Text(
+  Widget _cell(
+    BuildContext context,
+    String text, {
+    bool bold = false,
+    String below = '',
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
           text,
           style: TextStyle(
             fontSize: 12,
             fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
           ),
+          maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-      );
+        if (below.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 2, right: 6),
+            child: Text(
+              below,
+              style: TextStyle(
+                fontSize: 10.5,
+                height: 1.25,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+    ),
+  );
 }

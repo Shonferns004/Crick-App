@@ -27,7 +27,11 @@ class _GuestBrowseScreenState extends State<GuestBrowseScreen> {
     final state = AppScope.of(context);
     final route = state.pendingRoute;
     // Invitations need an account; they wait for the sign-in.
-    if (route == null || route.startsWith('/invite')) return;
+    if (route == null ||
+        route.startsWith('/invite') ||
+        route.contains('?scorer=')) {
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || state.pendingRoute != route) return;
       state.consumePendingRoute();

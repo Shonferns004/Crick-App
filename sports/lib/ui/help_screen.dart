@@ -30,7 +30,7 @@ class HelpScreen extends StatelessWidget {
     ),
     (
       'How do I change the ticker text?',
-      'Open the admin panel, go to Tickers, create or edit a line and keep it active. The Neon Strike ticker polls the same feed.',
+      'Open the admin panel, go to Tickers, create or edit a line and keep it active. The ticker on your live video shows the same lines.',
     ),
     (
       'Can I score without internet?',

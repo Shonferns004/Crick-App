@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'support_sheet.dart';
 import 'theme.dart';
 
 /// Pieces that the "Go live" pages share.
@@ -11,11 +12,15 @@ class LiveSection extends StatelessWidget {
   const LiveSection({
     super.key,
     required this.title,
+    this.accent = '',
     this.text,
     required this.child,
   });
 
   final String title;
+
+  /// The last words of the heading, in the colour of the app.
+  final String accent;
   final String? text;
   final Widget child;
 
@@ -29,8 +34,17 @@ class LiveSection extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(
             children: [
-              Text(
-                title,
+              Text.rich(
+                TextSpan(
+                  text: title,
+                  children: [
+                    if (accent.isNotEmpty)
+                      TextSpan(
+                        text: ' $accent',
+                        style: TextStyle(color: AppColors.teal),
+                      ),
+                  ],
+                ),
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 20,
@@ -177,51 +191,41 @@ class _PictureCarouselState extends State<PictureCarousel> {
   );
 }
 
-/// Small tiles with a picture and a few words, two or three beside each other.
-class NeedTiles extends StatelessWidget {
-  const NeedTiles(this.needs, {super.key});
+/// What somebody has to bring: two pictures beside each other, a few words
+/// under each.
+class NeedPictures extends StatelessWidget {
+  const NeedPictures(this.needs, {super.key});
 
-  final List<(IconData, String)> needs;
+  /// Name of the picture in assets/live, and the words.
+  final List<(String, String)> needs;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 16),
-    child: LayoutBuilder(
-      builder: (context, box) {
-        final scale = MediaQuery.textScalerOf(context).scale(1);
-        final columns = box.maxWidth / scale >= 300 ? 3 : 2;
-        const gap = 10.0;
-        final width = (box.maxWidth - gap * (columns - 1)) / columns;
-        return Column(
-          children: [
-            for (var from = 0; from < needs.length; from += columns)
-              Padding(
-                padding: EdgeInsets.only(top: from == 0 ? 0 : gap),
-                child: IntrinsicHeight(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final (i, (icon, text))
-                          in needs.skip(from).take(columns).indexed) ...[
-                        if (i > 0) const SizedBox(width: gap),
-                        SizedBox(
-                          width: width.floorToDouble(),
-                          child: _tile(icon, text),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
+    child: Column(
+      children: [
+        for (var from = 0; from < needs.length; from += 2)
+          Padding(
+            padding: EdgeInsets.only(top: from == 0 ? 0 : 12),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (i, (picture, words))
+                      in needs.skip(from).take(2).indexed) ...[
+                    if (i > 0) const SizedBox(width: 12),
+                    Expanded(child: _card(picture, words)),
+                  ],
+                ],
               ),
-          ],
-        );
-      },
+            ),
+          ),
+      ],
     ),
   );
 
-  Widget _tile(IconData icon, String text) => Container(
-    padding: const EdgeInsets.fromLTRB(8, 14, 8, 12),
+  Widget _card(String picture, String words) => Container(
+    padding: const EdgeInsets.fromLTRB(12, 20, 12, 16),
     decoration: BoxDecoration(
       color: AppColors.iosCard,
       borderRadius: BorderRadius.circular(AppRadii.lg),
@@ -229,26 +233,44 @@ class NeedTiles extends StatelessWidget {
     ),
     child: Column(
       children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: AppColors.tealSoft,
-            shape: BoxShape.circle,
-          ),
-          child: Icon(icon, size: 23, color: AppColors.teal),
+        Image.asset(
+          'assets/live/$picture.webp',
+          height: 104,
+          excludeFromSemantics: true,
         ),
-        const SizedBox(height: 9),
+        const SizedBox(height: 14),
         Text(
-          text,
+          words,
           textAlign: TextAlign.center,
           style: const TextStyle(
-            fontSize: 12.5,
+            fontSize: 14,
             height: 1.25,
             fontWeight: FontWeight.w700,
           ),
         ),
       ],
+    ),
+  );
+}
+
+/// "Contact us" at the top of the page.
+class LiveContactButton extends StatelessWidget {
+  const LiveContactButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: 12),
+    child: Center(
+      child: FilledButton(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 38),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          shape: const StadiumBorder(),
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+        ),
+        onPressed: () => showSupportContact(context),
+        child: const Text('Contact us', textScaler: TextScaler.noScaling),
+      ),
     ),
   );
 }

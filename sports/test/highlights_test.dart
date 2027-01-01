@@ -487,12 +487,17 @@ void main() {
       final state = await startApp(signedIn: true);
       // One over and two wickets of the sample are down; go on from there.
       await _pump(tester, state, const ScoringScreen(matchId: 'm_live'));
-      await tester.tap(find.widgetWithText(InkWell, '6'));
+      await tester.tap(find.byKey(const Key('pad-six')));
+      await _settle(tester);
+      expect(find.text('Select Shot Area'), findsOneWidget);
+      await tester.tap(find.text('Skip'));
       await _settle(tester);
       server.requests.clear();
       server.bodies.clear();
 
-      await tester.tap(find.text('Mark highlight'));
+      await tester.tap(find.text('Scoring Shortcuts'));
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('shortcut-highlight')));
       await _settle(tester);
       final sheet = tester.widget<HighlightWhat>(find.byType(HighlightWhat));
       expect(sheet.event, HighlightEvent.six, reason: 'filled in from the ball');
@@ -510,7 +515,9 @@ void main() {
       expect(sent['leadSeconds'], 12);
       expect(sent['clipSeconds'], 20);
 
-      await tester.tap(find.byTooltip('Undo last ball'));
+      await tester.tap(find.byKey(const Key('pad-undo')));
+      await _settle(tester);
+      await tester.tap(find.text('Yes'));
       await _settle(tester);
       expect(server.requests, contains('DELETE /api/v1/highlights/h9'));
       expect(jsonEncode(server.requests), isNot(contains('error')));

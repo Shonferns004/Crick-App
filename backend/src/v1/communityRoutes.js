@@ -1,5 +1,8 @@
 import { randomBytes } from 'node:crypto';
+import { publicText } from './directoryRoutes.js';
+import { cityKeys } from './grounds.js';
 import { ApiError, asyncRoute, validateInt, validateString } from './http.js';
+import { LOOKING, MAX_OPEN, readLooking } from './lookingRoutes.js';
 import { isAdmin } from './policy.js';
 import { isShownLive, publicStream } from './matchStreamRoutes.js';
 
@@ -17,6 +20,12 @@ const mapPost = (row) => ({
   likes: Number(row.likes || 0),
   commentCount: Number(row.comment_count ?? 0),
   createdAt: Number(row.created_at || 0),
+  userId: row.user_id || null,
+  avatarUrl: row.avatar_url || '',
+  username: row.username || '',
+  details: row.details || {},
+  city: row.city || '',
+  contact: row.contact || 'message',
 });
 const mapComment = (row) => ({
   id: row.id,
@@ -26,17 +35,25 @@ const mapComment = (row) => ({
   createdAt: Number(row.created_at || 0),
 });
 
-export function registerCommunityRoutes(router, { store, requireAuth, audit, now }) {
+export function registerCommunityRoutes(router, { store, requireAuth, optionalAuth, audit, now }) {
   /* ---------------------------------------------------------------- posts */
 
   router.get(
     '/posts',
+    optionalAuth,
     asyncRoute(async (req, res) => {
       const kind = req.query.kind ? String(req.query.kind) : null;
       if (kind && !POST_KINDS.has(kind)) throw ApiError.validation('Unknown post kind', { field: 'kind' });
       const limit = Math.max(1, Math.min(50, Number(req.query.limit) || 20));
-      const rows = await store.listPosts({ kind, limit });
-      res.json({ items: rows.map(mapPost) });
+      const offset = Math.max(0, Math.min(10_000, Math.floor(Number(req.query.offset) || 0)));
+      const tag = req.query.tag ? String(req.query.tag).slice(0, 24) : null;
+      const rows = await store.listPosts({ kind, tag, cityKeys: cityKeys(req.query.city), offset, limit: limit + 1, at: now() });
+      const hidden = new Set(req.user && rows.length ? await store.blockedWith(req.user.sub) : []);
+      if (req.user) res.set('Cache-Control', 'no-store');
+      res.json({
+        items: rows.slice(0, limit).filter((row) => !hidden.has(row.user_id)).map(mapPost),
+        nextOffset: rows.length > limit ? offset + limit : null,
+      });
     }),
   );
 
@@ -51,7 +68,24 @@ export function registerCommunityRoutes(router, { store, requireAuth, audit, now
       const text = validateString(body.body, 'body', { min: 2, max: 2000 });
       const tag = body.tag ? validateString(String(body.tag), 'tag', { min: 1, max: 24 }) : null;
       const user = await store.findUserById(req.user.sub);
+      const looking = kind === 'looking' ? readLooking(body, now()) : {};
+      if (looking.details) {
+        if (!LOOKING[tag]) throw ApiError.validation('Choose what you are looking for.', { field: 'tag' });
+        publicText(text, 'body', 2000);
+        const tournament = looking.details.tournamentId ? await store.getTournament(looking.details.tournamentId) : null;
+        // Only its organiser may speak for a tournament of the app.
+        if (looking.details.tournamentId && (!tournament || (tournament.owner_user_id || tournament.created_by) !== req.user.sub)) {
+          throw ApiError.forbidden('Only the organiser can link this tournament.');
+        }
+        if (looking.contact === 'whatsapp' && !user?.phone_e164) {
+          throw ApiError.conflict('NO_PHONE', 'Your account has no phone number to share.');
+        }
+        if ((await store.countOpenPosts(req.user.sub, now())) >= MAX_OPEN) {
+          throw ApiError.conflict('TOO_MANY_POSTS', `You have ${MAX_OPEN} open posts. Delete one first.`);
+        }
+      }
       const row = await store.insertPost({
+        ...looking,
         id: rid('p'),
         kind,
         author: user?.name || 'Player',
@@ -62,19 +96,24 @@ export function registerCommunityRoutes(router, { store, requireAuth, audit, now
         created_at: now(),
       });
       await audit(req, 'post.created', 'post', row.id, { kind });
-      res.status(201).json({ post: mapPost(row) });
+      res.status(201).json({ post: mapPost({ ...row, avatar_url: user?.avatar_url, username: user?.username }) });
     }),
   );
 
   router.get(
     '/posts/:id',
+    optionalAuth,
     asyncRoute(async (req, res) => {
       const post = await store.getPost(String(req.params.id));
       if (!post || Number(post.hidden) === 1) throw ApiError.notFound('Post not found');
       const comments = await store.listComments(post.id);
+      if (req.user) res.set('Cache-Control', 'no-store');
       res.json({
         post: mapPost({ ...post, comment_count: comments.length }),
         comments: comments.map(mapComment),
+        // The chat this person already has about it.
+        conversationId:
+          req.user && post.user_id ? await store.conversationAbout(`post:${post.id}`, req.user.sub, post.user_id) : null,
       });
     }),
   );

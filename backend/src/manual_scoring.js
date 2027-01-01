@@ -1,6 +1,6 @@
 import { newId, now, pool } from './db.js';
 import { buildOverlayStats } from './overlaystats.js';
-import { chaseResult, computeInnings } from './score.js';
+import { chaseResult, computeInnings, oversOfInnings, rulesOf } from './score.js';
 import { CONSOLE_DEVICE } from './v1/matchAccess.js';
 
 /**
@@ -123,7 +123,8 @@ export const scoreBall = (matchId, body = {}) =>
     const current = innings.at(-1);
     const events = await eventsOf(run, current.id);
     const squad = await squadOf(run, match.id, current.batting_team_id);
-    if (computeInnings(events, match.overs, current.target, squad.length).complete) {
+    const overs = oversOfInnings(match, current.number);
+    if (computeInnings(events, overs, current.target, squad.length, rulesOf(match)).complete) {
       throw fail(
         current.number === 1
           ? 'The first innings is over. End it to start the chase.'
@@ -163,7 +164,7 @@ export const scoreBall = (matchId, body = {}) =>
       ],
     );
 
-    const score = computeInnings([...events, ball], match.overs, current.target, squad.length);
+    const score = computeInnings([...events, ball], overs, current.target, squad.length, rulesOf(match));
     if (!score.complete) return { ball, status: 'live' };
     if (current.number === 1) {
       await startChase(run, match, current, score.runs);

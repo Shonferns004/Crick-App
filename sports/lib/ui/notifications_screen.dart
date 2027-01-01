@@ -10,6 +10,7 @@ import 'discover_screen.dart';
 import 'person_avatar.dart';
 import 'public_tournament_screen.dart';
 import 'registration_status_screen.dart';
+import 'scoring_screen.dart';
 import 'tournament_detail_screen.dart';
 import 'widgets.dart';
 
@@ -36,6 +37,15 @@ Future<void> openMessageUpdate(BuildContext context, SocialNotification item) =>
       MaterialPageRoute(
         builder: (_) => ChatScreen(conversationId: item.entityId!),
       ),
+    );
+
+/// Somebody asks this person to go on with the scoring of a match.
+bool isScorerInvite(SocialNotification item) =>
+    item.type == 'match.scorer_invited' && (item.entityId ?? '').isNotEmpty;
+
+Future<void> openScorerInvite(BuildContext context, SocialNotification item) =>
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => ScoringScreen(matchId: item.entityId!)),
     );
 
 bool isTournamentUpdate(SocialNotification item) =>
@@ -145,6 +155,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   Future<void> _open(SocialNotification item) => isMessageUpdate(item)
       ? openMessageUpdate(context, item)
+      : isScorerInvite(item)
+      ? openScorerInvite(context, item)
       : isTournamentUpdate(item)
       ? openRegistrationUpdate(context, item)
       : _openActor(item);
@@ -255,6 +267,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                                 ? Icons.person_add_alt_1_rounded
                                                 : isMessageUpdate(item)
                                                 ? Icons.chat_bubble_outline_rounded
+                                                : isScorerInvite(item)
+                                                ? Icons.edit_note_rounded
                                                 : Icons.notifications_rounded,
                                             color: scheme.primary,
                                             size: 20,

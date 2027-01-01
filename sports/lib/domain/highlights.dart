@@ -47,17 +47,14 @@ class HighlightEngine {
       // Numbered like the commentary: the second ball of a match is 0.2.
       final over = '${legal ~/ 6}.${legal % 6 + 1}';
       if (e.isLegalDelivery) legal++;
-      final scored = e.extraType == ExtraType.penalty ? 0 : e.totalRuns;
+      final scored = e.isDelivery ? e.totalRuns : 0;
       recentRuns.add(scored);
       if (recentRuns.length > 12) recentRuns.removeAt(0);
 
-      final batRuns =
-          (e.extraType == ExtraType.none || e.extraType == ExtraType.noBall)
-          ? e.runsBat
-          : 0;
+      final batRuns = e.batRuns;
       batterRuns[e.batterId] = (batterRuns[e.batterId] ?? 0) + batRuns;
 
-      if (batRuns == 6) {
+      if (e.isSix) {
         out.add(
           MatchHighlight(
             kind: HighlightKind.six,
@@ -68,7 +65,7 @@ class HighlightEngine {
             weight: 6,
           ),
         );
-      } else if (batRuns == 4) {
+      } else if (e.isFour) {
         out.add(
           MatchHighlight(
             kind: HighlightKind.four,

@@ -88,7 +88,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
   Future<void> _load() async {
     final repo = AppScope.of(context).repository;
     final extras = _loadExtras();
-    if (!await _showMatch(repo) || _match?.status != MatchStatus.completed) {
+    if (!await _showMatch(repo) || !(_match?.isOver ?? false)) {
       // Somebody else may be scoring, so the copy on this phone can be old.
       await repo.refresh();
       await _showMatch(repo);
@@ -137,7 +137,8 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
         innings: innings,
         battingOrder: squad.map((e) => e.playerId).toList(),
         events: events,
-        oversLimit: match.overs,
+        oversLimit: match.oversOf(innings.number),
+        lastBatter: match.lastBatterBats,
         target: innings.target,
       );
       views.add(
@@ -236,7 +237,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
                 onPressed: _linkVideo,
                 icon: const Icon(Icons.smart_display_outlined),
               ),
-            if (match.status != MatchStatus.completed)
+            if (!match.isOver)
               IconButton(
                 tooltip: 'Refresh',
                 onPressed: _refreshing ? null : _refresh,
@@ -359,20 +360,38 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
     final tossTeam = match.tossWinnerId == match.teamAId
         ? (_teamA?.name ?? 'Team A')
         : (_teamB?.name ?? 'Team B');
-    final toss =
-        '$tossTeam elected to '
-        '${match.tossDecision == TossDecision.bat ? 'bat' : 'bowl'}';
+    final toss = match.details.tossOpen
+        ? 'Not yet'
+        : '$tossTeam elected to '
+              '${match.tossDecision == TossDecision.bat ? 'bat' : 'bowl'}';
     final rows = <(String, String)>[
       (
         'Tournament',
         match.tournament.isEmpty ? 'Individual match' : match.tournament,
       ),
-      ('Match type', match.overs <= 20 ? 'Limited Overs' : 'Limited Overs'),
+      if (match.details.round.isNotEmpty) ('Round', match.details.round),
+      (
+        'Match type',
+        match.details.format.isEmpty ? 'Limited Overs' : match.details.format,
+      ),
       ('Overs', '${match.overs}'),
+      if (match.details.ballType.isNotEmpty)
+        ('Ball', match.details.ballType),
+      if (match.details.pitchType.isNotEmpty)
+        ('Pitch', match.details.pitchType),
       ('Date & time', _dateTimeLabel(match.createdAt)),
       ('Venue', match.venue.isEmpty ? 'Not recorded' : match.venue),
       ('Toss', toss),
+      if (match.status == MatchStatus.live &&
+          match.details.breakStatus.isNotEmpty)
+        ('Break', match.details.breakStatus),
+      if (_revisedTarget(match) case final target?)
+        ('Revised target', target),
       ('Match ID', match.id),
+    ];
+    final remarks = [
+      (title: 'Scorer notes', lines: match.details.notes),
+      (title: 'Scorecard changes', lines: match.details.edits),
     ];
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
@@ -477,8 +496,42 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
                 _NotesGroup(title: group.title, lines: group.lines),
               ),
             ),
+        // What the scorer wrote down, newest first.
+        for (final (:title, :lines) in remarks)
+          if (lines.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: _notesCard(
+                _NotesGroup(
+                  title: title,
+                  lines: [
+                    for (final note in lines.reversed)
+                      note.score.isEmpty
+                          ? note.text
+                          : '${note.text} (${note.score})',
+                  ],
+                ),
+              ),
+            ),
       ],
     );
+  }
+
+  /// "58 from 6 overs (DLS)", once rain made the match shorter.
+  String? _revisedTarget(Match match) {
+    if (!match.details.isRevised) return null;
+    final target = _innings
+        .where((view) => view.innings.number == 2)
+        .firstOrNull
+        ?.innings
+        .target;
+    final method = match.details.revisedBy;
+    return [
+      target == null
+          ? '${match.oversOf(2)} overs'
+          : '$target from ${match.oversOf(2)} overs',
+      if (method.isNotEmpty) '($method)',
+    ].join(' ');
   }
 
   Widget _notesCard(_NotesGroup group) {
@@ -1044,8 +1097,11 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
   }) {
     final scheme = Theme.of(context).colorScheme;
     final live = _match?.status == MatchStatus.live;
+    final pause = _match?.details.breakStatus ?? '';
     final statusText = live
-        ? (isLast ? 'Live' : '')
+        ? (isLast ? (pause.isEmpty ? 'Live' : pause) : '')
+        : _match?.status == MatchStatus.abandoned
+        ? (isLast ? 'Abandoned' : '')
         : (isLast && _innings.length > 1 ? 'Result' : '');
     final statusColor = live ? AppColors.red : AppColors.green;
     return Padding(
@@ -1520,11 +1576,13 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                                if (!batter.isOut)
+                                if (!batter.isOut || batter.outBall != null)
                                   Text(
-                                    batter.retiredHurt && !batter.atCrease
-                                        ? 'retired hurt'
-                                        : 'not out',
+                                    batter.outBall == null
+                                        ? 'not out'
+                                        : howOut(batter.outBall!, _name),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 8.5,
                                       color: scheme.onSurfaceVariant,
@@ -1919,7 +1977,10 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
     var runs = 0;
     var wickets = 0;
     for (final event in view.events) {
-      final number = legal ~/ 6 + 1;
+      if (event.display.isEmpty) continue;
+      // Written down after the last ball of an over, it belongs to that over.
+      final number =
+          (event.isDelivery || legal == 0 ? legal : legal - 1) ~/ 6 + 1;
       final group = groups.putIfAbsent(number, () => _OverGroup(number));
       runs += event.totalRuns;
       if (event.countsAsWicket) wickets += 1;
@@ -1933,9 +1994,9 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
           label: _ballChipLabel(event),
           kind: event.countsAsWicket
               ? _BallKind.wicket
-              : event.runsBat == 6
+              : event.isSix
               ? _BallKind.six
-              : event.runsBat == 4
+              : event.isFour
               ? _BallKind.four
               : event.runsBat == 0 && event.extraType == ExtraType.none
               ? _BallKind.dot
@@ -1949,6 +2010,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
 
   String _ballChipLabel(BallEvent event) {
     if (event.countsAsWicket) return 'W';
+    if (!event.isDelivery) return event.display;
     if (event.extraType == ExtraType.wide) return 'wd';
     if (event.extraType == ExtraType.noBall) return 'nb';
     if (event.extraType == ExtraType.bye) return 'b';

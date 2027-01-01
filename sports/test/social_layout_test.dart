@@ -363,6 +363,14 @@ void main() {
           await pump(tester, state, const NotificationsScreen());
           await check(tester, 'Notifications', _person);
           await pump(tester, state, const HomeScreen());
+          // The stories come first; on a small phone the results are below.
+          await tester.scrollUntilVisible(
+            find.textContaining('Recent results'),
+            120,
+            scrollable: find.byWidgetPredicate(
+              (w) => w is Scrollable && w.axis == Axis.vertical,
+            ).first,
+          );
           await check(tester, 'Home', 'Recent results');
         });
       });

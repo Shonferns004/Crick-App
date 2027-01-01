@@ -10,6 +10,7 @@ import {
   generateRoundRobin,
   knockoutNext,
   matchWinner,
+  roundGivesPoints,
 } from './fixtures.js';
 
 const rid = (prefix) => `${prefix}_${randomBytes(10).toString('hex')}`;
@@ -345,7 +346,11 @@ export function registerFixtureRoutes(router, { store, requireAuth, audit, now, 
     ]);
     // Points are for league matches; a knockout decides itself.
     const knockout = new Set(stages.filter((s) => s.format === 'knockout').map((s) => s.id));
-    const fixtures = all.filter((f) => !knockout.has(f.stage_id));
+    // A final started from "Start a match" stands beside the league matches.
+    const other = new Set(stages.filter((s) => s.format === 'manual' && s.name === OTHER_MATCHES).map((s) => s.id));
+    const fixtures = all.filter(
+      (f) => !knockout.has(f.stage_id) && (!other.has(f.stage_id) || roundGivesPoints(f.round)),
+    );
     const matchIds = fixtures.map((f) => f.match_id).filter(Boolean);
     const matches = await Promise.all(matchIds.map((id) => store.getMatch(id)));
     const matchesById = {};
@@ -918,7 +923,7 @@ export function registerFixtureRoutes(router, { store, requireAuth, audit, now, 
       if (!fixture.team_a_id || !fixture.team_b_id || fixture.team_a_id === fixture.team_b_id) {
         throw ApiError.conflict('FIXTURE_INCOMPLETE', 'Both teams must be set before creating a match');
       }
-      const overs = req.body?.overs !== undefined ? validateInt(req.body.overs, 'overs', { min: 1, max: 200 }) : 20;
+      const overs = req.body?.overs !== undefined ? validateInt(req.body.overs, 'overs', { min: 1, max: 999 }) : 20;
       const created = await createLinkedMatch(req, tournament, fixture, overs);
       res.status(201).json({ ...created, linked: false });
     }),
@@ -985,8 +990,10 @@ export function registerFixtureRoutes(router, { store, requireAuth, audit, now, 
       }
       const teams = await store.listTeamsByIds([teamAId, teamBId]);
       if (teams.length !== 2) throw ApiError.validation('One or more teams do not exist', { field: 'teamAId' });
-      const overs = body.overs !== undefined ? validateInt(body.overs, 'overs', { min: 1, max: 200 }) : 20;
+      const overs = body.overs !== undefined ? validateInt(body.overs, 'overs', { min: 1, max: 999 }) : 20;
       const venue = body.venue ? validateString(body.venue, 'venue', { min: 1, max: 160 }) : '';
+      // The round the organiser chose for it, such as "Semi Final".
+      const round = body.round ? validateString(body.round, 'round', { min: 1, max: 60 }) : '';
       const timestamp = now();
 
       const stages = await store.listTournamentStages(tournament.id);
@@ -1009,7 +1016,7 @@ export function registerFixtureRoutes(router, { store, requireAuth, audit, now, 
         id: rid('fx'),
         tournament_id: tournament.id,
         stage_id: stage.id,
-        round: '',
+        round,
         slot: existing.filter((f) => f.stage_id === stage.id).length + 1,
         team_a_id: teamAId,
         team_b_id: teamBId,

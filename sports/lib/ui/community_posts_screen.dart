@@ -14,18 +14,9 @@ import 'widgets.dart';
 
 const _uuid = Uuid();
 
-String _tagLabel(LookingTag tag) =>
-    '${tag.name[0].toUpperCase()}${tag.name.substring(1)}';
-
-/// What people wrote: news in the feed, or who and what they are looking for.
+/// What people wrote: results, milestones and news.
 class CommunityPostsScreen extends StatefulWidget {
-  const CommunityPostsScreen({
-    super.key,
-    this.kind = PostKind.community,
-    this.composeFirst = false,
-  });
-
-  final PostKind kind;
+  const CommunityPostsScreen({super.key, this.composeFirst = false});
 
   /// Opens the form at once.
   final bool composeFirst;
@@ -37,10 +28,7 @@ class CommunityPostsScreen extends StatefulWidget {
 class _CommunityPostsScreenState extends State<CommunityPostsScreen> {
   final _store = SocialStore();
   List<SocialPost> _posts = [];
-  LookingTag? _filter;
   bool _loading = true;
-
-  bool get _looking => widget.kind == PostKind.looking;
 
   @override
   void initState() {
@@ -54,10 +42,12 @@ class _CommunityPostsScreenState extends State<CommunityPostsScreen> {
   }
 
   Future<void> _load() async {
-    final posts = await _store.posts(kind: widget.kind.name);
+    final posts = await _store.posts(kind: PostKind.community.name);
     if (!mounted) return;
     setState(() {
-      _posts = posts.where((post) => post.kind == widget.kind).toList();
+      _posts = posts
+          .where((post) => post.kind == PostKind.community)
+          .toList();
       _loading = false;
     });
   }
@@ -69,14 +59,21 @@ class _CommunityPostsScreenState extends State<CommunityPostsScreen> {
       showDragHandle: true,
       builder: (_) => SafeArea(
         top: false,
-        child: ComposeSheet(
-          kind: widget.kind,
-          author: AppScope.of(context).userName,
-        ),
+        child: ComposeSheet(author: AppScope.of(context).userName),
       ),
     );
     if (post == null) return;
-    await _store.add(post);
+    try {
+      await _store.add(post);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(friendlyError(error, 'Could not post. Try again.')),
+        ),
+      );
+      return;
+    }
     if (mounted) await _load();
   }
 
@@ -100,64 +97,31 @@ class _CommunityPostsScreenState extends State<CommunityPostsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final posts = _filter == null
-        ? _posts
-        : _posts.where((post) => post.tag == _filter).toList();
-    return Scaffold(
-      appBar: AppBar(title: Text(_looking ? 'Looking for' : 'Feed')),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: null,
-        onPressed: _compose,
-        icon: Icon(_looking ? Icons.campaign_rounded : Icons.edit_rounded),
-        label: Text(_looking ? 'Ask' : 'Post'),
-      ),
-      body: _loading
-          ? const CommunitySkeleton()
-          : Column(
-              children: [
-                if (_looking)
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                    child: Row(
-                      spacing: 8,
-                      children: [
-                        for (final tag in [null, ...LookingTag.values])
-                          ChoiceChip(
-                            label: Text(tag == null ? 'All' : _tagLabel(tag)),
-                            selected: _filter == tag,
-                            onSelected: (_) => setState(() => _filter = tag),
-                          ),
-                      ],
-                    ),
-                  ),
-                Expanded(
-                  child: RefreshIndicator(
-                    onRefresh: _load,
-                    child: posts.isEmpty ? _empty() : _list(posts),
-                  ),
-                ),
-              ],
-            ),
-    );
-  }
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Feed')),
+    floatingActionButton: FloatingActionButton.extended(
+      heroTag: null,
+      onPressed: _compose,
+      icon: const Icon(Icons.edit_rounded),
+      label: const Text('Post'),
+    ),
+    body: _loading
+        ? const CommunitySkeleton()
+        : RefreshIndicator(
+            onRefresh: _load,
+            child: _posts.isEmpty ? _empty() : _list(_posts),
+          ),
+  );
 
   Widget _empty() => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
     padding: const EdgeInsets.fromLTRB(16, 40, 16, 96),
-    children: [
-      _looking
-          ? const EmptyState(
-              icon: Icons.person_search_outlined,
-              title: 'Nothing posted',
-              body: 'Need a player, an umpire or a ground? Tap Ask.',
-            )
-          : const EmptyState(
-              icon: Icons.forum_outlined,
-              title: 'Quiet out here',
-              body: 'Share a result, a milestone or a decent catch.',
-            ),
+    children: const [
+      EmptyState(
+        icon: Icons.forum_outlined,
+        title: 'Quiet out here',
+        body: 'Share a result, a milestone or a decent catch.',
+      ),
     ],
   );
 
@@ -242,8 +206,6 @@ class PostCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (post.tag case final tag?)
-                  Pill(text: _tagLabel(tag), color: AppColors.teal),
               ],
             ),
             const SizedBox(height: 10),
@@ -482,9 +444,8 @@ class _RepliesSheetState extends State<_RepliesSheet> {
 }
 
 class ComposeSheet extends StatefulWidget {
-  const ComposeSheet({super.key, required this.kind, required this.author});
+  const ComposeSheet({super.key, required this.author});
 
-  final PostKind kind;
   final String author;
 
   @override
@@ -494,7 +455,6 @@ class ComposeSheet extends StatefulWidget {
 class ComposeSheetState extends State<ComposeSheet> {
   final _title = TextEditingController();
   final _body = TextEditingController();
-  LookingTag _tag = LookingTag.players;
 
   @override
   void dispose() {
@@ -505,7 +465,6 @@ class ComposeSheetState extends State<ComposeSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final isLooking = widget.kind == PostKind.looking;
     final valid = _title.text.trim().isNotEmpty && _body.text.trim().isNotEmpty;
     return Padding(
       padding: EdgeInsets.only(
@@ -517,32 +476,14 @@ class ComposeSheetState extends State<ComposeSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              isLooking ? 'Looking for' : 'New post',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            const Text(
+              'New post',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 14),
-            if (isLooking) ...[
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: LookingTag.values
-                    .map(
-                      (t) => ChoiceChip(
-                        label: Text(_tagLabel(t)),
-                        selected: _tag == t,
-                        onSelected: (_) => setState(() => _tag = t),
-                      ),
-                    )
-                    .toList(),
-              ),
-              const SizedBox(height: 12),
-            ],
             TextField(
               controller: _title,
-              decoration: InputDecoration(
-                labelText: isLooking ? 'Headline' : 'Title',
-              ),
+              decoration: const InputDecoration(labelText: 'Title'),
               textCapitalization: TextCapitalization.sentences,
               onChanged: (_) => setState(() {}),
             ),
@@ -563,16 +504,15 @@ class ComposeSheetState extends State<ComposeSheet> {
                   ? () => Navigator.of(context).pop(
                       SocialPost(
                         id: _uuid.v4(),
-                        kind: widget.kind,
+                        kind: PostKind.community,
                         author: widget.author,
                         title: _title.text.trim(),
                         body: _body.text.trim(),
-                        tag: isLooking ? _tag : null,
                         createdAt: DateTime.now(),
                       ),
                     )
                   : null,
-              child: Text(isLooking ? 'Post request' : 'Share post'),
+              child: const Text('Share post'),
             ),
           ],
         ),

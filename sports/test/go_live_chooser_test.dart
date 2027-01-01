@@ -33,7 +33,7 @@ Future<void> _pumpLauncher(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('Go live offers phone, camera and capture', (tester) async {
+  testWidgets('Go live offers phone, camera and streamers', (tester) async {
     await _pumpLauncher(tester);
 
     await tester.tap(find.text('open'));
@@ -44,14 +44,13 @@ void main() {
     expect(find.text('How do you plan to live stream?'), findsOneWidget);
     expect(find.text('Via Mobile Phone'), findsOneWidget);
     expect(find.text('Via Professional Camera'), findsOneWidget);
-    await tester.ensureVisible(find.text('Via Capture', skipOffstage: false));
-    await tester.pump();
-    await tester.tap(find.text('Via Capture'));
+    expect(find.textContaining('Capture'), findsNothing);
+    await tester.tap(find.text('Find here'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(tester.takeException(), isNull);
-    expect(find.text('Features that matter'), findsOneWidget);
-    expect(find.text('Start streaming'), findsOneWidget);
+    expect(find.text('Streamers'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('OBS option opens the OBS operator screen', (tester) async {

@@ -1,4 +1,4 @@
-import { computeInnings, wicketsForAllOut } from '../score.js';
+import { computeInnings, oversOfInnings, rulesOf, wicketsForAllOut } from '../score.js';
 
 /** Pure fixture generation, scheduling conflict checks and standings maths. */
 
@@ -179,16 +179,37 @@ export function knockoutNext(total, index) {
   return null;
 }
 
+/**
+ * Who won by the runs: { winner } or { tie: true }. After a revised target
+ * (rain) the chasing side has to reach that one, whatever the first side made.
+ */
+function byRuns(match, first, second) {
+  const goal = match?.details?.revised && second.target != null ? Number(second.target) : first.runs + 1;
+  if (second.runs >= goal) return { winner: second.team, tie: false };
+  if (second.runs === goal - 1) return { winner: null, tie: true };
+  return { winner: first.team, tie: false };
+}
+
+/** Winner from the two sides in batting order, each { team, target, runs }. */
+export function winnerOf(match, [first, second]) {
+  // The scorer ended the match and said who won.
+  const said = match?.details?.result;
+  if (said?.kind === 'draw') return null;
+  if (said?.winnerId) return String(said.winnerId);
+  if (!first || !second) return null;
+  return byRuns(match, first, second).winner;
+}
+
 /** Winner of a scored match; null for a tie or when one side never batted. */
 export function matchWinner(match, innings = [], eventsByInnings = {}) {
-  const [first, second] = [...innings]
+  const sides = [...innings]
     .sort((a, b) => Number(a.number) - Number(b.number))
     .map((inn) => ({
       team: inn.batting_team_id,
-      runs: Number(computeInnings(eventsByInnings[inn.id] || [], Number(match.overs) || 20, inn.target).runs || 0),
+      target: inn.target ?? null,
+      runs: Number(computeInnings(eventsByInnings[inn.id] || [], oversOfInnings(match, inn.number), inn.target).runs || 0),
     }));
-  if (!first || !second || first.runs === second.runs) return null;
-  return first.runs > second.runs ? first.team : second.team;
+  return winnerOf(match, sides);
 }
 
 /** Find a same-time team or venue clash against existing fixtures. */
@@ -237,6 +258,15 @@ const emptyRow = (team) => ({
 });
 
 const oversText = (balls) => `${Math.floor(balls / 6)}.${balls % 6}`;
+
+/**
+ * Does a match of this round count in the points table? League rounds do;
+ * finals, play-offs, position and warm-up matches decide themselves.
+ */
+export const roundGivesPoints = (round) =>
+  !/final|qualifier|eliminator|knock|play ?off|position|deciding|warm|^round (one|two|three|four|five)$/i.test(
+    String(round || '').trim(),
+  );
 
 /**
  * Compute standings from completed fixtures / linked matches.
@@ -312,46 +342,55 @@ export function computeStandings({
     if (status !== 'completed' && !(match?.status === 'completed')) continue;
 
     const innings = match ? inningsByMatch[match.id] || [] : [];
+    // The scorer ended the match, or it was a walkover without a ball.
+    const said = match?.details?.result ?? null;
+    const decided = said?.kind === 'draw' || Boolean(said?.winnerId);
     let winner = fixture.winner_team_id ?? null;
     let tie = false;
 
     if (innings.length >= 1) {
-      const oversLimit = Number(match.overs || defaultOvers) || defaultOvers;
+      const overs = match.overs ? match : { ...match, overs: defaultOvers };
       const scores = [...innings]
         .sort((a, b) => Number(a.number) - Number(b.number))
         .map((inn) => {
           const events = eventsByInnings[inn.id] || [];
+          const oversLimit = oversOfInnings(overs, inn.number);
           const score = computeInnings(events, oversLimit, inn.target);
-          return { innings: inn, score };
+          return { innings: inn, score, oversLimit };
         });
-      for (const { innings: inn, score } of scores) {
+      for (const { innings: inn, score, oversLimit } of scores) {
         const bat = ensure(inn.batting_team_id);
         const bowl = ensure(inn.bowling_team_id);
         const squad = Number(squadSizes[match.id]?.[inn.batting_team_id] || 0);
-        const allOut = Number(score.wickets) >= wicketsForAllOut(squad);
-        const balls = allOut ? oversLimit * 6 : Number(score.legalBalls || 0);
+        const allOut =
+          Number(score.wickets) >= wicketsForAllOut(squad, rulesOf(match).lastBatter) ||
+          // Fewer players came than the squad has: the scorer ended the innings.
+          match.details?.ended?.[inn.number] === 'All out';
+        // Ended early: the scorer may ask for every over to be counted.
+        const balls = allOut || said?.allOvers === true ? oversLimit * 6 : Number(score.legalBalls || 0);
         bat.runsFor += Number(score.runs || 0);
         bat.ballsFor += balls;
         bowl.runsAgainst += Number(score.runs || 0);
         bowl.ballsAgainst += balls;
       }
-      if (scores.length >= 2) {
-        const first = scores[0];
-        const second = scores[1];
-        if (Number(second.score.runs) > Number(first.score.runs)) {
-          winner = second.innings.batting_team_id;
-        } else if (Number(second.score.runs) < Number(first.score.runs)) {
-          winner = first.innings.batting_team_id;
-        } else {
-          tie = true;
-        }
-      } else if (scores.length === 1) {
+      if (!decided && scores.length >= 2) {
+        const [first, second] = scores.map((one) => ({
+          team: one.innings.batting_team_id,
+          target: one.innings.target ?? null,
+          runs: Number(one.score.runs),
+        }));
+        ({ winner, tie } = byRuns(match, first, second));
+      } else if (!decided) {
         // Only one innings recorded: only trust an explicit fixture winner.
         tie = !winner;
       }
     } else {
       // Result entered by the organiser without scoring.
       tie = !winner;
+    }
+    if (decided) {
+      tie = said.kind === 'draw';
+      winner = tie ? null : String(said.winnerId);
     }
 
     rowA.played += 1;

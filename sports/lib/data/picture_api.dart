@@ -7,7 +7,7 @@ import 'api_client.dart';
 import 'gallery_api.dart';
 import 'photo_files.dart';
 
-enum PictureKind { banner, logo, avatar, cover }
+enum PictureKind { banner, logo, avatar, cover, story }
 
 /// A ready-made banner or logo that anybody may use.
 class Design {
@@ -18,7 +18,8 @@ class Design {
   final String url;
 }
 
-/// Banners and logos of tournaments and teams, profile photos and covers.
+/// Banners and logos of tournaments and teams, profile photos, covers and
+/// photos for a story.
 class PictureApi {
   const PictureApi();
 
@@ -38,7 +39,11 @@ class PictureApi {
   }
 
   /// Sends a photo of this phone and answers its web address.
-  Future<String> upload(PictureKind kind, String path) async {
+  Future<String> upload(PictureKind kind, String path) async =>
+      (await send(kind, path)).url;
+
+  /// The same, with the name the server knows the photo by.
+  Future<({String id, String url})> send(PictureKind kind, String path) async {
     final folder = await getTemporaryDirectory();
     final small = File(
       '${folder.path}/picture_${DateTime.now().microsecondsSinceEpoch}.jpg',
@@ -58,7 +63,7 @@ class PictureApi {
       await const GalleryApi().upload('${started['uploadUrl']}', bytes);
       final done = await ApiClient()
           .v1('POST', '/pictures/${started['id']}/complete');
-      return '${done['url']}';
+      return (id: '${started['id']}', url: '${done['url']}');
     } finally {
       if (await small.exists()) await small.delete();
     }

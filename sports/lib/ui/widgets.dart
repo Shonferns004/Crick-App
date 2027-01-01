@@ -368,6 +368,7 @@ class MatchCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final live = match.status == MatchStatus.live;
     final completed = match.status == MatchStatus.completed;
+    final over = match.isOver;
     final meta = [
       if (match.venue.isNotEmpty) match.venue,
       '${match.overs} overs',
@@ -385,7 +386,7 @@ class MatchCard extends StatelessWidget {
               child: Row(
                 children: [
                   if (live)
-                    Pill(text: 'LIVE', color: AppColors.red, dot: true)
+                    Pill(text: match.liveLabel, color: AppColors.red, dot: true)
                   else if (completed)
                     Pill(text: 'RESULT', color: AppColors.teal)
                   else if (match.status == MatchStatus.setup)
@@ -472,7 +473,7 @@ class MatchCard extends StatelessWidget {
                   ValueListenableBuilder(
                     valueListenable: ScoringLock.mine,
                     builder: (context, mine, _) => Text(
-                      completed
+                      over
                           ? 'View scorecard'
                           : (mine?.contains(match.id) ?? false)
                           ? (live ? 'Continue scoring' : 'Start scoring')
@@ -658,14 +659,14 @@ class LiveMatchCard extends StatelessWidget {
                         color: AppColors.red,
                         borderRadius: BorderRadius.circular(6),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          PulseDot(color: Colors.white, size: 5),
-                          SizedBox(width: 4),
+                          const PulseDot(color: Colors.white, size: 5),
+                          const SizedBox(width: 4),
                           Text(
-                            'LIVE',
-                            style: TextStyle(
+                            match.liveLabel,
+                            style: const TextStyle(
                               color: Colors.white,
                               fontSize: 9,
                               fontWeight: FontWeight.w900,

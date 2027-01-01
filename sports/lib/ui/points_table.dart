@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/match_details.dart';
 import '../data/tournament_stats.dart';
 import '../domain/net_run_rate.dart';
 import 'theme.dart';
@@ -490,7 +491,7 @@ class _NrrCalculatorState extends State<_NrrCalculator> {
   String get _answer {
     final runs = int.tryParse(_runs.text) ?? 0;
     final overs = int.tryParse(_overs.text) ?? 0;
-    if (runs < 1 || overs < 1 || overs > 100) {
+    if (runs < 1 || overs < 1 || overs > mostMatchOvers) {
       return 'Enter the runs and the overs of one innings.';
     }
     final team = widget.rows[_team].totals;

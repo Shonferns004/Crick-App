@@ -431,20 +431,13 @@ void main() {
             scale,
           );
           _noProblem(tester, 'scoring, $where');
-          await tester.scrollUntilVisible(
-            find.text('Mark highlight'),
-            80,
-            scrollable: find
-                .descendant(
-                  of: find.byType(ListView),
-                  matching: find.byType(Scrollable),
-                )
-                .first,
-          );
-          await tester.ensureVisible(find.text('Mark highlight'));
+          await tester.tap(find.text('Scoring Shortcuts'));
           await _settle(tester);
-          _noProblem(tester, 'scoring lower down, $where');
-          await tester.tap(find.text('Mark highlight'));
+          _noProblem(tester, 'scoring shortcuts, $where');
+          await tester.ensureVisible(
+            find.byKey(const Key('shortcut-highlight')),
+          );
+          await tester.tap(find.byKey(const Key('shortcut-highlight')));
           await _settle(tester);
           expect(find.text('Starts at'), findsOneWidget);
           expect(find.text('Ends at'), findsOneWidget);

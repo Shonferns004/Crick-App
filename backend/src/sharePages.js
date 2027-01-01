@@ -99,8 +99,11 @@ export function createSharePages({ store, publicBase, now = () => Date.now(), lo
   const page = (kind, letter, preview) => async (req, res) => {
     const id = String(req.params.id);
     const path = `/${letter}/${encodeURIComponent(id)}`;
+    // The QR code of a scorer: the app needs its code to take the match over.
+    const code = String(req.query.scorer ?? '');
+    const scorer = /^[A-Za-z0-9._-]{1,64}$/.test(code) ? `?scorer=${code}` : '';
     // Without the app the page still shows everything, registration included.
-    if (openApp(req, res, path, `${publicBase}${path}?web=1`)) return;
+    if (openApp(req, res, path + scorer, `${publicBase}${path}?web=1`)) return;
     let html;
     try {
       html = await pages.get(`${kind} ${id}`, async () => withPreview(templates[kind], { ...(await preview(id)), path }));

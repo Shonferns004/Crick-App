@@ -59,6 +59,8 @@ class _MatchesScreenState extends State<MatchesScreen> {
   Widget build(BuildContext context) {
     final filtered = _filter == null
         ? _matches
+        : _filter == MatchStatus.completed
+        ? _matches.where((m) => m.isOver).toList()
         : _matches.where((m) => m.status == _filter).toList();
     return Scaffold(
       appBar: AppBar(title: const Text('Matches')),

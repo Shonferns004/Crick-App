@@ -80,7 +80,7 @@ Future<void> _openOrAsk(
 }
 
 /// The Message button of a list: [find] tells the chat there already is.
-Future<void> _message(
+Future<void> openChatOrAsk(
   BuildContext context,
   Future<String?> Function() find,
   Future<Conversation?> Function() ask,
@@ -103,7 +103,7 @@ Future<void> messagePerson(
   CommunityPerson person, {
   required CommunityRole role,
   required CommunityApi api,
-}) => _message(
+}) => openChatOrAsk(
   context,
   () async => (await api.person(person.id)).chatId,
   () => askPersonFor(context, person, role: role, api: api),
@@ -113,7 +113,7 @@ Future<void> messagePlace(
   BuildContext context,
   CommunityPlace place, {
   required CommunityApi api,
-}) => _message(
+}) => openChatOrAsk(
   context,
   () async => (await api.place(place.id)).chatId,
   () => askPlace(context, place, api: api),

@@ -1,6 +1,6 @@
 # Photo credits
 
-The pictures on the Go live screens, in the guide films and the ready-made banners
+The pictures on the Go live screens, behind the score while scoring, in the guide films and the ready-made banners
 and logos are real photographs from Unsplash, used under the Unsplash License
 (https://unsplash.com/license): free for commercial use, cropped and resized
 here. Checked on 31 December 2026.
@@ -18,6 +18,7 @@ here. Checked on 31 December 2026.
 | sports/assets/live/camera.webp | Norbert Braun | https://unsplash.com/photos/a-man-with-headphones-on-sitting-in-front-of-a-camera-rbUmyKlVyZU |
 | sports/assets/live/capture.webp | Selina | https://unsplash.com/photos/a-person-is-pressing-buttons-on-a-control-panel-JL-ekexUJCk |
 | sports/assets/live/mobile.webp | Thomas Serer | https://unsplash.com/photos/person-taking-photo-using-black-smartphone-alUSb8lCE5s |
+| sports/assets/match/ground.webp | Sudhakar Chandra | https://unsplash.com/photos/cricket-stumps-on-a-grassy-field-at-stadium-euwSpNi8K2s |
 | backend/public/designs/logo-ball-in-hand.webp | Manoj Poosam | https://unsplash.com/photos/a-hand-balances-a-cricket-ball-1Ls6HxVr5fM |
 | backend/public/designs/logo-eagle.webp | Ingo Doerrie | https://unsplash.com/photos/white-and-brown-eagle-in-close-up-photography-n3hjUhYoAGk |
 | backend/public/designs/logo-leather-ball.webp | Paul Donnellon | https://unsplash.com/photos/red-and-gold-round-ornament-RrpGF-anO_8 |

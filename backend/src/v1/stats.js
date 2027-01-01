@@ -1,10 +1,9 @@
 /** Revision-aware player statistics computed from active (non-voided) deliveries. */
+import { batRunsOf, bowlerRunsOf, isBowlersWicket, isFaced, isFour, isLegalBall, isSix, teamRunsOf } from '../score.js';
 
 const emptyBatting = () => ({ runs: 0, balls: 0, fours: 0, sixes: 0 });
 const emptyBowling = () => ({ balls: 0, runs: 0, wickets: 0 });
 const emptyFielding = () => ({ catches: 0, stumpings: 0, runOuts: 0 });
-
-const BOWLER_WICKETS = new Set(['bowled', 'caught', 'lbw', 'stumped', 'hitWicket', 'hit_wicket', 'caughtAndBowled']);
 
 /**
  * @param {Array} events active ball_events rows (snake_case, voided rows already removed)
@@ -27,28 +26,24 @@ export function computePlayerStats(events = []) {
 
   const ordered = [...events].filter((e) => !e.voided_at).sort((a, b) => Number(a.seq) - Number(b.seq));
   for (const e of ordered) {
-    const extra = e.extra_type || 'none';
-    const isWide = extra === 'wide';
-    const isNoBall = extra === 'noBall';
-    const batRuns = extra === 'none' || isNoBall ? Number(e.runs_bat || 0) : 0;
-    const total = batRuns + Number(e.extra_runs || 0);
-    totals.runs += extra === 'penalty' ? 0 : total;
-    totals.extras += extra === 'penalty' ? 0 : Number(e.extra_runs || 0);
-    if (!isWide && !isNoBall) totals.legalBalls += 1;
+    const batRuns = batRunsOf(e);
+    totals.runs += teamRunsOf(e);
+    totals.extras += Number(e.extra_runs || 0);
+    if (isLegalBall(e)) totals.legalBalls += 1;
 
     const bat = ensure(e.batter_id);
     bat.batting.runs += batRuns;
-    if (!isWide) bat.batting.balls += 1;
-    if (batRuns === 4) bat.batting.fours += 1;
-    if (batRuns === 6) bat.batting.sixes += 1;
-    totals.fours += batRuns === 4 ? 1 : 0;
-    totals.sixes += batRuns === 6 ? 1 : 0;
+    if (isFaced(e)) bat.batting.balls += 1;
+    if (isFour(e)) bat.batting.fours += 1;
+    if (isSix(e)) bat.batting.sixes += 1;
+    totals.fours += isFour(e) ? 1 : 0;
+    totals.sixes += isSix(e) ? 1 : 0;
 
     if (e.bowler_id) {
       const bowl = ensure(e.bowler_id);
-      if (!isWide && !isNoBall) bowl.bowling.balls += 1;
-      if (!['bye', 'legBye', 'penalty'].includes(extra)) bowl.bowling.runs += total;
-      if (Number(e.is_wicket) === 1 && BOWLER_WICKETS.has(String(e.wicket_type || ''))) {
+      if (isLegalBall(e)) bowl.bowling.balls += 1;
+      bowl.bowling.runs += bowlerRunsOf(e);
+      if (isBowlersWicket(e)) {
         bowl.bowling.wickets += 1;
         totals.wickets += 1;
       }
@@ -56,9 +51,6 @@ export function computePlayerStats(events = []) {
 
     if (Number(e.is_wicket) === 1) {
       const wicketType = String(e.wicket_type || '');
-      if (!BOWLER_WICKETS.has(wicketType) && wicketType !== 'runOut') {
-        // retired/obstructing/timedOut do not count as a bowled wicket in totals
-      }
       if (e.fielder_id) {
         const field = ensure(e.fielder_id);
         if (wicketType === 'caught' || wicketType === 'caughtAndBowled') field.fielding.catches += 1;

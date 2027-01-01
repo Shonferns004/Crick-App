@@ -5,7 +5,6 @@ import 'package:actiscore/data/shared_link.dart';
 import 'package:actiscore/data/support.dart';
 import 'package:actiscore/state/app_state.dart';
 import 'package:actiscore/ui/go_live_camera_screen.dart';
-import 'package:actiscore/ui/go_live_capture_screen.dart';
 import 'package:actiscore/ui/go_live_parts.dart';
 import 'package:actiscore/ui/go_live_phone_screen.dart';
 import 'package:actiscore/ui/guide_film.dart';
@@ -116,7 +115,8 @@ void main() {
 
   testWidgets('the pictures of the pages are in the app', (tester) async {
     for (final name in [
-      'mobile', 'camera', 'capture', //
+      'mobile', 'camera', //
+      'need-power', 'need-internet', 'need-tripod', 'need-camera',
       'look-watch', 'look-home', 'look-clips',
       for (final picture in overlayPictures)
         picture.asset.split('/').last.split('.').first,
@@ -129,7 +129,6 @@ void main() {
   for (final (name, page) in <(String, Widget)>[
     ('phone', const GoLivePhoneScreen()),
     ('camera', const GoLiveCameraScreen()),
-    ('capture', const GoLiveCaptureScreen()),
     ('film', const GuideFilmScreen(guide: Guide.goLive)),
   ]) {
     for (final (size, scale) in const [
@@ -165,6 +164,8 @@ void main() {
 
       await _show(tester, find.text('How to add live streamers?'));
       await _show(tester, find.text('All you need is'));
+      await _show(tester, find.text('A good phone camera'));
+      expect(find.text('A power bank'), findsOneWidget);
       await _show(tester, find.text('How does it look?'));
       await _show(tester, find.text('Do I need a YouTube channel?'));
       expect(find.textContaining('at least 50 subscribers'), findsNothing);
@@ -221,24 +222,15 @@ void main() {
     await FakeServer(_routes()).run(() async {
       await _open(tester, const GoLiveCameraScreen());
       expect(find.text('ActiScore Ticker'), findsOneWidget);
+      await _show(tester, find.text('Know more'));
+      await tester.tap(find.text('Know more'));
+      await _wait(tester);
+      expect(video.opened.single, publicLink('/guides/capture-setup-en.mp4'));
+      await tester.pageBack();
+      await _wait(tester);
       await tester.tap(find.text('Start streaming'));
       await _wait(tester, 12);
       expect(find.text('OBS Operator'), findsOneWidget);
-      await _close(tester);
-    });
-  });
-
-  testWidgets('the capture page has the set up film', (tester) async {
-    await FakeServer(_routes()).run(() async {
-      await _open(tester, const GoLiveCaptureScreen());
-      expect(find.text('Features that matter'), findsOneWidget);
-      await _show(tester, find.text('Designed for everyone'));
-      await _show(tester, find.text('How to install'));
-      await _show(tester, find.text('Set up'));
-      await tester.tap(find.text('Set up'));
-      await _wait(tester);
-      expect(video.opened.single, publicLink('/guides/capture-setup-en.mp4'));
-      expect(find.text('Connect the camera'), findsOneWidget);
       await _close(tester);
     });
   });

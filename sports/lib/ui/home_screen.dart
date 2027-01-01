@@ -11,7 +11,7 @@ import '../data/team_access.dart';
 import '../domain/live_score.dart';
 import '../state/app_state.dart';
 import '../state/unread.dart';
-import 'community_posts_screen.dart';
+
 import 'community_screen.dart';
 import 'create_team_screen.dart';
 import 'discover_screen.dart';
@@ -19,6 +19,7 @@ import 'go_live_chooser.dart';
 import 'help_screen.dart';
 import 'profile_screen.dart';
 import 'live_videos.dart';
+import 'looking_screen.dart';
 import 'match_center_screen.dart';
 import 'match_page.dart';
 import 'match_setup_screen.dart';
@@ -28,6 +29,7 @@ import 'recent_results_row.dart';
 import 'round_header_button.dart';
 import 'skeletons.dart';
 import 'staggered.dart';
+import 'stories_row.dart';
 import 'teams_screen.dart';
 import 'theme.dart';
 import 'search_screen.dart';
@@ -103,6 +105,7 @@ class _HomeScreenState extends State<HomeScreen>
   final _createAnchorKey = GlobalKey();
   late final AnimationController _pressController;
   late final Animation<double> _pressScale;
+  final _stories = GlobalKey<StoriesRowState>();
   bool _createMenuOpen = false;
   List<Match> _matches = [];
   List<Team> _teams = [];
@@ -157,6 +160,7 @@ class _HomeScreenState extends State<HomeScreen>
     final repo = app.repository;
     unawaited(ScoringLock.refreshMine(repo.client));
     unawaited(TeamAccess.refresh(repo.client));
+    unawaited(_stories.currentState?.refresh());
     final results = await Future.wait([repo.getMatches(), repo.getTeams()]);
     final matches = results[0] as List<Match>;
     final feed = await SocialStore().posts();
@@ -164,7 +168,7 @@ class _HomeScreenState extends State<HomeScreen>
     final scores = <String, Map<String, LiveScore>>{};
     final toScore = [
       ...matches.where((m) => m.status == MatchStatus.live),
-      ...matches.where((m) => m.status == MatchStatus.completed).take(6),
+      ...matches.where((m) => m.isOver).take(6),
     ];
     for (final m in toScore) {
       final innings = await reader.all(m);
@@ -227,7 +231,7 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _showNotifications() async {
     final live = _matches.where((m) => m.status == MatchStatus.live).toList();
     final recent = _matches
-        .where((m) => m.status == MatchStatus.completed)
+        .where((m) => m.isOver)
         .take(3)
         .toList();
     final tiles = <Widget>[];
@@ -298,6 +302,7 @@ class _HomeScreenState extends State<HomeScreen>
             .where(
               (i) =>
                   isMessageUpdate(i) ||
+                  isScorerInvite(i) ||
                   isTournamentUpdate(i) ||
                   i.type == 'follow' ||
                   i.type == 'team.member_left',
@@ -312,6 +317,17 @@ class _HomeScreenState extends State<HomeScreen>
         }
         // Team entry updates come first: they usually need an answer.
         tiles.insertAll(0, [
+          for (final item in social.where(isScorerInvite).take(2))
+            _NotificationTile(
+              icon: Icons.edit_note_rounded,
+              color: AppColors.teal,
+              title: item.title,
+              body: item.message,
+              onTap: () {
+                Navigator.of(context).pop();
+                openScorerInvite(context, item);
+              },
+            ),
           for (final item in social.where(isMessageUpdate).take(3))
             _NotificationTile(
               icon: Icons.chat_bubble_outline_rounded,
@@ -558,7 +574,7 @@ class _HomeScreenState extends State<HomeScreen>
         _open(const CreateTeamScreen(), fromBottom: true);
       case _HomeCreateAction.lookingFor:
         _open(
-          const CommunityPostsScreen(kind: PostKind.looking),
+          const LookingScreen(),
           fromBottom: true,
         );
       case _HomeCreateAction.help:
@@ -568,6 +584,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   String _tossLine(Match match) {
     if (match.resultText.isNotEmpty) return match.resultText;
+    if (match.details.tossOpen) return 'The toss is still to come.';
     final toss = _team(match.tossWinnerId)?.name ?? 'Toss winner';
     final decision = match.tossDecision == TossDecision.bat ? 'bat' : 'bowl';
     return '$toss won the toss and elected to $decision.';
@@ -619,7 +636,7 @@ class _HomeScreenState extends State<HomeScreen>
     final state = AppScope.of(context);
     final live = _matches.where((m) => m.status == MatchStatus.live).toList();
     final recent = _matches
-        .where((m) => m.status == MatchStatus.completed)
+        .where((m) => m.isOver)
         .take(6)
         .toList();
 
@@ -650,6 +667,10 @@ class _HomeScreenState extends State<HomeScreen>
                         bottom: AppLayout.navClearance,
                       ),
                       children: [
+                        StaggeredEntrance(
+                          index: 1,
+                          child: StoriesRow(key: _stories),
+                        ),
                         if (_loading)
                           const Padding(
                             padding: EdgeInsets.symmetric(horizontal: 16),
@@ -780,7 +801,7 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Widget _liveBadge() {
+  Widget _liveBadge([String label = 'LIVE']) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
@@ -800,7 +821,7 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           const SizedBox(width: 4),
           Text(
-            'LIVE',
+            label,
             style: AppText.labelMd.copyWith(
               color: AppColors.onLiveRedContainer,
               fontWeight: FontWeight.w600,
@@ -888,7 +909,7 @@ class _HomeScreenState extends State<HomeScreen>
             children: [
               Row(
                 children: [
-                  _liveBadge(),
+                  _liveBadge(match.liveLabel),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -1392,7 +1413,9 @@ class _HomeScreenState extends State<HomeScreen>
               ),
               const SizedBox(height: 12),
               Text(
-                post.body.isEmpty ? post.title : post.body,
+                post.body.isEmpty || post.kind == PostKind.looking
+                    ? post.title
+                    : post.body,
                 style: AppText.bodyMd.copyWith(color: AppColors.textMuted),
               ),
               const SizedBox(height: 12),

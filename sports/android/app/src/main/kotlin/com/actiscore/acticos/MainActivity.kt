@@ -2,8 +2,12 @@ package com.actiscore.acticos
 
 import android.Manifest
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.SoundPool
 import android.net.Uri
+import android.os.BatteryManager
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.Settings
 import android.view.WindowManager
@@ -15,6 +19,10 @@ import kotlin.concurrent.thread
 class MainActivity : FlutterActivity() {
     /** The answer the app waits for while the permission question is open. */
     private var waiting: MethodChannel.Result? = null
+
+    /** The ring of the coin at the toss. */
+    private var sounds: SoundPool? = null
+    private var coin = 0
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -47,6 +55,52 @@ class MainActivity : FlutterActivity() {
                 }
                 result.success(null)
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "actiscore/battery")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "left") result.success(batteryLeft()) else result.notImplemented()
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "actiscore/sound")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "load" -> loadSounds()
+                    "play" -> {
+                        loadSounds()
+                        sounds?.play(coin, 0.8f, 0.8f, 1, 0, 1f)
+                    }
+                    else -> {
+                        result.notImplemented()
+                        return@setMethodCallHandler
+                    }
+                }
+                result.success(null)
+            }
+    }
+
+    /** Percent of the battery, or -1 while it charges or when nobody knows. */
+    private fun batteryLeft(): Int {
+        // The last news of the battery; nobody has to listen for it.
+        val news = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return -1
+        if (news.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0) return -1
+        val level = news.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val full = news.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+        return if (level < 0 || full <= 0) -1 else level * 100 / full
+    }
+
+    private fun loadSounds() {
+        if (sounds != null) return
+        val attributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_GAME)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val pool = SoundPool.Builder().setMaxStreams(2).setAudioAttributes(attributes).build()
+        coin = pool.load(this, R.raw.coin, 1)
+        sounds = pool
+    }
+
+    override fun onDestroy() {
+        sounds?.release()
+        sounds = null
+        super.onDestroy()
     }
 
     private fun numbers(result: MethodChannel.Result) {

@@ -1,4 +1,4 @@
-import { countsAsWicket } from './score.js';
+import { batRunsOf, countsAsWicket, isFaced, isFour, isLegalBall, isSix } from './score.js';
 
 /**
  * Match notes: a readable story of the match generated from the ball log.
@@ -7,14 +7,6 @@ import { countsAsWicket } from './score.js';
  * the model; otherwise the deterministic narrator below produces the same
  * information, so the Info tab always works.
  */
-
-const isLegal = (event) =>
-  event.extra_type !== 'wide' && event.extra_type !== 'noBall';
-
-const batRunsOf = (event) =>
-  event.extra_type === 'none' || event.extra_type === 'noBall'
-    ? Number(event.runs_bat || 0)
-    : 0;
 
 export function formatIst(millis) {
   if (!millis) return '';
@@ -55,14 +47,14 @@ function inningsStats(events) {
     const bat = batRunsOf(event);
     const extra = Number(event.extra_runs || 0);
     runs += bat + extra;
-    if (!isLegal(event)) extras += extra;
-    if (isLegal(event)) legal += 1;
+    extras += extra;
+    if (isLegalBall(event)) legal += 1;
 
     const striker = batters.get(event.batter_id) || { runs: 0, balls: 0, fours: 0, sixes: 0 };
     striker.runs += bat;
-    if (event.extra_type !== 'wide') striker.balls += 1;
-    if (bat === 4) striker.fours += 1;
-    if (bat === 6) striker.sixes += 1;
+    if (isFaced(event)) striker.balls += 1;
+    if (isFour(event)) striker.fours += 1;
+    if (isSix(event)) striker.sixes += 1;
     batters.set(event.batter_id, striker);
 
     const nonStriker = batters.get(event.non_striker_id) || {
@@ -78,7 +70,7 @@ function inningsStats(events) {
     };
 
     partnershipRuns += bat + extra;
-    if (isLegal(event)) partnershipBalls += 1;
+    if (isLegalBall(event)) partnershipBalls += 1;
 
     if (event.is_wicket) {
       if (countsAsWicket(event)) {
@@ -92,8 +84,12 @@ function inningsStats(events) {
           extras,
         });
       }
-      partnershipRuns = 0;
-      partnershipBalls = 0;
+      // Somebody who is absent never came in: the two at the crease go on.
+      const out = event.dismissed_player_id || event.batter_id;
+      if (out === event.batter_id || out === event.non_striker_id) {
+        partnershipRuns = 0;
+        partnershipBalls = 0;
+      }
     }
   }
 

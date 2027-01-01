@@ -5,18 +5,23 @@ import { hasTournamentPermission, resolveTournamentAccess } from './tournamentAc
  * Who may score a match and who manages it.
  *  - tournament match: the organiser manages it, the organiser's scorers score it
  *  - any other match: only the person who created it
+ *  - whoever the scorer asked to go on scores it as well (scorerInvites.js)
  */
 export async function matchAccess({ store, user, match }) {
   if (!user?.sub || !match) return { canScore: false, canManage: false };
   if (isAdmin(user)) return { canScore: true, canManage: true };
   const tournament = match.tournament_id ? await store.getTournament(match.tournament_id) : null;
-  if (!tournament) {
-    const own = Boolean(match.created_by) && match.created_by === user.sub;
-    return { canScore: own, canManage: own };
+  let canManage;
+  let canScore;
+  if (tournament) {
+    const access = await resolveTournamentAccess({ store, user, tournament });
+    canManage = hasTournamentPermission(access, 'manage_fixtures');
+    canScore = canManage || hasTournamentPermission(access, 'score_matches');
+  } else {
+    canManage = canScore = Boolean(match.created_by) && match.created_by === user.sub;
   }
-  const access = await resolveTournamentAccess({ store, user, tournament });
-  const canManage = hasTournamentPermission(access, 'manage_fixtures');
-  return { canScore: canManage || hasTournamentPermission(access, 'score_matches'), canManage };
+  const invited = !canManage && (await store.isMatchScorer(match.id, user.sub));
+  return { canScore: canScore || invited, canManage, invited };
 }
 
 /** Stands in for a phone's device id while the admin panel scores a match. */

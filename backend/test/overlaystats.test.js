@@ -137,14 +137,14 @@ test('an innings as a scorecard: runs, extras, best batters and best bowlers', (
   ], name, { number: 2, batting_team_id: 't' });
   assert.deepEqual(
     [card.number, card.battingTeamId, card.runs, card.wickets, card.overs, card.fours, card.sixes],
-    [2, 't', 20, 2, '1.0', 2, 1],
-    'byes are not a boundary and penalty runs are not in the total',
+    [2, 't', 25, 2, '0.5', 2, 1],
+    'byes are not a boundary; penalty runs are in the total but are not a ball',
   );
-  assert.equal(card.runRate, 20);
+  assert.equal(card.runRate, 30);
   assert.deepEqual(card.batting.map((b) => [b.name, b.runs, b.balls, b.out]), [
-    ['a', 14, 6, true], ['b', 0, 0, true], ['c', 0, 1, false],
+    ['a', 14, 5, true], ['b', 0, 0, true], ['c', 0, 1, false],
   ]);
-  assert.deepEqual(card.bowling.map((b) => [b.name, b.wickets, b.runs, b.overs]), [['y', 1, 0, '0.2'], ['x', 0, 16, '0.4']]);
+  assert.deepEqual(card.bowling.map((b) => [b.name, b.wickets, b.runs, b.overs]), [['y', 1, 0, '0.2'], ['x', 0, 16, '0.3']]);
 });
 
 test('every ball, undo and new innings gives the score another name', () => {

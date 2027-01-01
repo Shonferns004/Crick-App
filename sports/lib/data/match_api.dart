@@ -177,6 +177,8 @@ class MatchApi {
         'tossDecision': match.tossDecision.name,
         'oversPerBowler': match.oversPerBowler,
         'powerPlay': match.powerPlay,
+        // Also when empty: that is how a break or the open toss goes away.
+        'details': match.details.raw,
         'completedAt': match.completedAt?.millisecondsSinceEpoch,
         'createdAt': (match.createdAt ?? DateTime.now()).millisecondsSinceEpoch,
       },
@@ -229,6 +231,7 @@ class MatchApi {
               'wicketType': e.wicketType?.name,
               'dismissedPlayerId': e.dismissedPlayerId,
               'fielderId': e.fielderId,
+              'details': ?e.details.toJson(),
             },
           )
           .toList(),

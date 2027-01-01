@@ -7,6 +7,7 @@ import '../data/team_access.dart';
 import '../state/app_state.dart';
 import 'city_picker_screen.dart';
 import 'create_team_screen.dart';
+import 'team_form.dart';
 import 'open_link_dialog.dart';
 import 'picture_picker.dart';
 import 'skeletons.dart';

@@ -187,10 +187,6 @@ class _ObsDashboardScreenState extends State<ObsDashboardScreen> {
                   ),
                 );
               }),
-            if (!_loading && _matches.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              _libraryCard(),
-            ],
           ],
         ),
       ),
@@ -379,55 +375,6 @@ class _ObsDashboardScreenState extends State<ObsDashboardScreen> {
     );
   }
 
-  Widget _libraryCard() {
-    final scheme = Theme.of(context).colorScheme;
-    final graphicCount = _packages.fold<int>(
-      0,
-      (sum, pkg) => sum + pkg.graphics.length,
-    );
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: AppColors.neonSoft,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(Icons.layers_rounded, color: scheme.primary, size: 22),
-          ),
-          const SizedBox(width: 11),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Overlay library',
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${_packages.length} packages · $graphicCount graphics · '
-                  '${_tickers.length} active tickers',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _TournamentCard extends StatelessWidget {

@@ -6,5 +6,9 @@ String serverMessage(int status, Object? raw) {
   }
   final text = (raw is Map ? raw['message'] : raw)?.toString().trim() ?? '';
   if (text.isEmpty) return 'Something went wrong. Please try again.';
+  // The app is newer than the server it talks to.
+  if (status == 404 && text == 'Route not found') {
+    return 'The ActiScore server is not updated for this yet. Please try again later.';
+  }
   return '${text[0].toUpperCase()}${text.substring(1)}';
 }

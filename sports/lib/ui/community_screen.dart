@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/community_api.dart';
-import '../data/social_store.dart';
 import '../state/app_state.dart';
 import 'community_forms.dart';
 import 'community_list_screen.dart';
@@ -12,6 +11,7 @@ import 'community_posts_screen.dart';
 import 'community_profile_screen.dart';
 import 'discover_screen.dart';
 import 'groups_screen.dart';
+import 'looking_screen.dart';
 import 'profile_screen.dart';
 import 'round_header_button.dart';
 import 'search_screen.dart';
@@ -116,13 +116,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 option(
                   Icons.campaign_outlined,
                   'Ask for something',
-                  'Players, a team, an umpire, a scorer or a ground',
-                  () => _open(
-                    const CommunityPostsScreen(
-                      kind: PostKind.looking,
-                      composeFirst: true,
-                    ),
-                  ),
+                  'A match, players, a team, an umpire or a ground',
+                  () => _open(const LookingScreen(askFirst: true)),
                 ),
                 option(
                   Icons.edit_outlined,
@@ -273,7 +268,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
         Icons.campaign_rounded,
         'Looking for',
         'Players, teams, umpires and grounds people need',
-        const CommunityPostsScreen(kind: PostKind.looking),
+        const LookingScreen(),
       ),
       (
         Icons.dynamic_feed_rounded,

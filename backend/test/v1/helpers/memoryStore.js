@@ -6,6 +6,7 @@ import { deletedAccount } from '../../../src/v1/accountStore.js';
 import { matchAccess } from '../../../src/v1/matchAccess.js';
 import { memoryCommunity } from './memoryCommunity.js';
 import { memorySocial } from './memorySocial.js';
+import { memoryStories } from './memoryStories.js';
 import { memoryTeams } from './memoryTeams.js';
 
 const clone = (value) => (value == null ? value : JSON.parse(JSON.stringify(value)));
@@ -88,6 +89,7 @@ export function createMemoryStore() {
     adminUsers: [],
     adminSessions: [],
     teamMemberships: [],
+    matchScorers: [],
     teamInvitations: [],
     tournamentMembers: [],
     matchPlayers: [],
@@ -134,6 +136,7 @@ export function createMemoryStore() {
     ...memorySocial(state),
     ...memoryCommunity(state),
     ...memoryTeams(state),
+    ...memoryStories(state),
     __state: state,
 
     /* test fixtures */
@@ -330,12 +333,16 @@ export function createMemoryStore() {
         deleted_at: timestamp,
       });
       state.sessions = state.sessions.filter((s) => s.user_id !== id);
-      const photos = state.pictures.filter((p) => p.owner_user_id === id && ['avatar', 'cover'].includes(p.kind)).map((p) => p.path);
+      const photos = state.pictures.filter((p) => p.owner_user_id === id && ['avatar', 'cover', 'story'].includes(p.kind)).map((p) => p.path);
       state.pictures = state.pictures.filter((p) => !photos.includes(p.path));
       return photos;
     },
 
     /* players */
+    async findUserOfPlayer(playerId) {
+      const link = state.teamMemberships.find((m) => m.player_id === playerId && m.state === 'active' && m.user_id);
+      return link ? this.findUserById(link.user_id) : null;
+    },
     async getPlayer(id) {
       return clone(state.players.find((p) => p.id === id)) || null;
     },
@@ -1921,6 +1928,14 @@ export function createMemoryStore() {
       }
       return ids;
     },
+    async isMatchScorer(matchId, userId) {
+      return state.matchScorers.some((row) => row.match_id === matchId && row.user_id === userId);
+    },
+    async addMatchScorer({ matchId, userId, addedBy, at }) {
+      if (await this.isMatchScorer(matchId, userId)) return false;
+      state.matchScorers.push({ match_id: matchId, user_id: userId, added_by: addedBy, created_at: at });
+      return true;
+    },
     async countMatchPlayers(ids) {
       const counts = new Map();
       for (const row of state.matchPlayers || []) {
@@ -2429,20 +2444,28 @@ export function createMemoryStore() {
     },
 
     /* ------------------------------------------- Phase 10: community/store */
-    async listPosts({ kind = null, limit = 20 } = {}) {
+    async listPosts({ kind = null, tag = null, cityKeys = [], offset = 0, limit = 20, at = Date.now() } = {}) {
+      const author = (p) => state.users.find((u) => u.id === p.user_id);
       return clone(
         state.posts
-          .filter((p) => !p.hidden && (!kind || p.kind === kind))
+          .filter((p) => !p.hidden && (!kind || p.kind === kind) && (!tag || p.tag === tag))
+          .filter((p) => !cityKeys.length || cityKeys.includes(p.city_key))
+          .filter((p) => (p.open_until == null || p.open_until >= at) && !author(p)?.deleted_at && !author(p)?.suspended_at)
           .sort((a, b) => b.created_at - a.created_at || String(b.id).localeCompare(String(a.id)))
-          .slice(0, limit)
+          .slice(offset, offset + limit)
           .map((p) => ({
             ...p,
+            avatar_url: author(p)?.avatar_url,
+            username: author(p)?.username,
             comment_count: state.comments.filter((c) => c.post_id === p.id && !c.hidden).length,
           })),
       );
     },
+    async countOpenPosts(userId, at) {
+      return state.posts.filter((p) => p.user_id === userId && p.kind === 'looking' && !p.hidden && p.open_until >= at).length;
+    },
     async insertPost(row) {
-      const full = { kind: 'community', tag: null, likes: 0, hidden: 0, user_id: null, hidden_at: null, hidden_by: null, ...clone(row), updated_at: row.created_at };
+      const full = { details: {}, city: '', city_key: '', contact: 'message', open_until: null, kind: 'community', tag: null, likes: 0, hidden: 0, user_id: null, hidden_at: null, hidden_by: null, ...clone(row), updated_at: row.created_at };
       state.posts.push(full);
       return clone(full);
     },

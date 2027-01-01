@@ -23,7 +23,7 @@ export const searchWords = (text) =>
   String(text || '').slice(0, 80).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean).slice(0, 6);
 
 /** The free text of a listing is public, so numbers and links stay out of it. */
-function publicText(value, field, max) {
+export function publicText(value, field, max) {
   if (value == null || value === '') return '';
   const text = validateString(value, field, { min: 1, max });
   if (LINK.test(text) || /\d{10,}/.test(text.replace(/[\s().-]/g, ''))) {

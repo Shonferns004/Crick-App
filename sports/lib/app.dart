@@ -21,10 +21,12 @@ class _CricketAppState extends State<CricketApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     // Cold-start deep link (Android App Links / initial route).
     // Android hands over the whole address, https://…/t/<id>.
-    final initial = Uri.tryParse(
-      WidgetsBinding.instance.platformDispatcher.defaultRouteName,
-    )?.path;
-    if (initial != null && initial.length > 1) {
+    final initial = routeOfLink(
+      Uri.tryParse(
+        WidgetsBinding.instance.platformDispatcher.defaultRouteName,
+      ),
+    );
+    if (initial.length > 1) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _state?.setPendingRoute(initial);
       });
@@ -50,10 +52,8 @@ class _CricketAppState extends State<CricketApp> with WidgetsBindingObserver {
   /// route so login/onboarding can complete before navigating.
   @override
   Future<bool> didPushRouteInformation(RouteInformation routeInformation) async {
-    final path = routeInformation.uri.path;
-    if (path.isNotEmpty && path.startsWith('/')) {
-      await _state?.setPendingRoute(path);
-    }
+    final route = routeOfLink(routeInformation.uri);
+    if (route.startsWith('/')) await _state?.setPendingRoute(route);
     return true;
   }
 

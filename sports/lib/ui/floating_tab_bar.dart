@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -61,6 +62,15 @@ class FloatingTabBar extends StatelessWidget {
   final int index;
   final bool compact;
   final ValueChanged<int> onSelect;
+
+  /// How far the bar reaches up from the bottom of the page, above the buttons
+  /// of the phone. Large text makes the bar taller.
+  static double topOf(BuildContext context) {
+    final label = MediaQuery.textScalerOf(context).scale(12) - 12;
+    return math.max(8, MediaQuery.paddingOf(context).bottom) +
+        84 +
+        math.max(0, label * 1.4);
+  }
 
   static Color get barColor => AppColors.iosCard.withValues(alpha: 0.9);
   static Color get activeColor => AppColors.limeVolt;

@@ -311,7 +311,8 @@ for (const [name, make, options] of stores) {
     await soon(async () => !(await store.getMedia(item.id)));
     clock.at += 7 * 3_600_000;
     await app.background.gallery.cleanUp();
-    assert.equal(files.files.size, 0, 'no file is left behind');
+    // The files go a moment after their rows.
+    await soon(() => files.files.size === 0);
 
     // Storage that is down is said plainly, and works again afterwards.
     clock.at = NOW + 1000;

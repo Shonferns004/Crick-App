@@ -42,10 +42,7 @@ enum HighlightEvent {
           : ball.dismissedPlayerId ?? ball.batterId,
     );
   }
-  final offBat =
-      ball.extraType == ExtraType.none || ball.extraType == ExtraType.noBall
-      ? ball.runsBat
-      : 0;
+  final offBat = ball.batRuns;
   final before = batterRuns - offBat;
   if (offBat > 0 && batterRuns ~/ 50 > before ~/ 50) {
     return (event: HighlightEvent.milestone, playerId: ball.batterId);
@@ -381,6 +378,7 @@ class HighlightApi {
     }),
   );
 
-  Future<void> remove(String id) =>
-      ApiClient().v1('DELETE', '/highlights/${Uri.encodeComponent(id)}');
+  Future<void> remove(String id) async {
+    await ApiClient().v1('DELETE', '/highlights/${Uri.encodeComponent(id)}');
+  }
 }

@@ -33,6 +33,7 @@ import { registerTeamAndTournamentRoutes } from './teamRoutes.js';
 import { registerTournamentCollabRoutes } from './tournamentCollabRoutes.js';
 import { registerFixtureRoutes } from './fixtureRoutes.js';
 import { registerScoringRoutes } from './scoringRoutes.js';
+import { registerScorerInviteRoutes } from './scorerInvites.js';
 import { registerPhase8Routes } from './officialsRoutes.js';
 import { createOutboxService } from './outbox.js';
 import { createRegistrationWaitlist } from './registrationWaitlist.js';
@@ -43,9 +44,11 @@ import { registerCommunityRoutes } from './communityRoutes.js';
 import { registerDirectoryRoutes } from './directoryRoutes.js';
 import { registerMatchStreamRoutes } from './matchStreamRoutes.js';
 import { registerHighlightRoutes } from './highlightRoutes.js';
+import { registerLookingRoutes } from './lookingRoutes.js';
 import { registerMessageRoutes } from './messageRoutes.js';
 import { registerMediaRoutes } from './mediaRoutes.js';
 import { registerPictureRoutes } from './pictureRoutes.js';
+import { registerStoryRoutes } from './storyRoutes.js';
 import { registerAppInfoRoutes } from './appInfoRoutes.js';
 import { registerPlayerRoutes } from './playerRoutes.js';
 import { createMediaStorage } from './mediaStorage.js';
@@ -314,6 +317,16 @@ export function createV1Router({
     logger,
   });
 
+  const stories = registerStoryRoutes(router, {
+    store: watchStore,
+    storage,
+    ask,
+    requireAuth: sessions.requireAuth,
+    audit: watchAudit,
+    now,
+    logger,
+  });
+
   const gallery = registerMediaRoutes(router, {
     store: watchStore,
     storage,
@@ -336,7 +349,12 @@ export function createV1Router({
       const tidy = now() - lastTidy > 10 * 60_000;
       if (tidy) lastTidy = now();
       const jobs = [outbox.kick(), views.flush()];
-      if (tidy) jobs.push(gallery.cleanUp(), pictures.cleanUp(), views.prune(), store.pruneMessageRequestLog(now() - 2 * 24 * 60 * 60 * 1000));
+      if (tidy) {
+        jobs.push(
+          gallery.cleanUp(), pictures.cleanUp(), stories.cleanUp(), views.prune(),
+          store.pruneMessageRequestLog(now() - 2 * 24 * 60 * 60 * 1000),
+        );
+      }
       if (now() - lastCount > 24 * 60 * 60_000) {
         lastCount = now();
         jobs.push(store.refreshCommunityStats());
@@ -364,6 +382,16 @@ export function createV1Router({
     env,
     outbox,
     onScoreCommitted,
+  });
+
+  registerScorerInviteRoutes(router, {
+    store,
+    requireAuth: sessions.requireAuth,
+    audit,
+    now,
+    env,
+    outbox,
+    publicBase,
   });
 
   registerPhase8Routes(router, {
@@ -404,9 +432,11 @@ export function createV1Router({
   registerCommunityRoutes(router, {
     store,
     requireAuth: sessions.requireAuth,
+    optionalAuth: sessions.optionalAuth,
     audit,
     now,
   });
+  registerLookingRoutes(router, { store, ask, requireAuth: sessions.requireAuth, audit, now });
 
   /* --------------------------------------------------------------- health */
 

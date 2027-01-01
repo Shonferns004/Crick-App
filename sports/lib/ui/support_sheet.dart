@@ -70,7 +70,14 @@ class _SupportOptionsState extends State<SupportOptions> {
               title,
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
-            subtitle: Text(text),
+            // A long address gets a little smaller; it never breaks in a word.
+            subtitle: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(text, maxLines: 1, softWrap: false),
+              ),
+            ),
             onTap: () {
               // The sheet may be gone when the answer comes.
               final page = Navigator.of(context, rootNavigator: true).context;

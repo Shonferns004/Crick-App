@@ -6,6 +6,8 @@ import '../data/models.dart';
 import '../data/scoring_lock.dart';
 import '../domain/live_score.dart';
 import '../state/app_state.dart';
+import 'cricket_calendar_screen.dart';
+import 'floating_tab_bar.dart';
 import 'go_live_chooser.dart';
 import 'live_strip.dart';
 import 'match_setup_screen.dart';
@@ -108,7 +110,23 @@ class _CricketScreenState extends State<CricketScreen> {
           children: [
             _loading
                 ? const CricketSkeleton()
-                : RefreshIndicator(onRefresh: _load, child: _matchesTab(context)),
+                : Stack(
+                    children: [
+                      RefreshIndicator(
+                        onRefresh: _load,
+                        child: _matchesTab(context),
+                      ),
+                      if (AppScope.of(context).isLoggedIn)
+                        Positioned(
+                          left: 16,
+                          right: 16,
+                          bottom: FloatingTabBar.topOf(context) + 9,
+                          child: CricketCalendarBar(
+                            onTap: () => _open(const CricketCalendarScreen()),
+                          ),
+                        ),
+                    ],
+                  ),
             const YourTournamentsTab(),
             const TeamsScreen(embedded: true),
             const StatsScreen(embedded: true),
@@ -210,7 +228,14 @@ class _CricketScreenState extends State<CricketScreen> {
     };
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, AppLayout.navClearance),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        AppScope.of(context).isLoggedIn
+            ? FloatingTabBar.topOf(context) + 9 + CricketCalendarBar.room
+            : AppLayout.navClearance,
+      ),
       children: [
         StaggeredEntrance(index: 0, child: const TickerStrip()),
         StaggeredEntrance(index: 0, child: const LiveStrip()),

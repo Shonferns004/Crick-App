@@ -90,8 +90,8 @@ export function registerMessageRoutes(router, { store, requireAuth, audit, now, 
   const readLimiter = limited(240, 'Too many requests. Please wait a minute.');
   const actionLimiter = limited(40, 'Too many changes. Please wait a minute.');
 
-  const load = async (req) => {
-    const row = await store.getConversation(String(req.params.id), req.user.sub);
+  const load = async (req, id = req.params.id) => {
+    const row = await store.getConversation(String(id), req.user.sub);
     if (!row) throw ApiError.notFound('Conversation not found');
     return row;
   };
@@ -240,8 +240,8 @@ export function registerMessageRoutes(router, { store, requireAuth, audit, now, 
   );
 
   /** Why a message was not taken. */
-  const refuse = async (req) => {
-    const row = await load(req);
+  const refuse = async (req, id) => {
+    const row = await load(req, id);
     if (row.blocked_by_me) throw ApiError.conflict('BLOCKED_BY_YOU', 'Unblock this person to write to them.');
     if (row.status === 'pending') {
       throw ApiError.conflict(
@@ -252,34 +252,37 @@ export function registerMessageRoutes(router, { store, requireAuth, audit, now, 
     throw ApiError.forbidden('You cannot send messages in this chat.');
   };
 
+  /** Writes the text of the request into an accepted chat; [before] says what it answers. */
+  const reply = async (req, res, conversationId, before = '') => {
+    const text = before + readText(req.body?.text);
+    const saved = await store.addMessage({
+      id: newId('msg'),
+      conversationId,
+      senderId: req.user.sub,
+      body: text,
+      clientId: readClientId(req.body?.clientId),
+      at: now(),
+    });
+    if (!saved) return refuse(req, conversationId);
+    if (!saved.duplicate) {
+      nameOf(req.user.sub).then((name) =>
+        notify('message.received', {
+          userId: saved.other_id,
+          actorId: req.user.sub,
+          conversationId: saved.conversation_id,
+          title: `New message from ${name}`,
+          message: text.slice(0, 140),
+        }),
+      ).catch(() => {});
+    }
+    return res.status(saved.duplicate ? 200 : 201).json({ message: publicMessage(saved, req.user.sub) });
+  };
+
   router.post(
     '/conversations/:id/messages',
     requireAuth,
     sendLimiter,
-    asyncRoute(async (req, res) => {
-      const text = readText(req.body?.text);
-      const saved = await store.addMessage({
-        id: newId('msg'),
-        conversationId: String(req.params.id),
-        senderId: req.user.sub,
-        body: text,
-        clientId: readClientId(req.body?.clientId),
-        at: now(),
-      });
-      if (!saved) return refuse(req);
-      if (!saved.duplicate) {
-        nameOf(req.user.sub).then((name) =>
-          notify('message.received', {
-            userId: saved.other_id,
-            actorId: req.user.sub,
-            conversationId: saved.conversation_id,
-            title: `New message from ${name}`,
-            message: text.slice(0, 140),
-          }),
-        ).catch(() => {});
-      }
-      res.status(saved.duplicate ? 200 : 201).json({ message: publicMessage(saved, req.user.sub) });
-    }),
+    asyncRoute((req, res) => reply(req, res, String(req.params.id))),
   );
 
   router.post(
@@ -402,5 +405,5 @@ export function registerMessageRoutes(router, { store, requireAuth, audit, now, 
     }),
   );
 
-  return { send, limiter: requestLimiter };
+  return { send, reply, limiter: requestLimiter };
 }

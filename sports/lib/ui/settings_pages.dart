@@ -142,7 +142,7 @@ Future<void> showWhatsNew(BuildContext context) => showModalBottomSheet<void>(
             body: 'Choose a male or female cricketer as your profile picture, or use your own photo.',
           ),
           const InfoSection(
-            title: 'Light, dark and five neon colours',
+            title: 'Light, dark and five colours',
             body: 'Open Appearance and make the app look the way you like.',
           ),
           const InfoSection(

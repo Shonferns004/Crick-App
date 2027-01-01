@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../data/api_client.dart';
+import '../data/match_details.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../data/tournament_api.dart';
 import 'theme.dart';
 
 /// The start-match pages and forms: the colours of the chosen look, with
@@ -17,7 +21,9 @@ Color get flowLine => _look.hairline;
 Color get flowMuted => _look.muted;
 Color get flowText => _look.text;
 
-enum StartMatchMode { tournament, individual }
+/// The drawings of the match: in the chosen colour on dark pages, and dark, as
+/// they were drawn, on light ones.
+Color get flowIconInk => _look.isDark ? _look.neon : _look.text;
 
 enum TeamSlot { a, b }
 
@@ -30,6 +36,9 @@ enum MatchFormat {
 
   const MatchFormat(this.label);
   final String label;
+
+  /// The boxes and pairs have no boundary to measure.
+  bool get hasWheel => this != boxCricket && this != pairCricket;
 }
 
 enum BallType {
@@ -39,14 +48,25 @@ enum BallType {
 
   const BallType(this.label);
   final String label;
+
+  static BallType of(String label) => values.firstWhere(
+    (ball) => ball.label == label,
+    orElse: () => BallType.other,
+  );
 }
+
+/// As they are saved; the pages write them in capitals.
+const pitchTypes = ['Rough', 'Cement', 'Turf', 'Astroturf', 'Matting'];
 
 /// Everything the flow collects before a match row is created.
 class StartMatchDraft {
-  StartMatchDraft({this.mode = StartMatchMode.individual, this.tournamentName});
+  StartMatchDraft({this.tournament, this.round = ''});
 
-  StartMatchMode mode;
-  String? tournamentName;
+  /// Null for a match of its own.
+  final Tournament? tournament;
+
+  /// The round of the tournament: "Semi Final"; empty for none.
+  final String round;
 
   /// Tournament schedule: gives the match id that belongs to the fixture.
   Future<String> Function(int overs)? linkMatch;
@@ -59,60 +79,74 @@ class StartMatchDraft {
   Team? teamA;
   Team? teamB;
 
+  /// Team id to everybody of the team, and to the ones who play.
   final Map<String, List<Player>> squads = {};
   final Map<String, Set<String>> selected = {};
-  final Map<String, String?> captains = {};
-  final Map<String, String?> keepers = {};
-  final Map<String, String?> twelfthMen = {};
-  final Map<String, String> teamCities = {};
-  final Map<String, String> officials = {};
 
-  String city = 'Mumbai';
+  /// Team id to player id; nobody has to be chosen.
+  final Map<String, String> captains = {};
+  final Map<String, String> keepers = {};
+  final Map<String, String> twelfthMen = {};
+
+  /// Role code to the people who work at the match.
+  Map<String, List<RemoteOfficial>> officials = {};
+
+  String city = '';
   String ground = '';
-  String overlaySlug = '';
-  String overlayName = '';
   DateTime scheduledAt = _defaultSchedule();
   MatchFormat format = MatchFormat.limitedOvers;
-  int overs = 20;
-  int oversPerBowler = 4;
-  int powerPlay = 6;
+
+  /// 0 until somebody says how long the match is.
+  int overs = 0;
+  int oversPerBowler = 0;
+  List<List<int>> powerPlays = const [];
   BallType ballType = BallType.tennis;
 
-  String? tossWinnerId;
-  TossDecision tossDecision = TossDecision.bat;
+  /// "Turf"; empty for not said.
+  String pitchType = '';
+  MatchRules rules = MatchRules.standard;
 
   static DateTime _defaultSchedule() {
-    final next = DateTime.now().add(const Duration(hours: 1));
-    return DateTime(
-      next.year,
-      next.month,
-      next.day,
-      next.hour,
-      (next.minute ~/ 5) * 5,
+    final next = DateTime.now().add(const Duration(minutes: 10));
+    return DateTime(next.year, next.month, next.day, next.hour, next.minute);
+  }
+
+  /// City, ground, ball and pitch as the tournament has them, and overs and
+  /// rules as in its last match.
+  void likeTournament(List<Match> matches) {
+    final cup = tournament;
+    if (cup == null) return;
+    city = cup.city;
+    if (ground.isEmpty) ground = cup.grounds.firstOrNull ?? '';
+    ballType = BallType.of(cup.ballType);
+    pitchType = cup.pitchType;
+    // The newest match comes first.
+    final last = matches
+        .where((match) => match.tournament == cup.name)
+        .firstOrNull;
+    if (last == null) return;
+    final details = last.details;
+    overs = last.overs;
+    oversPerBowler = last.oversPerBowler ?? oversPerBowlerFor(overs);
+    powerPlays = details.powerPlays;
+    rules = details.rules;
+    if (details.ballType.isNotEmpty) ballType = BallType.of(details.ballType);
+    if (details.pitchType.isNotEmpty) pitchType = details.pitchType;
+    format = MatchFormat.values.firstWhere(
+      (format) => format.label == details.format,
+      orElse: () => format,
     );
   }
 
-  Future<void> refreshSquad(
-    CricketRepository repo,
-    Team team, {
-    bool selectAll = false,
-  }) async {
-    final previous = squads[team.id]?.map((p) => p.id).toSet() ?? <String>{};
+  /// Reads the players of [team] again; who left is not chosen any more.
+  Future<void> refreshSquad(CricketRepository repo, Team team) async {
     final players = await repo.getPlayers(teamId: team.id);
-    final ids = players.map((p) => p.id).toSet();
-
+    final ids = {for (final player in players) player.id};
     squads[team.id] = players;
-    final current = selected.putIfAbsent(team.id, () => <String>{});
-    if (selectAll || current.isEmpty) {
-      current.addAll(ids);
-    } else {
-      current.addAll(ids.difference(previous));
-      current.removeWhere((id) => !ids.contains(id));
+    selected.putIfAbsent(team.id, () => {}).removeWhere((id) => !ids.contains(id));
+    for (final chosen in [captains, keepers, twelfthMen]) {
+      if (!ids.contains(chosen[team.id])) chosen.remove(team.id);
     }
-
-    if (!ids.contains(captains[team.id])) captains[team.id] = null;
-    if (!ids.contains(keepers[team.id])) keepers[team.id] = null;
-    if (!ids.contains(twelfthMen[team.id])) twelfthMen[team.id] = null;
   }
 
   int selectedCount(Team? team) =>
@@ -126,24 +160,30 @@ class StartMatchDraft {
     ];
   }
 
-  String? playerName(String? id) {
-    if (id == null) return null;
-    for (final list in squads.values) {
-      for (final player in list) {
-        if (player.id == id) return player.name;
-      }
-    }
-    return null;
+  bool get bothTeams =>
+      teamA != null && teamB != null && teamA!.id != teamB!.id;
+
+  /// What the match carries besides teams, overs and place. Nobody has
+  /// tossed yet: the toss comes on the scoring page.
+  MatchDetails get details {
+    Map<String, String> ofBoth(Map<String, String> people) => {
+      for (final team in [teamA!, teamB!])
+        team.id: ?people[team.id],
+    };
+    return MatchDetails({
+      'format': format.label,
+      'ballType': ballType.label,
+      if (pitchType.isNotEmpty) 'pitchType': pitchType,
+      if (round.isNotEmpty) 'round': round,
+      'rules': (format.hasWheel ? rules : rules.copyWith(wheelRuns: false))
+          .toJson(),
+      if (powerPlays.isNotEmpty) 'powerPlays': powerPlays,
+      'captains': ofBoth(captains),
+      'keepers': ofBoth(keepers),
+      'twelfthMen': ofBoth(twelfthMen),
+      'tossOpen': true,
+    });
   }
-
-  String? get teamACaptainName => playerName(captains[teamA?.id]);
-
-  bool get canStart =>
-      teamA != null &&
-      teamB != null &&
-      teamA!.id != teamB!.id &&
-      selectedCount(teamA) >= 2 &&
-      selectedCount(teamB) >= 2;
 }
 
 /// Applies the flow palette without touching the rest of the app.
@@ -297,12 +337,12 @@ class FlowTheme extends StatelessWidget {
           thumbColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected)
                 ? AppColors.onNeon
-                : flowMuted,
+                : Colors.white,
           ),
           trackColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected)
                 ? AppColors.neon
-                : flowSurfaceHigh,
+                : Color.lerp(flowSurfaceHigh, flowText, 0.18),
           ),
           trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
         ),
@@ -362,7 +402,19 @@ class FlowAppBar extends StatelessWidget implements PreferredSizeWidget {
       centerTitle: centerTitle,
       title: title == null
           ? null
-          : Text(title!, maxLines: 1, overflow: TextOverflow.ellipsis),
+          // A name in a long title is not cut off: it gets a second line.
+          : Text(
+              title!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: centerTitle ? TextAlign.center : TextAlign.start,
+              textScaler: MediaQuery.textScalerOf(
+                context,
+              ).clamp(maxScaleFactor: 1.15),
+              style: title!.length > 24
+                  ? const TextStyle(fontSize: 14, height: 1.2)
+                  : null,
+            ),
       leadingWidth: 64,
       leading: !showBack
           ? null
@@ -495,45 +547,6 @@ class FlowTeamAvatar extends StatelessWidget {
   }
 }
 
-class FlowVsBadge extends StatelessWidget {
-  const FlowVsBadge({super.key, this.size = 52});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Transform.rotate(
-            angle: 0.7853981634,
-            child: Container(
-              width: size * 0.72,
-              height: size * 0.72,
-              decoration: BoxDecoration(
-                color: const Color(0xFFE8EAEA),
-                borderRadius: BorderRadius.circular(6),
-              ),
-            ),
-          ),
-          Text(
-            'VS',
-            style: TextStyle(
-              color: const Color(0xFF262A2C),
-              fontSize: size * 0.22,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.2,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class FlowSmallButton extends StatelessWidget {
   const FlowSmallButton({
     super.key,
@@ -557,6 +570,7 @@ class FlowSmallButton extends StatelessWidget {
           minimumSize: const Size(0, 38),
           padding: const EdgeInsets.symmetric(horizontal: 14),
           textStyle: const TextStyle(
+            fontFamily: AppFonts.body,
             fontSize: 12.5,
             fontWeight: FontWeight.w700,
           ),
@@ -600,6 +614,8 @@ class FlowChoiceChip extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.leading,
+    this.solid = false,
+    this.small = false,
   });
 
   final String label;
@@ -607,172 +623,175 @@ class FlowChoiceChip extends StatelessWidget {
   final VoidCallback onTap;
   final Widget? leading;
 
+  /// Chosen it is filled with neon instead of tinted.
+  final bool solid;
+
+  /// For many choices beside each other.
+  final bool small;
+
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
+      child: Padding(
+      // A small chip is easier to hit than it looks.
+      padding: EdgeInsets.symmetric(vertical: small ? 4 : 0),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         curve: Curves.easeOut,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        padding: small
+            ? const EdgeInsets.symmetric(horizontal: 11, vertical: 6.5)
+            : EdgeInsets.symmetric(
+                horizontal: leading == null ? 13 : 10,
+                vertical: leading == null ? 8 : 5,
+              ),
         decoration: BoxDecoration(
-          color: selected ? AppColors.neonSoft : flowSurfaceLow,
-          borderRadius: BorderRadius.circular(10),
+          color: !selected
+              ? flowSurface
+              : solid
+              ? AppColors.neon
+              : AppColors.neonSoft,
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(
+            color: !selected
+                ? flowLine
+                : solid
+                ? AppColors.neon
+                : flowTeal,
+          ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (leading != null) ...[leading!, const SizedBox(width: 7)],
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? flowText : flowMuted,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: small ? 11.5 : 12.5,
+                  height: small ? 1.25 : null,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected && solid ? AppColors.onNeon : flowText,
+                ),
               ),
             ),
           ],
         ),
       ),
-    );
-  }
-}
-
-class FlowUnderlineField extends StatelessWidget {
-  const FlowUnderlineField({
-    super.key,
-    this.label,
-    this.controller,
-    this.hint,
-    this.keyboardType,
-    this.onChanged,
-    this.textAlign = TextAlign.start,
-    this.enabled = true,
-  });
-
-  final String? label;
-  final TextEditingController? controller;
-  final String? hint;
-  final TextInputType? keyboardType;
-  final ValueChanged<String>? onChanged;
-  final TextAlign textAlign;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (label != null)
-          Text(
-            label!,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w500,
-              color: flowMuted,
-            ),
-          ),
-        TextField(
-          controller: controller,
-          keyboardType: keyboardType,
-          onChanged: onChanged,
-          enabled: enabled,
-          textAlign: textAlign,
-          // The number pad has no way to close itself: a Done key, a tap
-          // anywhere else or a scroll puts it away.
-          textInputAction: TextInputAction.done,
-          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-          cursorColor: flowTeal,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: enabled ? flowText : flowMuted,
-          ),
-          decoration: InputDecoration(
-            isDense: true,
-            filled: false,
-            hintText: hint,
-            hintStyle: TextStyle(
-              color: flowMuted,
-              fontSize: 13,
-              fontWeight: FontWeight.w400,
-            ),
-            contentPadding: const EdgeInsets.only(top: 8, bottom: 8),
-            border: InputBorder.none,
-            enabledBorder: InputBorder.none,
-            focusedBorder: InputBorder.none,
-            disabledBorder: InputBorder.none,
-          ),
-        ),
-        Container(height: 1, color: flowLine),
-      ],
-    );
-  }
-}
-
-class FlowUnderlineTap extends StatelessWidget {
-  const FlowUnderlineTap({
-    super.key,
-    this.label,
-    required this.value,
-    required this.onTap,
-    this.hint,
-    this.showChevron = false,
-  });
-
-  final String? label;
-  final String value;
-  final VoidCallback onTap;
-  final String? hint;
-  final bool showChevron;
-
-  @override
-  Widget build(BuildContext context) {
-    final empty = value.trim().isEmpty;
-    return InkWell(
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (label != null)
-            Text(
-              label!,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w500,
-                color: flowMuted,
-              ),
-            ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    empty ? (hint ?? 'Select') : value,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: empty ? flowMuted : flowText,
-                    ),
-                  ),
-                ),
-                if (showChevron)
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: flowMuted,
-                  ),
-              ],
-            ),
-          ),
-          Container(height: 1, color: flowLine),
-        ],
+      ),
       ),
     );
   }
+}
+
+/// A line to fill in. Its name stands in it while it is empty and small above
+/// it afterwards.
+InputDecoration flowLineDecoration(String label) {
+  UnderlineInputBorder line(Color color, [double width = 1.2]) =>
+      UnderlineInputBorder(borderSide: BorderSide(color: color, width: width));
+  return InputDecoration(
+    isDense: true,
+    filled: false,
+    // All of it is read, also in a narrow field.
+    label: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
+    labelStyle: TextStyle(
+      fontSize: 14,
+      fontWeight: FontWeight.w400,
+      color: flowMuted,
+    ),
+    // Drawn at three quarters of its size.
+    floatingLabelStyle: TextStyle(
+      fontSize: 15.5,
+      fontWeight: FontWeight.w500,
+      color: flowMuted,
+    ),
+    contentPadding: const EdgeInsets.only(top: 6, bottom: 7),
+    border: line(flowLine),
+    enabledBorder: line(flowLine),
+    disabledBorder: line(flowLine),
+    focusedBorder: line(flowTeal, 1.6),
+  );
+}
+
+const _lineText = TextStyle(
+  fontFamily: AppFonts.body,
+  fontSize: 15,
+  height: 1.35,
+  fontWeight: FontWeight.w500,
+);
+
+/// A line with a whole number of at most [maxDigits] digits.
+class FlowUnderlineField extends StatelessWidget {
+  const FlowUnderlineField({
+    super.key,
+    required this.label,
+    required this.controller,
+    required this.onChanged,
+    required this.maxDigits,
+    this.enabled = true,
+    this.focusNode,
+  });
+
+  final String label;
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+  final int maxDigits;
+  final bool enabled;
+  final FocusNode? focusNode;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: controller,
+    focusNode: focusNode,
+    keyboardType: TextInputType.number,
+    inputFormatters: [
+      FilteringTextInputFormatter.digitsOnly,
+      LengthLimitingTextInputFormatter(maxDigits),
+    ],
+    onChanged: onChanged,
+    enabled: enabled,
+    // The number pad has no way to close itself: a Done key, a tap anywhere
+    // else or a scroll puts it away.
+    textInputAction: TextInputAction.done,
+    onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+    cursorColor: flowTeal,
+    style: _lineText.copyWith(color: enabled ? flowText : flowMuted),
+    decoration: flowLineDecoration(label),
+  );
+}
+
+/// A line that opens a page to choose from.
+class FlowUnderlineTap extends StatelessWidget {
+  const FlowUnderlineTap({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: InkWell(
+      onTap: onTap,
+      child: InputDecorator(
+        isEmpty: value.trim().isEmpty,
+        decoration: flowLineDecoration(label),
+        child: Text(value, style: _lineText.copyWith(color: flowText)),
+      ),
+    ),
+  );
 }
 
 class FlowBottomCta extends StatelessWidget {
@@ -888,10 +907,11 @@ String flowDateLabel(DateTime date) {
     'Nov',
     'Dec',
   ];
-  final hh = date.hour.toString().padLeft(2, '0');
+  final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+  final hh = hour.toString().padLeft(2, '0');
   final mm = date.minute.toString().padLeft(2, '0');
   return '${weekdays[date.weekday - 1]}, ${months[date.month - 1]} ${date.day} '
-      '${date.year} $hh:$mm';
+      '${date.year} $hh:$mm ${date.hour < 12 ? 'AM' : 'PM'}';
 }
 
 Widget flowChildTheme(BuildContext context, Widget? child) {

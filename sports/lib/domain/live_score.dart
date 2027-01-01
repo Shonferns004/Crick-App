@@ -58,7 +58,8 @@ class LiveScoreReader {
       innings: current,
       battingOrder: squad.map((e) => e.playerId).toList(),
       events: events,
-      oversLimit: match.overs,
+      oversLimit: match.oversOf(current.number),
+      lastBatter: match.lastBatterBats,
       target: current.target,
     );
     return LiveScore(

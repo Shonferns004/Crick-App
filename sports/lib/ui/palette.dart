@@ -4,11 +4,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// The neon colour a person can choose for buttons, icons and marked things.
 /// It is the same neon in the light and the dark theme.
 enum AppAccent {
-  volt('Volt Lime'),
-  blue('Neon Blue'),
-  violet('Neon Violet'),
-  aqua('Neon Aqua'),
-  amber('Neon Amber');
+  volt('Lime'),
+  blue('Blue'),
+  violet('Violet'),
+  aqua('Aqua'),
+  amber('Amber');
 
   const AppAccent(this.label);
 

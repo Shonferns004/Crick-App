@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../data/social_store.dart';
 import '../data/v1_api.dart';
-import '../state/app_state.dart';
 import 'coming_soon.dart';
 import 'skeletons.dart';
 import 'staggered.dart';
@@ -119,7 +118,6 @@ class _StoreScreenState extends State<StoreScreen> {
   }
 
   Future<void> _openCart() async {
-    final isPro = AppScope.of(context).isPro;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -231,12 +229,11 @@ class _StoreScreenState extends State<StoreScreen> {
                         ),
                       ),
                       const Spacer(),
-                      Text(
-                        isPro ? 'Free (Pro)' : '₹49',
+                      const Text(
+                        '₹49',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: isPro ? AppColors.green : null,
                         ),
                       ),
                     ],
@@ -250,7 +247,7 @@ class _StoreScreenState extends State<StoreScreen> {
                       ),
                       const Spacer(),
                       Text(
-                        '₹${_total + (isPro ? 0 : 49)}',
+                        '₹${_total + 49}',
                         style: const TextStyle(
                           fontWeight: FontWeight.w900,
                           fontSize: 18,
@@ -298,7 +295,6 @@ class _StoreScreenState extends State<StoreScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final isPro = AppScope.of(context).isPro;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Store'),
@@ -383,56 +379,6 @@ class _StoreScreenState extends State<StoreScreen> {
                   ),
                   const SizedBox(height: 12),
                 ],
-                InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: isPro
-                      ? null
-                      : () => showComingSoon(context, feature: 'ActiScore PRO'),
-                  child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainer,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.workspace_premium_rounded,
-                        color: AppColors.amber,
-                        size: 30,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              isPro
-                                  ? 'Pro member pricing'
-                                  : 'Go Pro for free delivery',
-                              style: TextStyle(
-                                color: scheme.onSurface,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 14,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Member discounts on kits and match balls.',
-                              style: TextStyle(
-                                color: scheme.onSurfaceVariant,
-                                fontSize: 11.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (!isPro) const SoonTag(),
-                    ],
-                  ),
-                ),
-                ),
-                const SizedBox(height: 14),
                 SizedBox(
                   height: 40,
                   child: ListView(

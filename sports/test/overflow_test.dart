@@ -1,4 +1,3 @@
-import 'package:actiscore/data/social_store.dart';
 import 'package:actiscore/domain/scoring_engine.dart';
 import 'package:actiscore/ui/community_posts_screen.dart';
 import 'package:actiscore/ui/partnership_section.dart';
@@ -45,7 +44,7 @@ void main() {
   testWidgets('post form scrolls above the keyboard', (tester) async {
     await _pumpSmall(
       tester,
-      const ComposeSheet(kind: PostKind.looking, author: 'Me'),
+      const ComposeSheet(author: 'Me'),
       keyboard: 260,
     );
   });

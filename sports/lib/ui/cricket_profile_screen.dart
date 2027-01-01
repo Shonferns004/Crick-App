@@ -258,8 +258,6 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
 
   String get _bowlingStyle => _profile['bowlingStyle']?.toString() ?? '';
 
-  bool get _isPro => _own && AppScope.of(context).isPro;
-
   int get _followerCount {
     final remote = _profile['followerCount'];
     if (remote is num) return remote.toInt();
@@ -671,10 +669,6 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
                   ),
                 ),
               ),
-              if (_isPro) ...[
-                const SizedBox(width: 6),
-                Pill(text: 'PRO', color: AppColors.teal),
-              ],
             ],
           ),
           if (meta.isNotEmpty)
@@ -769,7 +763,7 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
     final filtered = matches.where((match) {
       return switch (_matchFilter) {
         1 => match.status == MatchStatus.live,
-        2 => match.status == MatchStatus.completed,
+        2 => match.isOver,
         _ => true,
       };
     }).where((match) {
@@ -1030,23 +1024,6 @@ class _CricketProfileScreenState extends State<CricketProfileScreen> {
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: AppColors.neon,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  'PRO',
-                  style: TextStyle(
-                    color: AppColors.onNeon,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   'Intelligence',
@@ -2201,7 +2178,9 @@ class _ProfileMatchCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   if (isLive)
-                    Pill(text: 'LIVE', color: AppColors.red, dot: true)
+                    Pill(text: match.liveLabel, color: AppColors.red, dot: true)
+                  else if (match.status == MatchStatus.abandoned)
+                    Pill(text: 'ABANDONED', color: AppColors.grey)
                   else if (isResult)
                     Pill(text: 'RESULT', color: AppColors.green)
                   else

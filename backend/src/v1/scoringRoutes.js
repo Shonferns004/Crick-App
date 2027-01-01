@@ -1,4 +1,4 @@
-import { computeInnings } from '../score.js';
+import { computeInnings, oversOfInnings, rulesOf } from '../score.js';
 import { ApiError, asyncRoute } from './http.js';
 import { createScoringService } from './scoring.js';
 
@@ -26,9 +26,10 @@ export async function buildScorecard(store, matchId) {
       target: inn.target ?? null,
       score: computeInnings(
         (eventsByInnings.get(inn.id) || []).sort((a, b) => Number(a.seq) - Number(b.seq)),
-        match.overs,
+        oversOfInnings(match, inn.number),
         inn.target ?? null,
         squads.find((row) => row.team_id === inn.batting_team_id)?.players,
+        rulesOf(match),
       ),
     }));
   return {

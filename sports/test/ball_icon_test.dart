@@ -1,7 +1,7 @@
 import 'package:actiscore/data/models.dart';
 import 'package:actiscore/state/app_state.dart';
 import 'package:actiscore/ui/ball_icon.dart';
-import 'package:actiscore/ui/match_details_screen.dart';
+import 'package:actiscore/ui/match_teams_screen.dart';
 import 'package:actiscore/ui/start_match_shared.dart';
 import 'package:actiscore/ui/theme.dart';
 import 'package:actiscore/ui/tournament_form_screen.dart';
@@ -34,7 +34,7 @@ void main() {
           draft.squads[id] = const [];
           draft.selected[id] = {};
         }
-        return MatchDetailsScreen(draft: draft);
+        return MatchTeamsScreen(draft: draft);
       },
       null,
     ),

@@ -1,116 +1,23 @@
 import 'dart:async';
 
-import 'package:actiscore/data/api_client.dart';
 import 'package:actiscore/data/match_api.dart';
 import 'package:actiscore/data/models.dart';
 import 'package:actiscore/data/repository.dart';
 import 'package:actiscore/data/scoring_lock.dart';
 import 'package:actiscore/data/scoring_results.dart';
-import 'package:actiscore/state/app_state.dart';
 import 'package:actiscore/state/match_controller.dart';
+import 'package:actiscore/ui/out_sheet.dart';
 import 'package:actiscore/ui/scorecard_screen.dart';
+import 'package:actiscore/ui/scoring_pad.dart';
 import 'package:actiscore/ui/scoring_screen.dart';
+import 'package:actiscore/ui/flow_widgets.dart';
 import 'package:actiscore/ui/theme.dart';
 import 'package:actiscore/ui/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Map<String, Object?> _ball(int seq, int runs, {bool wicket = false}) => {
-  'id': 'm1_i1_$seq',
-  'innings_id': 'm1_i1',
-  'seq': seq,
-  'batter_id': 'a1',
-  'non_striker_id': 'a2',
-  'bowler_id': 'b1',
-  'runs_bat': runs,
-  'is_wicket': wicket ? 1 : 0,
-  'wicket_type': wicket ? 'bowled' : null,
-};
-
-/// Answers like the server, without a network.
-class _Server extends ApiClient {
-  List<Map<String, Object?>> balls = [_ball(1, 0)];
-
-  /// Extra columns of the match row, e.g. overs_per_bowler.
-  Map<String, Object?> matchExtra = const {};
-  LockResult lock = const LockResult(ScoringLockState.granted, epoch: 1);
-  SaveResult save = SaveResult.saved;
-  final takeOvers = <bool>[];
-  final saves = <Map<String, dynamic>>[];
-
-  @override
-  Future<Map<String, dynamic>?> state() async => {
-    'teams': [
-      for (final (id, name) in [('a', 'Tigers'), ('b', 'Lions')])
-        {'id': id, 'name': name, 'short_name': name.substring(0, 3)},
-    ],
-    'players': [
-      for (final id in ['a1', 'a2', 'a3', 'b1', 'b2', 'b3'])
-        {'id': id, 'name': 'Player $id', 'team_id': id[0]},
-    ],
-    'matches': [
-      {
-        'id': 'm1',
-        'team_a_id': 'a',
-        'team_b_id': 'b',
-        'overs': 2,
-        'toss_winner_id': 'a',
-        'toss_decision': 'bat',
-        'status': 'live',
-        ...matchExtra,
-      },
-    ],
-    'innings': [
-      {
-        'id': 'm1_i1',
-        'match_id': 'm1',
-        'batting_team_id': 'a',
-        'bowling_team_id': 'b',
-        'number': 1,
-      },
-    ],
-    'events': balls,
-    'matchPlayers': [
-      for (final id in ['a1', 'a2', 'a3', 'b1', 'b2', 'b3'])
-        {
-          'match_id': 'm1',
-          'team_id': id[0],
-          'player_id': id,
-          'batting_order': int.parse(id[1]),
-        },
-    ],
-  };
-
-  @override
-  Future<LockResult> lockMatch(
-    String matchId,
-    String deviceId, {
-    bool takeOver = false,
-  }) async {
-    takeOvers.add(takeOver);
-    return takeOver ? const LockResult(ScoringLockState.granted, epoch: 2) : lock;
-  }
-
-  @override
-  Future<SaveResult> saveMatch(Map<String, dynamic> payload) async {
-    saves.add(payload);
-    if (hold != null) await hold!.future;
-    return save;
-  }
-
-  /// Makes a save take as long as the test wants.
-  Completer<void>? hold;
-  final previews = <Map<String, dynamic>>[];
-
-  @override
-  Future<void> previewMatch(Map<String, dynamic> payload) async {
-    previews.add(payload);
-  }
-
-  @override
-  Future<Set<String>?> scorableMatches() async => {'m1'};
-}
+import 'helpers/scoring_server.dart';
 
 const _nextBall = BallEvent(
   id: 'm1_i1_2',
@@ -122,26 +29,6 @@ const _nextBall = BallEvent(
   runsBat: 4,
 );
 
-Future<void> _settle(WidgetTester tester) async {
-  for (var i = 0; i < 12; i++) {
-    await tester.pump(const Duration(milliseconds: 100));
-  }
-}
-
-Future<void> _open(WidgetTester tester, _Server server, Widget page) async {
-  await tester.binding.setSurfaceSize(const Size(430, 1400));
-  addTearDown(() => tester.binding.setSurfaceSize(null));
-  final repo = CricketRepository(client: server);
-  await repo.refresh();
-  await tester.pumpWidget(
-    AppScope(
-      state: AppState(repo),
-      child: MaterialApp(theme: AppTheme.build(), home: page),
-    ),
-  );
-  await _settle(tester);
-}
-
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -150,7 +37,7 @@ void main() {
   tearDown(MatchApi.stopRetrying);
 
   test('a refresh keeps balls the server does not have yet', () async {
-    final repo = CricketRepository(client: _Server());
+    final repo = CricketRepository(client: ScoringServer());
     await repo.refresh();
     await repo.addEvent(_nextBall);
     expect(repo.hasUnsaved('m1'), isTrue);
@@ -164,7 +51,7 @@ void main() {
   });
 
   test('a save carries the phone and its number', () async {
-    final server = _Server();
+    final server = ScoringServer();
     final repo = CricketRepository(client: server);
     await repo.refresh();
     await repo.addEvent(_nextBall);
@@ -179,7 +66,7 @@ void main() {
   });
 
   test('without a connection the ball stays on the phone', () async {
-    final server = _Server()..save = SaveResult.offline;
+    final server = ScoringServer()..save = SaveResult.offline;
     final repo = CricketRepository(client: server);
     await repo.refresh();
     await repo.addEvent(_nextBall);
@@ -194,7 +81,7 @@ void main() {
     CricketRepository.account = () => 'demo';
     addTearDown(() => CricketRepository.account = () => '');
 
-    final server = _Server()..save = SaveResult.offline;
+    final server = ScoringServer()..save = SaveResult.offline;
     final repo = CricketRepository(client: server);
     await repo.refresh();
     await repo.addEvent(_nextBall);
@@ -204,7 +91,7 @@ void main() {
 
     // A fresh launch: a new repository reads the same stored data, now online.
     ScoringLock.clear();
-    final server2 = _Server();
+    final server2 = ScoringServer();
     final repo2 = CricketRepository(client: server2);
     await repo2.loadUnsaved();
     expect(repo2.hasUnsaved('m1'), isTrue);
@@ -217,7 +104,7 @@ void main() {
     await repo2.flushUnsaved();
 
     // Saved for good: a later launch has nothing waiting.
-    final repo3 = CricketRepository(client: _Server());
+    final repo3 = CricketRepository(client: ScoringServer());
     await repo3.loadUnsaved();
     expect(repo3.hasUnsaved('m1'), isFalse);
   });
@@ -226,7 +113,7 @@ void main() {
     CricketRepository.account = () => 'demo';
     addTearDown(() => CricketRepository.account = () => '');
 
-    final server = _Server()..save = SaveResult.offline;
+    final server = ScoringServer()..save = SaveResult.offline;
     final repo = CricketRepository(client: server);
     await repo.refresh();
     await repo.addEvent(_nextBall);
@@ -235,7 +122,7 @@ void main() {
 
     // The server got that ball anyway, and one more was scored after it.
     ScoringLock.clear();
-    final server2 = _Server()..balls = [_ball(1, 0), _ball(2, 4), _ball(3, 6)];
+    final server2 = ScoringServer()..balls = [scoredBall(1, 0), scoredBall(2, 4), scoredBall(3, 6)];
     final repo2 = CricketRepository(client: server2);
     await repo2.loadUnsaved();
     await repo2.refresh();
@@ -245,7 +132,7 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(server2.saves, isEmpty, reason: 'nothing old is sent');
     await repo2.flushUnsaved();
-    final repo3 = CricketRepository(client: _Server());
+    final repo3 = CricketRepository(client: ScoringServer());
     await repo3.loadUnsaved();
     expect(repo3.hasUnsaved('m1'), isFalse, reason: 'the old copy is gone');
   });
@@ -254,7 +141,7 @@ void main() {
     CricketRepository.account = () => 'demo';
     addTearDown(() => CricketRepository.account = () => '');
 
-    final server = _Server()..save = SaveResult.offline;
+    final server = ScoringServer()..save = SaveResult.offline;
     final repo = CricketRepository(client: server);
     await repo.refresh();
     await repo.addEvent(_nextBall);
@@ -262,7 +149,7 @@ void main() {
     await repo.flushUnsaved();
 
     ScoringLock.clear();
-    final server2 = _Server();
+    final server2 = ScoringServer();
     final repo2 = CricketRepository(client: server2);
     await repo2.loadUnsaved();
     await repo2.refresh();
@@ -277,7 +164,7 @@ void main() {
   test('while a save is being written, the next ball is shown at once', () async {
     MatchApi.previewsInTests = true;
     addTearDown(() => MatchApi.previewsInTests = false);
-    final server = _Server()..hold = Completer<void>();
+    final server = ScoringServer()..hold = Completer<void>();
     final repo = CricketRepository(client: server);
     await repo.refresh();
     await repo.addEvent(_nextBall);
@@ -319,7 +206,7 @@ void main() {
       MatchApi.previewsInTests = false;
       MatchApi.slowSave = const Duration(seconds: 3);
     });
-    final server = _Server()..hold = Completer<void>();
+    final server = ScoringServer()..hold = Completer<void>();
     final repo = CricketRepository(client: server);
     await repo.refresh();
     await repo.addEvent(_nextBall);
@@ -335,7 +222,7 @@ void main() {
   });
 
   test('after a short gap in the network the ball goes out by itself', () async {
-    final server = _Server()..save = SaveResult.offline;
+    final server = ScoringServer()..save = SaveResult.offline;
     final repo = CricketRepository(client: server);
     await repo.refresh();
     await repo.addEvent(_nextBall);
@@ -350,7 +237,7 @@ void main() {
     var account = 'demo';
     CricketRepository.account = () => account;
     addTearDown(() => CricketRepository.account = () => '');
-    final server = _Server()..save = SaveResult.offline;
+    final server = ScoringServer()..save = SaveResult.offline;
     final repo = CricketRepository(client: server);
     await repo.refresh();
     await repo.addEvent(_nextBall);
@@ -375,43 +262,43 @@ void main() {
   });
 
   test('a wicket without runs is shown as W', () {
-    expect(BallEvent.fromMap(_ball(1, 0, wicket: true)).display, 'W');
-    expect(BallEvent.fromMap(_ball(1, 1, wicket: true)).display, '1+W');
+    expect(BallEvent.fromMap(scoredBall(1, 0, wicket: true)).display, 'W');
+    expect(BallEvent.fromMap(scoredBall(1, 1, wicket: true)).display, '1+W');
   });
 
   testWidgets('a second phone is told who scores and can take over', (
     tester,
   ) async {
-    final server = _Server()
+    final server = ScoringServer()
       ..lock = const LockResult(
         ScoringLockState.held,
         message: 'Raj is scoring this match.',
         canTakeOver: true,
       );
-    await _open(tester, server, const ScoringScreen(matchId: 'm1'));
+    await openScoring(tester, server, const ScoringScreen(matchId: 'm1'));
 
     expect(find.text('Raj is scoring this match.'), findsOneWidget);
-    expect(find.text('Add ball'), findsNothing);
+    expect(find.byType(ScoringPad), findsNothing);
 
     await tester.tap(find.text('Take over scoring'));
-    await _settle(tester);
+    await settle(tester);
     await tester.tap(find.text('Take over'));
-    await _settle(tester);
+    await settle(tester);
 
     expect(server.takeOvers, [false, true]);
-    expect(find.text('Add ball'), findsOneWidget);
+    expect(find.byType(ScoringPad), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('a scorer without the right to take over only gets the score', (
     tester,
   ) async {
-    final server = _Server()
+    final server = ScoringServer()
       ..lock = const LockResult(
         ScoringLockState.held,
         message: 'Raj is scoring this match.',
       );
-    await _open(tester, server, const ScoringScreen(matchId: 'm1'));
+    await openScoring(tester, server, const ScoringScreen(matchId: 'm1'));
 
     expect(find.text('Take over scoring'), findsNothing);
     expect(find.text('View scorecard'), findsOneWidget);
@@ -421,52 +308,57 @@ void main() {
   testWidgets('a batter who retires hurt is replaced and returns last', (
     tester,
   ) async {
-    final server = _Server();
-    await _open(tester, server, const ScoringScreen(matchId: 'm1'));
+    final server = ScoringServer();
+    await openScoring(tester, server, const ScoringScreen(matchId: 'm1'));
 
-    Future<void> wicket(WicketType type) async {
-      await tester.tap(find.widgetWithText(InkWell, 'W'));
-      await _settle(tester);
-      if (type != WicketType.bowled) {
-        await tester.tap(find.text('Bowled'));
-        await _settle(tester);
-        await tester.tap(find.text(type.label).last);
-        await _settle(tester);
-      }
-      await tester.tap(find.text('Confirm'));
-      await _settle(tester);
+    Future<void> wicket(OutKind kind) async {
+      await tester.tap(find.byKey(const Key('pad-out')));
+      await settle(tester);
+      await tester.tap(find.byKey(Key('out-${kind.name}')));
+      await settle(tester);
+      if (kind.isPlain) return;
+      await tester.tap(find.text(kind.type.isNotOut ? kind.label : 'Out').last);
+      await settle(tester);
+    }
+
+    Future<void> comesIn(String id) async {
+      await tester.tap(find.byKey(Key('pick-$id')));
+      await settle(tester);
+      await tester.tap(find.text('Continue Scoring'));
+      await settle(tester);
     }
 
     List<String> nextBatters() => [
-      for (final tile in tester.widgetList<ListTile>(find.byType(ListTile)))
-        if (tile.title case Text(:final data?)) data,
+      for (final row in tester.widgetList<FlowPlayerRow>(
+        find.byType(FlowPlayerRow),
+      ))
+        row.name,
     ];
 
-    await wicket(WicketType.retiredHurt);
-    expect(find.text('Next batter'), findsOneWidget);
+    await wicket(OutKind.retiredHurt);
+    expect(find.text('Select next batter'), findsOneWidget);
     expect(nextBatters(), ['Player a3'], reason: 'not the one who just left');
-    await tester.tap(find.widgetWithText(ListTile, 'Player a3'));
-    await _settle(tester);
+    await comesIn('a3');
     var last = (server.saves.last['events'] as List).last as Map;
     expect(last['wicketType'], 'retiredHurt');
-    expect(find.text('/0'), findsOneWidget, reason: 'no wicket fell');
+    expect(score(tester), '0/0 (0.1/2)', reason: 'no wicket fell');
 
     // Nobody else is left in this side of three, so they bat again.
-    await wicket(WicketType.bowled);
+    await wicket(OutKind.bowled);
     expect(nextBatters(), ['Player a1']);
-    await tester.tap(find.widgetWithText(ListTile, 'Player a1'));
-    await _settle(tester);
-    await tester.tap(find.widgetWithText(InkWell, '1'));
-    await _settle(tester);
+    expect(find.text('Retired hurt'), findsOneWidget);
+    await comesIn('a1');
+    await tester.tap(find.byKey(const Key('pad-one')));
+    await settle(tester);
     last = (server.saves.last['events'] as List).last as Map;
     expect([last['batterId'], last['nonStrikerId']], ['a1', 'a2']);
-    expect(find.text('/1'), findsOneWidget);
+    expect(score(tester), '1/1 (0.3/2)');
     await tester.pumpWidget(const SizedBox());
   });
 
   test('an innings that is over takes no more balls', () async {
-    final server = _Server()
-      ..balls = [_ball(1, 0, wicket: true), {..._ball(2, 0, wicket: true), 'batter_id': 'a3'}];
+    final server = ScoringServer()
+      ..balls = [scoredBall(1, 0, wicket: true), {...scoredBall(2, 0, wicket: true), 'batter_id': 'a3'}];
     final repo = CricketRepository(client: server);
     await repo.refresh();
     final controller = MatchController(repo, 'm1');
@@ -486,33 +378,33 @@ void main() {
   testWidgets('a bowler stops at his overs and the Power Play is shown', (
     tester,
   ) async {
-    final server = _Server()
-      ..balls = [for (var i = 1; i <= 5; i++) _ball(i, 0)]
+    final server = ScoringServer()
+      ..balls = [for (var i = 1; i <= 5; i++) scoredBall(i, 0)]
       ..matchExtra = const {'overs': 4, 'overs_per_bowler': 1, 'power_play': 1};
-    await _open(tester, server, const ScoringScreen(matchId: 'm1'));
+    await openScoring(tester, server, const ScoringScreen(matchId: 'm1'));
     expect(find.text('POWER PLAY · 1 ball left'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(InkWell, '2'));
-    await _settle(tester);
-    expect(find.text('Next over — choose bowler'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('pad-two')));
+    await settle(tester);
+    expect(find.text('Select next bowler'), findsOneWidget);
     expect(find.text('Power Play is over after 1 over.'), findsOneWidget);
     expect(find.byKey(const Key('power-play-chip')), findsNothing);
     expect(find.text('Bowled the last over'), findsOneWidget);
     expect(find.text('0 of 1 over'), findsNWidgets(2));
 
-    await tester.tap(find.text('Player b2'));
-    await _settle(tester);
+    await tester.tap(find.byKey(const Key('pick-b2')));
+    await settle(tester);
     for (var i = 0; i < 6; i++) {
-      await tester.tap(find.widgetWithText(InkWell, '2'));
-      await _settle(tester);
+      await tester.tap(find.byKey(const Key('pad-two')));
+      await settle(tester);
     }
-    expect(find.text('Next over — choose bowler'), findsOneWidget);
-    ListTile tile(String name) =>
-        tester.widget<ListTile>(find.widgetWithText(ListTile, name));
-    expect(tile('Player b1').enabled, isFalse);
+    expect(find.text('Select next bowler'), findsOneWidget);
+    bool free(String id) =>
+        tester.widget<FlowPlayerRow>(find.byKey(Key('pick-$id'))).onTap != null;
+    expect(free('b1'), isFalse);
     expect(find.text('Has bowled all 1 over'), findsOneWidget);
-    expect(tile('Player b2').enabled, isFalse);
-    expect(tile('Player b3').enabled, isTrue);
+    expect(free('b2'), isFalse);
+    expect(free('b3'), isTrue);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -541,15 +433,15 @@ void main() {
   });
 
   testWidgets('the old phone stops when scoring has moved', (tester) async {
-    final server = _Server()
+    final server = ScoringServer()
       ..save = const SaveResult(
         SaveState.stopped,
         'Scoring was moved to another phone.',
       );
-    await _open(tester, server, const ScoringScreen(matchId: 'm1'));
+    await openScoring(tester, server, const ScoringScreen(matchId: 'm1'));
 
-    await tester.tap(find.widgetWithText(InkWell, '3'));
-    await _settle(tester);
+    await tester.tap(find.byKey(const Key('pad-three')));
+    await settle(tester);
 
     expect(find.text('Scoring has stopped'), findsOneWidget);
     expect(
@@ -589,11 +481,11 @@ void main() {
   testWidgets('commentary numbers balls in the order they were bowled', (
     tester,
   ) async {
-    final server = _Server()
-      ..balls = [_ball(1, 4), _ball(2, 1), _ball(3, 0, wicket: true)];
-    await _open(tester, server, const ScorecardScreen(matchId: 'm1'));
+    final server = ScoringServer()
+      ..balls = [scoredBall(1, 4), scoredBall(2, 1), scoredBall(3, 0, wicket: true)];
+    await openScoring(tester, server, const ScorecardScreen(matchId: 'm1'));
     await tester.tap(find.text('Commentary'));
-    await _settle(tester);
+    await settle(tester);
 
     final first = tester.getTopLeft(find.text('0.1')).dy;
     final wicket = tester.getTopLeft(find.text('0.3')).dy;

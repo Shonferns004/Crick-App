@@ -105,3 +105,52 @@ test('a match scored in the admin panel says so, and its organiser can take it b
   assert.equal(back.body.lease.epoch, 3);
   assert.equal(back.body.resumed, false, 'the phone loads the balls of the panel first');
 });
+
+test('the scorer hands the match to somebody who scans their code', async (tctx) => {
+  const { app, tokens, lease, clock } = await setup(tctx);
+  await lease('solo', 'friendly', 'solo-phone');
+  const post = (who, path, body = {}) => app.request('POST', `/matches/friendly/${path}`, { token: tokens[who], body });
+
+  assert.equal((await post('raj', 'scorer-code')).status, 403, 'a stranger gets no code');
+  const made = await post('solo', 'scorer-code');
+  assert.equal(made.status, 200);
+  assert.match(made.body.url, /\/m\/friendly\?scorer=/);
+
+  assert.equal((await post('raj', 'scorer-code/accept', { code: 'zz.zz' })).status, 410);
+  assert.equal(
+    (await app.request('POST', '/matches/cupmatch/scorer-code/accept', { token: tokens.cap, body: { code: made.body.code } })).status,
+    410,
+    'the code is for one match',
+  );
+  assert.equal((await post('raj', 'scorer-code/accept', { code: made.body.code })).status, 200);
+  assert.deepEqual((await app.request('GET', '/me/scoring', { token: tokens.raj })).body.matchIds.sort(), ['cupmatch', 'friendly']);
+
+  const held = await lease('raj', 'friendly', 'raj-phone');
+  assert.equal(held.status, 409);
+  assert.equal(held.body.error.details.canTakeOver, true);
+  assert.equal((await lease('raj', 'friendly', 'raj-phone', true)).status, 200);
+  // The person who made the match can take it back.
+  assert.equal((await lease('solo', 'friendly', 'solo-phone', true)).status, 200);
+
+  clock.at += 11 * 60_000;
+  assert.equal((await post('cap', 'scorer-code/accept', { code: made.body.code })).body.error.code, 'CODE_EXPIRED');
+});
+
+test('the scorer picks the next one by email or from a team', async (tctx) => {
+  const { app, tokens, lease, store } = await setup(tctx);
+  store.__state.teamMemberships.push({ id: 'tm', team_id: 't', player_id: 'p9', user_id: 'u_cap', state: 'active' });
+  const ask = (who, body) => app.request('POST', '/matches/friendly/scorers', { token: tokens[who], body });
+  assert.equal((await ask('raj', { contact: 'cap@example.com' })).status, 403);
+  assert.equal((await ask('solo', { contact: 'nobody@example.com' })).body.error.code, 'NOT_ON_APP');
+  assert.equal((await ask('solo', { contact: 'solo@example.com' })).status, 422);
+  assert.equal((await ask('solo', { contact: 'hello' })).status, 422);
+
+  const picked = await ask('solo', { contact: 'RAJ@example.com' });
+  assert.deepEqual([picked.status, picked.body.user.name], [201, 'Raj']);
+  assert.equal((await ask('solo', { contact: 'raj@example.com' })).status, 200);
+  assert.equal((await ask('solo', { playerId: 'p9' })).body.user.id, 'u_cap');
+  assert.equal((await lease('cap', 'friendly', 'cap-phone')).status, 200);
+
+  const done = await app.request('POST', '/matches/done/scorers', { token: tokens.solo, body: { contact: 'raj@example.com' } });
+  assert.equal(done.body.error.code, 'MATCH_FINISHED');
+});

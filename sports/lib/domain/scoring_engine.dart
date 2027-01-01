@@ -36,6 +36,9 @@ class BatterStat {
   String dismissal;
   bool atCrease;
 
+  /// The ball the batter left on; null while not out.
+  BallEvent? outBall;
+
   bool get hasBatted => balls > 0 || atCrease || isOut || retiredHurt;
 
   double get strikeRate => balls == 0 ? 0 : (runs / balls) * 100;
@@ -195,7 +198,7 @@ List<BallEvent> ballsOfThisOver(List<BallEvent> events) {
   final over = <BallEvent>[];
   var legal = 0;
   for (final event in events) {
-    if (legal == 6) {
+    if (legal == 6 && event.isDelivery) {
       over.clear();
       legal = 0;
     }
@@ -203,6 +206,22 @@ List<BallEvent> ballsOfThisOver(List<BallEvent> events) {
     if (event.isLegalDelivery) legal++;
   }
   return over;
+}
+
+/// The balls of an innings, over by over. What happened between two balls
+/// belongs to the over before it.
+List<List<BallEvent>> oversOf(List<BallEvent> events) {
+  final overs = <List<BallEvent>>[];
+  var legal = 6;
+  for (final event in events) {
+    if (overs.isEmpty || (legal == 6 && event.isDelivery)) {
+      overs.add([]);
+      legal = 0;
+    }
+    overs.last.add(event);
+    if (event.isLegalDelivery) legal++;
+  }
+  return overs;
 }
 
 class ScoringEngine {
@@ -215,6 +234,7 @@ class ScoringEngine {
     required List<BallEvent> events,
     required int oversLimit,
     int? target,
+    bool lastBatter = false,
   }) {
     final batters = <String, BatterStat>{};
     for (var i = 0; i < battingOrder.length; i++) {
@@ -261,11 +281,28 @@ class ScoringEngine {
     nonStrikerId = takeNextBatter();
 
     for (final e in events) {
-      if (isComplete) break;
+      // Penalty and bonus runs belong to no ball and to no batter; they may
+      // also come after the last ball.
+      if (!e.isDelivery && !e.isWicket) {
+        runs += e.extraRuns;
+        penalty += e.extraRuns;
+        if (partnerships.isNotEmpty && !partnerships.last.isBroken) {
+          partnerships.last.runs += e.extraRuns;
+          partnershipRuns += e.extraRuns;
+        }
+        if (!isComplete && target != null && runs >= target) {
+          isComplete = true;
+          completionReason = 'target';
+        }
+        continue;
+      }
+      if (isComplete) continue;
 
       // Trust the recorded striker: it is what the user saw on screen.
       strikerId = e.batterId;
-      nonStrikerId = e.nonStrikerId;
+      nonStrikerId = lastBatter && e.nonStrikerId.isEmpty
+          ? null
+          : e.nonStrikerId;
       bowlerId = e.bowlerId;
 
       final striker = batters[e.batterId];
@@ -275,30 +312,29 @@ class ScoringEngine {
         if (batter.atCrease && batter.retiredHurt) {
           batter.retiredHurt = false;
           batter.dismissal = '';
+          batter.outBall = null;
         }
       }
 
-      final bowler = bowlers.putIfAbsent(
-        e.bowlerId,
-        () => BowlerStat(playerId: e.bowlerId),
-      );
+      // Somebody is a bowler once they have bowled a ball.
+      final bowler = e.isDelivery
+          ? bowlers.putIfAbsent(
+              e.bowlerId,
+              () => BowlerStat(playerId: e.bowlerId),
+            )
+          : bowlers[e.bowlerId] ?? BowlerStat(playerId: e.bowlerId);
 
       // A maiden needs all six balls from one bowler.
-      if (e.bowlerId != overBowlerId) {
+      if (e.isDelivery && e.bowlerId != overBowlerId) {
         overBowlerId = e.bowlerId;
         overConceded = 0;
         overBalls = 0;
       }
       final concededBefore = bowler.runs;
 
-      final isWide = e.extraType == ExtraType.wide;
-      final isNoBall = e.extraType == ExtraType.noBall;
-
       // Contract: extraRuns is the TOTAL extra awarded, penalty included.
       // A plain wide is extraRuns == 1, a plain no-ball is extraRuns == 1.
-      final batRuns = (e.extraType == ExtraType.none || isNoBall)
-          ? e.runsBat
-          : 0;
+      final batRuns = e.batRuns;
       final extras = e.extraRuns;
       final total = batRuns + extras;
 
@@ -314,7 +350,7 @@ class ScoringEngine {
       stand.runs += total;
       stand.batterRuns[e.batterId] =
           (stand.batterRuns[e.batterId] ?? 0) + batRuns;
-      if (!isWide) {
+      if (e.isFaced) {
         stand.batterBalls[e.batterId] =
             (stand.batterBalls[e.batterId] ?? 0) + 1;
       }
@@ -325,31 +361,33 @@ class ScoringEngine {
       // Batter bookkeeping.
       if (striker != null) {
         striker.runs += batRuns;
-        if (!isWide) striker.balls += 1;
-        if (batRuns == 4) striker.fours += 1;
-        if (batRuns == 6) striker.sixes += 1;
+        if (e.isFaced) striker.balls += 1;
+        if (e.isFour) striker.fours += 1;
+        if (e.isSix) striker.sixes += 1;
       }
 
       // Bowler bookkeeping: byes, leg byes and penalty runs are not charged.
+      bowler.runs += e.bowlerRuns;
       switch (e.extraType) {
         case ExtraType.wide:
           wides += extras;
           bowler.wides += 1;
-          bowler.runs += extras;
         case ExtraType.noBall:
-          noBalls += extras;
+          noBalls += extras - e.byes;
           bowler.noBalls += 1;
-          bowler.runs += batRuns + extras;
+          if (e.details.via == 'legBye') {
+            legByes += e.byes;
+          } else {
+            byes += e.byes;
+          }
         case ExtraType.bye:
           byes += extras;
-          bowler.runs += batRuns;
         case ExtraType.legBye:
           legByes += extras;
-          bowler.runs += batRuns;
         case ExtraType.penalty:
           penalty += extras;
         case ExtraType.none:
-          bowler.runs += batRuns;
+          break;
       }
 
       // Legal delivery accounting.
@@ -368,14 +406,19 @@ class ScoringEngine {
         final isOut = e.countsAsWicket;
         if (isOut) wickets += 1;
         final dismissedId = e.dismissedPlayerId ?? e.batterId;
-        stand.isBroken = true;
-        stand.dismissedPlayerId = dismissedId;
+        // Somebody who is absent never came in: the two at the crease go on.
+        final wasIn = dismissedId == strikerId || dismissedId == nonStrikerId;
+        if (wasIn) {
+          stand.isBroken = true;
+          stand.dismissedPlayerId = dismissedId;
+        }
         final dismissed = batters[dismissedId];
         if (dismissed != null) {
           dismissed.isOut = isOut;
           dismissed.retiredHurt = !isOut;
           dismissed.atCrease = false;
           dismissed.dismissal = _dismissalText(e);
+          dismissed.outBall = e;
           if (isOut) {
             fow.add(
               FallOfWicket(
@@ -389,20 +432,29 @@ class ScoringEngine {
         }
         if (e.wicketType != null && e.wicketType!.creditedToBowler)
           bowler.wickets += 1;
-        partnershipRuns = 0;
-        partnershipBalls = 0;
 
         // New batter takes the dismissed batter's end.
-        final incoming = takeNextBatter(leaving: dismissedId);
-        if (dismissedId == strikerId) {
-          strikerId = incoming;
-        } else {
-          nonStrikerId = incoming;
+        if (wasIn) {
+          partnershipRuns = 0;
+          partnershipBalls = 0;
+          final incoming = takeNextBatter(leaving: dismissedId);
+          if (dismissedId == strikerId) {
+            strikerId = incoming;
+          } else {
+            nonStrikerId = incoming;
+          }
         }
       }
 
+      // The last batter may bat on alone: nobody to change ends with.
+      if (lastBatter && strikerId == null) {
+        strikerId = nonStrikerId;
+        nonStrikerId = null;
+      }
+      final alone = lastBatter && nonStrikerId == null;
+
       // Batters change ends when they ran an odd number.
-      if (e.runsRun.isOdd) {
+      if (!alone && e.runsRun.isOdd) {
         final tmp = strikerId;
         strikerId = nonStrikerId;
         nonStrikerId = tmp;
@@ -410,19 +462,22 @@ class ScoringEngine {
 
       // End of over: swap ends, bowler changes next over.
       if (legal && legalBalls % 6 == 0) {
-        final tmp = strikerId;
-        strikerId = nonStrikerId;
-        nonStrikerId = tmp;
+        if (!alone) {
+          final tmp = strikerId;
+          strikerId = nonStrikerId;
+          nonStrikerId = tmp;
+        }
         if (overBalls == 6 && overConceded == 0) bowler.maidens += 1;
         overConceded = 0;
         overBalls = 0;
       }
 
       // Innings completion checks.
-      final allOut =
-          wickets >= battingOrder.length - 1 ||
-          strikerId == null ||
-          nonStrikerId == null;
+      final allOut = lastBatter
+          ? wickets >= battingOrder.length || strikerId == null
+          : wickets >= battingOrder.length - 1 ||
+                strikerId == null ||
+                nonStrikerId == null;
       if (target != null && runs >= target) {
         isComplete = true;
         completionReason = 'target';
@@ -470,24 +525,60 @@ class ScoringEngine {
     );
   }
 
-  String _dismissalText(BallEvent e) {
-    final type = e.wicketType?.label ?? 'Out';
-    if (e.fielderId == null) return type;
-    return '$type (${e.fielderId})';
-  }
+  String _dismissalText(BallEvent e) => e.details.how == 'mankad'
+      ? 'Run out (mankaded)'
+      : e.wicketType?.label ?? 'Out';
 
   static String oversOf(int legalBalls) =>
       '${legalBalls ~/ 6}.${legalBalls % 6}';
 }
 
-/// Result of both innings, plus the margin in words.
+/// How a batter got out, the way a scorecard writes it: "c Rahul b Chirag".
+String howOut(BallEvent ball, String Function(String id) nameOf) {
+  final bowler = nameOf(ball.bowlerId);
+  final fielderId = ball.fielderId ?? '';
+  final fielder = fielderId.isEmpty ? '' : nameOf(fielderId);
+  String with_(String mark) => fielder.isEmpty ? '' : '$mark $fielder ';
+  return switch (ball.wicketType) {
+    WicketType.bowled => 'b $bowler',
+    WicketType.caught when fielderId == ball.bowlerId => 'c & b $bowler',
+    WicketType.caught => '${with_('c')}b $bowler',
+    WicketType.stumped => '${with_('st')}b $bowler',
+    WicketType.lbw => 'lbw b $bowler',
+    WicketType.hitWicket => 'hit wicket b $bowler',
+    WicketType.runOut when ball.details.how == 'mankad' =>
+      'run out (mankaded, $bowler)',
+    WicketType.runOut => fielder.isEmpty ? 'run out' : 'run out ($fielder)',
+    final type? => type.label.toLowerCase(),
+    null => 'out',
+  };
+}
+
+/// How a match ended. Same rule as the points table of the server.
 class MatchOutcome {
-  const MatchOutcome({
-    required this.resultText,
-    required this.winnerTeamId,
-    required this.isTie,
-  });
-  final String resultText;
+  const MatchOutcome._(this.winnerTeamId);
+
+  /// Null when nobody won: a tie or a draw.
   final String? winnerTeamId;
-  final bool isTie;
+
+  /// Null while there is no result.
+  static MatchOutcome? of(Match match, List<InningsState> innings) {
+    if (match.status != MatchStatus.completed) return null;
+    // The scorer said who won: a walkover, or a match that ended early.
+    final said = match.details.ending;
+    if (said?.kind == 'draw') return const MatchOutcome._(null);
+    if (said?.winnerId case final winner?) return MatchOutcome._(winner);
+    if (innings.length < 2) return null;
+    final (first, last) = (innings.first, innings.last);
+    // After rain the chase needs the new target, whatever the first side made.
+    final revised = match.details.isRevised ? last.innings.target : null;
+    final goal = revised ?? first.runs + 1;
+    return MatchOutcome._(
+      last.runs >= goal
+          ? last.innings.battingTeamId
+          : last.runs == goal - 1
+          ? null
+          : first.innings.battingTeamId,
+    );
+  }
 }

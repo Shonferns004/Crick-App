@@ -103,7 +103,8 @@ class _WatchScreenState extends State<WatchScreen> {
           innings: inn,
           battingOrder: squad.map((e) => e.playerId).toList(),
           events: events,
-          oversLimit: m.overs,
+          oversLimit: m.oversOf(inn.number),
+          lastBatter: m.lastBatterBats,
           target: inn.target,
         );
         final found = _highlightEngine.detect(
@@ -249,6 +250,7 @@ class _WatchScreenState extends State<WatchScreen> {
                         width: width - 76,
                         child: _LiveStreamCard(
                           title: title,
+                          label: m.liveLabel,
                           hasVideo: _videoOf(m.id) != null,
                           subtitle:
                               '${m.overs} overs · ${m.venue.isEmpty ? 'Local ground' : m.venue}',
@@ -357,10 +359,14 @@ class _LiveStreamCard extends StatelessWidget {
     required this.subtitle,
     required this.hasVideo,
     required this.onTap,
+    this.label = 'LIVE',
   });
 
   final String title;
   final String subtitle;
+
+  /// Why play has stopped, in place of 'LIVE'.
+  final String label;
   final bool hasVideo;
   final VoidCallback onTap;
 
@@ -384,7 +390,7 @@ class _LiveStreamCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Pill(text: 'LIVE', color: AppColors.red, dot: true),
+                    Pill(text: label, color: AppColors.red, dot: true),
                     const Spacer(),
                     Container(
                       padding: const EdgeInsets.symmetric(

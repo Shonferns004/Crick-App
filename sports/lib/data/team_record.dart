@@ -44,7 +44,7 @@ class TeamRecord {
     var played = 0, won = 0, lost = 0, tied = 0;
     for (final match in matches) {
       final squad = await repo.getMatchPlayers(match.id);
-      var ours = 0, theirs = 0, sides = 0;
+      final states = <InningsState>[];
       for (final innings in await repo.getInnings(match.id)) {
         final state = engine.compute(
           innings: innings,
@@ -53,18 +53,17 @@ class TeamRecord {
               if (entry.teamId == innings.battingTeamId) entry.playerId,
           ],
           events: await repo.getEvents(innings.id),
-          oversLimit: match.overs,
+          oversLimit: match.oversOf(innings.number),
+          lastBatter: match.lastBatterBats,
           target: innings.target,
         );
-        sides++;
+        states.add(state);
         if (innings.battingTeamId == teamId) {
-          ours += state.runs;
           for (final MapEntry(:key, :value) in state.batters.entries) {
             runs[key] = (runs[key] ?? 0) + value.runs;
           }
           if (match.status == MatchStatus.completed) totals.add(state.runs);
         } else {
-          theirs += state.runs;
           for (final MapEntry(:key, :value) in state.bowlers.entries) {
             wickets[key] = (wickets[key] ?? 0) + value.wickets;
           }
@@ -72,10 +71,11 @@ class TeamRecord {
       }
       if (match.status != MatchStatus.completed) continue;
       played++;
-      if (sides < 2) continue;
-      if (ours > theirs) {
+      final outcome = MatchOutcome.of(match, states);
+      if (outcome == null) continue;
+      if (outcome.winnerTeamId == teamId) {
         won++;
-      } else if (ours < theirs) {
+      } else if (outcome.winnerTeamId != null) {
         lost++;
       } else {
         tied++;

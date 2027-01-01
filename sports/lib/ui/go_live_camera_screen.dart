@@ -37,7 +37,15 @@ class GoLiveCameraScreen extends StatelessWidget {
       color: AppColors.textMuted,
     );
     return Scaffold(
-      appBar: AppBar(title: const Text('Via Professional Camera')),
+      appBar: AppBar(
+        titleSpacing: 0,
+        title: const FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text('Via Professional Camera'),
+        ),
+        actions: const [LiveContactButton()],
+      ),
       bottomNavigationBar: LiveBottomBar(
         other: 'Link YouTube live',
         onOther: () => openVideoLinkPicker(context),

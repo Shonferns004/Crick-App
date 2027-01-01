@@ -3,10 +3,7 @@ import '../data/models.dart';
 import '../data/repository.dart';
 
 /// The runs a ball counts for its batter.
-int runsOffBat(BallEvent ball) =>
-    ball.extraType == ExtraType.none || ball.extraType == ExtraType.noBall
-    ? ball.runsBat
-    : 0;
+int runsOffBat(BallEvent ball) => ball.batRuns;
 
 /// What one player did against the bowling of another, in all matches.
 class Duel {
@@ -34,7 +31,7 @@ class Duel {
             continue;
           }
           runs += runsOffBat(ball);
-          if (ball.extraType != ExtraType.wide) balls++;
+          if (ball.isFaced) balls++;
           if (ball.countsAsWicket &&
               (ball.wicketType?.creditedToBowler ?? false)) {
             outs++;

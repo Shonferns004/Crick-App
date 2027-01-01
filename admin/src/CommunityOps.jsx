@@ -49,8 +49,8 @@ function PanelHeader({ title, sub, admin, onRefresh, onSignOut, loading }) {
 
 /* ------------------------------------------------------------ moderation */
 
-const REPORT_LABEL = { conversation: 'Chat', media: 'Photo', review: 'Organiser review' };
-const CAN_HIDE = new Set(['post', 'comment', 'media', 'review']);
+const REPORT_LABEL = { conversation: 'Chat', media: 'Photo', review: 'Organiser review', story: 'Story' };
+const CAN_HIDE = new Set(['post', 'comment', 'media', 'review', 'story']);
 
 /** What was reported: the last chat messages, the photo or the review. */
 function ReportContext({ context }) {

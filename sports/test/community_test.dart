@@ -1,6 +1,5 @@
 import 'package:actiscore/data/community_api.dart';
 import 'package:actiscore/data/phone_contacts.dart';
-import 'package:actiscore/data/social_store.dart';
 import 'package:actiscore/state/app_state.dart';
 import 'package:actiscore/ui/chat_screen.dart';
 import 'package:actiscore/ui/community_forms.dart';
@@ -10,6 +9,7 @@ import 'package:actiscore/ui/community_profile_screen.dart';
 import 'package:actiscore/ui/community_screen.dart';
 import 'package:actiscore/ui/discover_screen.dart';
 import 'package:actiscore/ui/home_shell.dart';
+import 'package:actiscore/ui/looking_screen.dart';
 import 'package:actiscore/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -150,6 +150,7 @@ FakeServer _server({bool listed = false}) => FakeServer({
     'hasOlder': false,
   },
   'POST $_api/conversations/c1/read': {'ok': true},
+  '$_api/posts': {'items': <Object?>[], 'nextOffset': null},
   '$_api/posts/seed1/comments': {
     'items': [
       for (var i = 0; i < 4; i++)
@@ -293,7 +294,7 @@ void main() {
       ),
       (
         'Looking for',
-        () => const CommunityPostsScreen(kind: PostKind.looking),
+        () => const LookingScreen(),
         null,
         'Umpire',
       ),

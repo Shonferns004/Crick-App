@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../data/community_api.dart';
 import '../data/friendly_error.dart';
+import '../data/looking_api.dart';
 import '../data/message_api.dart';
 import '../data/player_api.dart';
 import 'dispose_on_close.dart';
@@ -57,18 +58,44 @@ Future<Conversation?> askPlayer(
   send: (_, text, clientId) => send(text, clientId),
 );
 
+/// What somebody who answers a "Looking for" post starts with.
+String lookingHello(LookingPost post) => post.kind == LookingKind.teams
+    ? 'Hey! I saw on ActiScore that you look for teams for your tournament.'
+    : 'Hey! I saw your post on ActiScore: '
+          '${post.kind.title.toLowerCase()}.';
+
+/// Writes to the author of [post].
+Future<Conversation?> askAuthor(
+  BuildContext context,
+  LookingPost post, {
+  LookingApi api = const LookingApi(),
+}) => _show(
+  context,
+  title: 'Message ${post.author}',
+  start: lookingHello(post),
+  suggestions: const [],
+  send: (_, text, clientId) => api.message(post.id, text, clientId),
+);
+
 /// After a "no" and the waiting time: the same person or place once more.
 Future<Conversation?> askInCommunityAgain(
   BuildContext context,
   Conversation chat, {
   CommunityApi api = const CommunityApi(),
 }) async {
+  const postKey = 'post:';
+  if (chat.about!.startsWith(postKey)) {
+    final found = await const LookingApi().post(
+      chat.about!.substring(postKey.length),
+    );
+    return context.mounted ? askAuthor(context, found.post) : null;
+  }
   const placeKey = 'place:';
   if (chat.about!.startsWith(placeKey)) {
     final found = await api.place(chat.about!.substring(placeKey.length));
     return context.mounted ? askPlace(context, found.place, api: api) : null;
   }
-  if (chat.about == 'player') {
+  if (chat.about == 'player' || chat.about == 'story') {
     return askPlayer(
       context,
       chat.otherName,
@@ -94,8 +121,9 @@ Future<Conversation?> _show(
   required _Send send,
   List<CommunityRole> roles = const [],
   CommunityRole? role,
+  String start = '',
 }) {
-  final text = TextEditingController();
+  final text = TextEditingController(text: start);
   final ground = TextEditingController();
   return showModalBottomSheet<Conversation>(
     context: context,

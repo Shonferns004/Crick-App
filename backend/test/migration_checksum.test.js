@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { sameMigrationText } from '../src/db.js';
+
+// db.js wants an address when it loads; nothing here connects to it.
+process.env.DATABASE_URL ||= 'postgres://test:test@127.0.0.1:1/test';
+const { sameMigrationText } = await import('../src/db.js');
 
 const sha = (t) => createHash('sha256').update(t).digest('hex');
 

@@ -4,23 +4,9 @@ import '../data/tournament_api.dart';
 import '../data/v1_auth_retry.dart';
 import '../state/app_state.dart';
 import 'dispose_on_close.dart';
+import 'rounds_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
-
-const _allRounds = [
-  'League Matches',
-  'Pre Quarter Final',
-  'Quarter Final',
-  'Semi Final',
-  'Semi Final 1',
-  'Semi Final 2',
-  'Final',
-  'Super League',
-  'Super Eight',
-  'Super Ten',
-  'Super Six',
-  'Super Four',
-];
 
 /// Rounds and groups for a tournament, saved onto the tournament record.
 class TournamentGroupsScreen extends StatefulWidget {
@@ -38,51 +24,13 @@ class _TournamentGroupsScreenState extends State<TournamentGroupsScreen> {
   late List<TournamentGroup> _groups = [...widget.tournament.groups];
   bool _saving = false;
 
-  Future<List<String>?> _pickRounds() async {
-    final selected = {..._rounds};
-    return showDialog<List<String>>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: const Text('Add rounds'),
-          contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          content: SizedBox(
-            width: 340,
-            height: 380,
-            child: ListView(
-              children: [
-                for (final round in _allRounds)
-                  CheckboxListTile(
-                    value: selected.contains(round),
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(round, style: const TextStyle(fontSize: 12.5)),
-                    onChanged: (value) {
-                      setDialogState(() {
-                        if (value == true) {
-                          selected.add(round);
-                        } else {
-                          selected.remove(round);
-                        }
-                      });
-                    },
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, selected.toList()),
-              child: const Text('Done'),
-            ),
-          ],
-        ),
-      ),
+  Future<void> _addRounds() async {
+    final added = await Navigator.of(context).push<List<String>>(
+      MaterialPageRoute(builder: (_) => RoundsScreen(there: _rounds)),
     );
+    if (added != null && mounted) {
+      setState(() => _rounds = [..._rounds, ...added]);
+    }
   }
 
   Future<void> _addGroup() async {
@@ -198,11 +146,8 @@ class _TournamentGroupsScreenState extends State<TournamentGroupsScreen> {
             children: [
               const Expanded(child: SectionHeader(title: 'Rounds')),
               TextButton(
-                onPressed: () async {
-                  final picked = await _pickRounds();
-                  if (picked != null) setState(() => _rounds = picked);
-                },
-                child: Text(_rounds.isEmpty ? 'Add rounds' : 'Edit rounds'),
+                onPressed: _addRounds,
+                child: const Text('Add rounds'),
               ),
             ],
           ),

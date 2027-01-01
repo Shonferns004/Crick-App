@@ -6,14 +6,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'session_store.dart';
 import 'v1_api.dart';
 
-/// Social layer for Community and Looking For plus the demo store cart.
+/// Social layer for the Community feed plus the demo store cart.
 ///
 /// Posts, likes and reports are persisted on the server via `/api/v1` when an
 /// account is signed in. A small SharedPreferences cache is kept for offline
 /// reads and as a fallback when the server is unreachable.
 enum PostKind { community, looking }
-
-enum LookingTag { players, team, umpire, scorer, ground }
 
 class SocialPost {
   const SocialPost({
@@ -22,7 +20,6 @@ class SocialPost {
     required this.author,
     required this.title,
     required this.body,
-    this.tag,
     this.likes = 0,
     this.createdAt,
     this.commentCount = 0,
@@ -33,7 +30,6 @@ class SocialPost {
   final String author;
   final String title;
   final String body;
-  final LookingTag? tag;
   final int likes;
   final DateTime? createdAt;
   final int commentCount;
@@ -44,7 +40,6 @@ class SocialPost {
     author: author,
     title: title,
     body: body,
-    tag: tag,
     likes: likes ?? this.likes,
     createdAt: createdAt,
     commentCount: commentCount,
@@ -56,7 +51,6 @@ class SocialPost {
     'author': author,
     'title': title,
     'body': body,
-    'tag': tag?.name,
     'likes': likes,
     'createdAt': (createdAt ?? DateTime.now()).millisecondsSinceEpoch,
   };
@@ -70,12 +64,6 @@ class SocialPost {
     author: m['author'] as String? ?? 'Player',
     title: m['title'] as String? ?? '',
     body: m['body'] as String? ?? '',
-    tag: m['tag'] == null
-        ? null
-        : LookingTag.values.firstWhere(
-            (e) => e.name == m['tag'],
-            orElse: () => LookingTag.players,
-          ),
     likes: (m['likes'] as num?)?.toInt() ?? 0,
     createdAt: DateTime.fromMillisecondsSinceEpoch(
       (m['createdAt'] as num?)?.toInt() ?? 0,
@@ -93,12 +81,6 @@ class SocialPost {
     author: m['author']?.toString() ?? 'Player',
     title: m['title']?.toString() ?? '',
     body: m['body']?.toString() ?? '',
-    tag: m['tag'] == null
-        ? null
-        : LookingTag.values.firstWhere(
-            (e) => e.name == m['tag'].toString(),
-            orElse: () => LookingTag.players,
-          ),
     likes: (m['likes'] as num?)?.toInt() ?? 0,
     createdAt: DateTime.fromMillisecondsSinceEpoch(
       (m['createdAt'] as num?)?.toInt() ?? 0,
@@ -162,7 +144,7 @@ class SocialStore {
       );
       return mapped;
     } catch (_) {
-      return _cachedOrSeed();
+      return _cached();
     }
   }
 
@@ -176,17 +158,18 @@ class SocialStore {
         .toList();
   }
 
-  Future<List<SocialPost>> _cachedOrSeed() async {
+  /// What was there last time. Nothing is made up in its place.
+  Future<List<SocialPost>> _cached() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_cacheKey);
-    if (raw == null || raw.isEmpty) return _seed();
+    if (raw == null || raw.isEmpty) return const [];
     try {
       final decoded = jsonDecode(raw) as List;
       return decoded
           .map((e) => SocialPost.fromJson(Map<String, Object?>.from(e as Map)))
           .toList();
     } catch (_) {
-      return _seed();
+      return const [];
     }
   }
 
@@ -198,24 +181,16 @@ class SocialStore {
     );
   }
 
-  /// Publish a post. Uses the server when signed in, otherwise the local list.
+  /// Publishes a post. Throws when the server did not take it.
   Future<void> add(SocialPost post) async {
     if (!_testMode) {
-      final token = await _token();
-      if (token.isNotEmpty) {
-        try {
-          await _api.createPost(
-            accessToken: token,
-            kind: post.kind.name,
-            title: post.title,
-            body: post.body,
-            tag: post.tag?.name,
-          );
-          return;
-        } catch (_) {
-          // Fall through to local persistence so the composer never loses text.
-        }
-      }
+      await _api.createPost(
+        accessToken: await _token(),
+        kind: post.kind.name,
+        title: post.title,
+        body: post.body,
+      );
+      return;
     }
     final all = await _localPosts();
     await saveAll([post, ...all]);
@@ -252,7 +227,6 @@ class SocialStore {
       kind: post.kind.name,
       title: post.title,
       body: post.body,
-      tag: post.tag?.name,
     );
     return SocialPost.fromServer(json);
   }
@@ -321,7 +295,6 @@ class SocialStore {
       author: 'Sunil R.',
       title: 'Left-arm spinner available',
       body: 'Available for club matches in and around Pune on weekends. 24 wickets last season, can bat at 8.',
-      tag: LookingTag.players,
       likes: 8,
       createdAt: DateTime.now().subtract(const Duration(days: 1)),
     ),
@@ -331,7 +304,6 @@ class SocialStore {
       author: 'Green Park CC',
       title: 'Need an umpire, Sunday 10am',
       body: 'Friendly 25-over game. Ground is booked, we cover travel and lunch.',
-      tag: LookingTag.umpire,
       likes: 3,
       createdAt: DateTime.now().subtract(const Duration(days: 2)),
     ),

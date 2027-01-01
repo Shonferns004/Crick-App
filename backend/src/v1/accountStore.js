@@ -20,6 +20,7 @@ const PERSONAL = [
   ['whatsapp_consents', 'user_id'],
   ['broadcast_devices', 'user_id'],
   ['scorer_leases', 'scorer_user_id'],
+  ['match_scorers', 'user_id'],
   ['team_memberships', 'user_id'],
   ['player_claims', 'user_id'],
   ['tournament_members', 'user_id'],
@@ -30,6 +31,8 @@ const PERSONAL = [
   ['community_profiles', 'user_id'],
   ['community_role_stats', 'user_id'],
   ['community_places', 'owner_user_id'],
+  ['story_marks', 'user_id'],
+  ['stories', 'user_id'],
   ['post_reactions', 'user_id'],
   ['post_comments', 'user_id'],
   ['posts', 'user_id'],
@@ -53,8 +56,8 @@ export const deletedAccount = (id) => ({
 export function createAccountStore({ pool }) {
   return {
     /**
-     * Wipes an account. Returns the storage paths of its profile photos and covers, which
-     * the caller removes.
+     * Wipes an account. Returns the storage paths of its profile photos, covers and
+     * stories, which the caller removes.
      */
     async deleteAccount(userId, timestamp) {
       const client = await pool.connect();
@@ -71,7 +74,7 @@ export function createAccountStore({ pool }) {
           }
         }
         const photos = await client.query(
-          `DELETE FROM pictures WHERE owner_user_id = $1 AND kind IN ('avatar', 'cover') RETURNING path`,
+          `DELETE FROM pictures WHERE owner_user_id = $1 AND kind IN ('avatar', 'cover', 'story') RETURNING path`,
           [userId],
         );
         const left = deletedAccount(userId);

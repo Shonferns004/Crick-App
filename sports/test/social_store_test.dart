@@ -73,7 +73,6 @@ void main() {
     final posts = await store.posts(kind: 'looking');
     expect(posts.single.id, 'p1');
     expect(posts.single.kind, PostKind.looking);
-    expect(posts.single.tag, LookingTag.umpire);
     expect(posts.single.likes, 4);
     expect(posts.single.commentCount, 2);
 
@@ -96,6 +95,11 @@ void main() {
     fail = true;
     final cached = await store.posts();
     expect(cached.single.id, 'p1');
+    // A post that did not get through is not lost silently.
+    await expectLater(
+      store.add(const SocialPost(id: 'l2', kind: PostKind.community, author: 'A', title: 'T', body: 'B')),
+      throwsA(anything),
+    );
     // Offline like falls back to local storage without throwing.
     await store.like('p1');
   });
