@@ -4,6 +4,7 @@ import { many, newId, now, one, pool, q } from './db.js';
 import { requireAdmin, requireAuth } from './auth.js';
 import { weightsFromEnv } from './discovery/scoring_weights.js';
 import { scoreCandidate } from './discovery/scorer.js';
+import { createTeamStore } from './v1/teamStore.js';
 
 export const discoveryApi = Router();
 
@@ -31,6 +32,9 @@ const EVENT_TYPES = new Set([
 const cache = new Map();
 const CACHE_TTL = 60_000;
 const WEIGHTS = weightsFromEnv();
+
+/** Which squad players an account is. */
+const players = createTeamStore({ many, one, q });
 
 const h = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -103,6 +107,7 @@ const publicUser = (row, extra = {}) => ({
   username: row.username || `user_${row.id}`,
   name: row.name,
   avatarUrl: row.avatar_url || '',
+  coverUrl: row.cover_url || '',
   bio: row.bio || '',
   city: row.city || '',
   accountType: row.account_type || 'player',
@@ -122,7 +127,7 @@ async function loadViewer(viewerId) {
   const [user, profile, teamRows, interestRows, tournamentRows, groupRows, followingRows, followerRows, settings] =
     await Promise.all([
       one(
-        'SELECT id, username, name, email, city, bio, avatar_url, account_type FROM users WHERE id = $1 AND deleted_at IS NULL',
+        'SELECT id, username, name, email, city, bio, avatar_url, cover_url, account_type FROM users WHERE id = $1 AND deleted_at IS NULL',
         [viewerId],
       ),
       one('SELECT * FROM cricket_profiles WHERE user_id = $1', [viewerId]),
@@ -187,6 +192,7 @@ async function loadViewer(viewerId) {
     city: user.city || '',
     bio: user.bio || '',
     avatarUrl: user.avatar_url || '',
+    coverUrl: user.cover_url || '',
     accountType: user.account_type || 'player',
     role: profile?.playing_role || '',
     battingStyle: profile?.batting_style || '',
@@ -218,7 +224,7 @@ async function loadViewer(viewerId) {
 async function loadCandidateProfiles(ids, viewerId) {
   if (!ids.length) return [];
   const rows = await many(
-    `SELECT u.id, u.username, u.name, u.avatar_url, u.bio, u.city, u.account_type, u.is_private,
+    `SELECT u.id, u.username, u.name, u.avatar_url, u.cover_url, u.bio, u.city, u.account_type, u.is_private,
             cp.playing_role, cp.player_id, COALESCE(cp.team_id, p.team_id) AS team_id, t.name AS team_name,
             COALESCE(fc.n, 0)::int AS follower_count,
             COALESCE(gc.n, 0)::int AS following_count,
@@ -977,6 +983,7 @@ discoveryApi.get(
         username: profile.username,
         name: profile.name,
         avatarUrl: profile.avatarUrl,
+        coverUrl: profile.coverUrl,
         bio: profile.bio,
         city: profile.city,
         accountType: profile.accountType,
@@ -1567,6 +1574,10 @@ discoveryApi.get(
   '/me/cricket-profile',
   h(async (req, res) => {
     const viewer = await loadViewer(req.user.sub);
+    // The linked player first; the same person has one more in each other team.
+    const joined = await players.listPlayerIdsOfUser(viewer.id);
+    const playerIds = [...new Set([viewer.playerId, ...joined.sort()].filter(Boolean))];
+    const galleries = playerIds.length ? await players.listGalleriesOfPlayers(playerIds) : [];
     res.json({
       id: viewer.id,
       username: viewer.username,
@@ -1574,11 +1585,14 @@ discoveryApi.get(
       city: viewer.city,
       bio: viewer.bio,
       avatarUrl: viewer.avatarUrl,
+      coverUrl: viewer.coverUrl,
       accountType: viewer.accountType,
       role: viewer.role,
       battingStyle: viewer.battingStyle,
       bowlingStyle: viewer.bowlingStyle,
       playerId: viewer.playerId,
+      playerIds,
+      galleries: galleries.map((row) => ({ id: row.id, name: row.name || '' })),
       teamId: viewer.teamId,
       followerCount: viewer.followerCount,
       followingCount: viewer.followingCount,
@@ -1610,13 +1624,37 @@ discoveryApi.patch(
     const bio = body.bio === undefined ? user.bio : String(body.bio).trim().slice(0, 280);
     const avatarUrl =
       body.avatarUrl === undefined ? user.avatar_url : String(body.avatarUrl).trim().slice(0, 500);
+    const coverUrl = body.coverUrl === undefined ? user.cover_url : String(body.coverUrl ?? '').trim();
+    if (coverUrl && (coverUrl.length > 500 || !/^https?:\/\//i.test(coverUrl))) {
+      return res.status(400).json({ error: 'The cover must be the web address of a picture.' });
+    }
     const accountType = ['player', 'coach', 'analyst', 'creator'].includes(String(body.accountType))
       ? String(body.accountType)
       : user.account_type;
 
+    // Everything is checked before anything is saved.
+    const playerId = body.playerId ? String(body.playerId) : null;
+    if (playerId) {
+      const player = await one('SELECT id FROM players WHERE id = $1', [playerId]);
+      if (!player) return res.status(400).json({ error: 'unknown player' });
+      const taken = await one(
+        `SELECT user_id FROM cricket_profiles WHERE player_id = $1 AND user_id <> $2
+         UNION ALL
+         SELECT user_id FROM team_memberships WHERE player_id = $1 AND user_id <> $2 AND state = 'active'
+         LIMIT 1`,
+        [playerId, req.user.sub],
+      );
+      if (taken) return res.status(409).json({ error: 'This player is linked to another account already.' });
+    }
+    const teamId = body.teamId ? String(body.teamId) : null;
+    if (teamId) {
+      const team = await one('SELECT id FROM teams WHERE id = $1', [teamId]);
+      if (!team) return res.status(400).json({ error: 'unknown team' });
+    }
+
     await q(
-      `UPDATE users SET name=$1, city=$2, bio=$3, avatar_url=$4, account_type=$5 WHERE id=$6`,
-      [name, city, bio, avatarUrl, accountType, req.user.sub],
+      `UPDATE users SET name=$1, city=$2, bio=$3, avatar_url=$4, account_type=$5, cover_url=$6 WHERE id=$7`,
+      [name, city, bio, avatarUrl, accountType, coverUrl, req.user.sub],
     );
 
     const role = body.playingRole === undefined ? undefined : String(body.playingRole).trim().slice(0, 40);
@@ -1646,16 +1684,6 @@ discoveryApi.patch(
     }
 
     if (body.playerId !== undefined) {
-      const playerId = body.playerId ? String(body.playerId) : null;
-      if (playerId) {
-        const player = await one('SELECT id FROM players WHERE id = $1', [playerId]);
-        if (!player) return res.status(400).json({ error: 'unknown player' });
-        const taken = await one(
-          'SELECT user_id FROM cricket_profiles WHERE player_id = $1 AND user_id <> $2',
-          [playerId, req.user.sub],
-        );
-        if (taken) return res.status(409).json({ error: 'player already linked' });
-      }
       await q(
         `INSERT INTO cricket_profiles (user_id, player_id, updated_at)
          VALUES ($1,$2,$3)
@@ -1665,11 +1693,6 @@ discoveryApi.patch(
     }
 
     if (body.teamId !== undefined) {
-      const teamId = body.teamId ? String(body.teamId) : null;
-      if (teamId) {
-        const team = await one('SELECT id FROM teams WHERE id = $1', [teamId]);
-        if (!team) return res.status(400).json({ error: 'unknown team' });
-      }
       await q(
         `INSERT INTO cricket_profiles (user_id, team_id, updated_at)
          VALUES ($1,$2,$3)

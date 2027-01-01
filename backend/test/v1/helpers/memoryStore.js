@@ -326,11 +326,11 @@ export function createMemoryStore() {
     async deleteAccount(id, timestamp) {
       const user = state.users.find((u) => u.id === id);
       Object.assign(user, deletedAccount(id), {
-        password_hash: '!', phone_e164: null, phone_verified_at: null, avatar_url: '', bio: '', city: '', is_private: 1,
+        password_hash: '!', phone_e164: null, phone_verified_at: null, avatar_url: '', cover_url: '', bio: '', city: '', is_private: 1,
         deleted_at: timestamp,
       });
       state.sessions = state.sessions.filter((s) => s.user_id !== id);
-      const photos = state.pictures.filter((p) => p.owner_user_id === id && p.kind === 'avatar').map((p) => p.path);
+      const photos = state.pictures.filter((p) => p.owner_user_id === id && ['avatar', 'cover'].includes(p.kind)).map((p) => p.path);
       state.pictures = state.pictures.filter((p) => !photos.includes(p.path));
       return photos;
     },

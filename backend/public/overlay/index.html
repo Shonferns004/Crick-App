@@ -100,44 +100,18 @@
       </div>
     </div>
 
-    <!-- FOUR / SIX / OUT, broadcast style, shown once when such a ball is scored -->
+    <!-- FOUR / SIX / WICKET: a slim strip above the score, shown once when such a ball is scored -->
     <div id="eventFx" class="fx hidden" aria-live="polite">
-      <div class="fx-flash"></div>
-      <div class="fx-vignette"></div>
-      <div class="fx-stage" id="fxStage">
-        <div class="fx-rays"></div>
-        <div class="fx-lines"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <div class="fx-ring r1"></div>
-        <div class="fx-ring r2"></div>
-        <div class="fx-ring r3"></div>
-        <div class="fx-slab a"></div>
-        <div class="fx-slab b"></div>
-        <div class="fx-sparks" id="fxSparks"></div>
-        <svg class="fx-stumps" viewBox="0 0 220 260" aria-hidden="true">
-          <g class="st st1"><rect x="40" y="40" width="22" height="210" rx="8" /></g>
-          <g class="st st2"><rect x="99" y="40" width="22" height="210" rx="8" /></g>
-          <g class="st st3"><rect x="158" y="40" width="22" height="210" rx="8" /></g>
-          <rect class="bail bl" x="44" y="26" width="72" height="12" rx="6" />
-          <rect class="bail br" x="104" y="26" width="72" height="12" rx="6" />
-        </svg>
-        <div class="fx-word-wrap">
-          <div class="fx-ghost" id="fxGhost">6</div>
-          <div class="fx-word" id="fxWord" data-text="SIX">SIX</div>
-          <div class="fx-glitch g1" id="fxGlitch1">OUT</div>
-          <div class="fx-glitch g2" id="fxGlitch2">OUT</div>
-        </div>
-        <div class="fx-card" id="fxCard">
-          <div class="fx-crest" id="fxCrest">CAP</div>
-          <div class="fx-card-body">
-            <div class="fx-kicker" id="fxKicker">Maximum</div>
-            <div class="fx-name" id="fxName">Player</div>
-            <div class="fx-line" id="fxLine"></div>
-          </div>
-          <div class="fx-stat">
-            <b id="fxStat">1</b>
-            <span id="fxStatLabel">Sixes</span>
-          </div>
-        </div>
+      <i class="fx-stripe"></i>
+      <i class="fx-stripe two"></i>
+      <div class="fx-word" id="fxWord">SIX</div>
+      <div class="fx-plate">
+        <div class="fx-name"><span id="fxName">Player</span></div>
+        <div class="fx-line"><span id="fxLine"></span></div>
+      </div>
+      <div class="fx-stat">
+        <b id="fxStat">1</b>
+        <span id="fxStatLabel">Sixes</span>
       </div>
     </div>
 

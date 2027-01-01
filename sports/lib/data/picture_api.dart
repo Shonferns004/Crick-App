@@ -7,7 +7,7 @@ import 'api_client.dart';
 import 'gallery_api.dart';
 import 'photo_files.dart';
 
-enum PictureKind { banner, logo, avatar }
+enum PictureKind { banner, logo, avatar, cover }
 
 /// A ready-made banner or logo that anybody may use.
 class Design {
@@ -18,13 +18,13 @@ class Design {
   final String url;
 }
 
-/// Banners and logos of tournaments and teams, and profile photos.
+/// Banners and logos of tournaments and teams, profile photos and covers.
 class PictureApi {
   const PictureApi();
 
   Future<List<Design>> designs(PictureKind kind) async {
     final json = await ApiClient().v1('GET', '/designs');
-    final items = json[kind == PictureKind.banner ? 'banners' : 'logos'];
+    final items = json[kind == PictureKind.logo ? 'logos' : 'banners'];
     return [
       if (items is List)
         for (final item in items)

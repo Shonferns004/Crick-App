@@ -312,6 +312,40 @@ void main() {
     expect(repo.hasUnsaved('m1'), isFalse);
   });
 
+  test('a save that hangs shows its ball over a new connection', () async {
+    MatchApi.previewsInTests = true;
+    MatchApi.slowSave = const Duration(milliseconds: 60);
+    addTearDown(() {
+      MatchApi.previewsInTests = false;
+      MatchApi.slowSave = const Duration(seconds: 3);
+    });
+    final server = _Server()..hold = Completer<void>();
+    final repo = CricketRepository(client: server);
+    await repo.refresh();
+    await repo.addEvent(_nextBall);
+    final saving = MatchApi(repo).push('m1');
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(server.previews, isEmpty, reason: 'a quick save needs no preview');
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(server.previews, hasLength(1));
+    expect((server.previews.single['events'] as List).length, 2);
+    server.hold!.complete();
+    await saving;
+    expect(server.saves, hasLength(1));
+  });
+
+  test('after a short gap in the network the ball goes out by itself', () async {
+    final server = _Server()..save = SaveResult.offline;
+    final repo = CricketRepository(client: server);
+    await repo.refresh();
+    await repo.addEvent(_nextBall);
+    await MatchApi(repo).push('m1');
+    expect(repo.hasUnsaved('m1'), isTrue);
+    server.save = SaveResult.saved;
+    await Future<void>.delayed(const Duration(milliseconds: 2300));
+    expect(repo.hasUnsaved('m1'), isFalse, reason: 'sent again after two seconds');
+  });
+
   test('balls of one account wait for that account', () async {
     var account = 'demo';
     CricketRepository.account = () => account;

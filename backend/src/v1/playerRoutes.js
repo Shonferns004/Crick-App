@@ -45,8 +45,9 @@ export function registerPlayerRoutes(router, { store, views, messages, requireAu
       ]);
       const shown = account?.visible ? account : null;
       const playerIds = [...new Set([player.id, ...(shown ? await store.listPlayerIdsOfUser(shown.id) : [])])];
-      const [badges, seen, conversationId] = await Promise.all([
+      const [badges, galleries, seen, conversationId] = await Promise.all([
         store.listBadgesOfPlayers(playerIds),
+        store.listGalleriesOfPlayers(playerIds),
         store.countViews('player', player.id),
         shown && viewer && shown.id !== viewer ? store.conversationAbout('player', viewer, shown.id) : null,
       ]);
@@ -69,6 +70,7 @@ export function registerPlayerRoutes(router, { store, views, messages, requireAu
           matchId: row.match_id || '',
           earnedAt: Number(row.earned_at || 0),
         })),
+        galleries: galleries.map((row) => ({ id: row.id, name: row.name || '' })),
         views: seen,
         user: shown && {
           id: shown.id,
@@ -76,6 +78,7 @@ export function registerPlayerRoutes(router, { store, views, messages, requireAu
           username: shown.username || '',
           city: shown.city || '',
           avatarUrl: shown.avatar_url || '',
+          coverUrl: shown.cover_url || '',
           playingRole: shown.playing_role || '',
           battingStyle: shown.batting_style || '',
           bowlingStyle: shown.bowling_style || '',

@@ -4,7 +4,7 @@ import { many, newId, newMatchId, now, one, pool, q } from './db.js';
 import { sideDb } from './sideDb.js';
 import { requireAdmin, requireAuth, signUser, ADMIN_KEY, verifyDeviceToken, verifyUserToken } from './auth.js';
 import { computeInnings, countsAsWicket, isBowlersWicket, wicketsForAllOut } from './score.js';
-import { buildOverlayStats } from './overlaystats.js';
+import { buildInningsCard, buildOverlayStats, scoreRevision } from './overlaystats.js';
 import { endInnings, scoreBall, undoBall } from './manual_scoring.js';
 import { packageApi } from './packages.js';
 import { discoveryApi, ensureUsername } from './discovery.js';
@@ -394,13 +394,29 @@ const matchPeople = (match, db) =>
     [match.id, [match.team_a_id, match.team_b_id]],
   );
 
+/**
+ * Team logos for the overlays, by team id. The phone does not send them with
+ * a score, and the score must not wait for the database, so they are kept here.
+ */
+const teamLogos = new Map();
+const logoOf = (id) => (teamLogos.has(id) ? { logo: teamLogos.get(id) } : {});
+
+async function learnLogos(ids) {
+  const unknown = ids.filter((id) => id && !teamLogos.has(id));
+  if (!unknown.length) return;
+  if (teamLogos.size > 2000) teamLogos.clear();
+  for (const row of await sideDb.many('SELECT id, logo_url FROM teams WHERE id = ANY($1::text[])', [unknown])) {
+    teamLogos.set(row.id, row.logo_url || '');
+  }
+}
+
 /** Build the overlay payload straight from the app's snapshot, before DB I/O. */
 function snapshotView({ match, teams = [], players = [], innings = [], events = [], matchPlayers = [] }) {
   const current = innings.at(-1);
   if (!current) return null;
   const names = new Map(players.map((p) => [p.id, p.name]));
-  const rows = events
-    .filter((e) => e.inningsId === current.id)
+  const ballsOf = (one) => events
+    .filter((e) => e.inningsId === one.id)
     .sort((a, b) => Number(a.seq) - Number(b.seq))
     .map((e) => ({
       ...e,
@@ -414,6 +430,9 @@ function snapshotView({ match, teams = [], players = [], innings = [], events = 
       non_striker_id: e.nonStrikerId,
       bowler_id: e.bowlerId,
     }));
+  const rows = ballsOf(current);
+  const first = innings.length > 1 ? innings[0] : null;
+  const firstRows = first ? ballsOf(first) : [];
   const battingOrder = matchPlayers
     .filter((p) => p.teamId === current.battingTeamId)
     .sort((a, b) => Number(a.battingOrder ?? 0) - Number(b.battingOrder ?? 0))
@@ -448,15 +467,17 @@ function snapshotView({ match, teams = [], players = [], innings = [], events = 
     matchPlayers.map((p) => ({ team_id: p.teamId, player_id: p.playerId })),
     players.map((p) => ({ id: p.id, name: p.name, team_id: p.teamId })),
   );
-  return {
+  if (firstRows.length) extra.comparison.first = firstComparison(firstRows, match.overs, first.target, teamNameIn(teamRows, first.battingTeamId));
+  extra.comparison.second.teamName = teamNameIn(teamRows, current.battingTeamId);
+  return withCards({
     matchId: match.id,
     status: match.status,
     overs: Number(match.overs ?? 20),
     venue: match.venue ?? '',
     overlaySlug: match.overlaySlug ?? '',
     overlayName: match.overlayName ?? '',
-    teamA: { id: a.id, name: a.name, shortName: a.shortName, color: a.color },
-    teamB: { id: b.id, name: b.name, shortName: b.shortName, color: b.color },
+    teamA: { id: a.id, name: a.name, shortName: a.shortName, color: a.color, ...logoOf(a.id) },
+    teamB: { id: b.id, name: b.name, shortName: b.shortName, color: b.color, ...logoOf(b.id) },
     battingTeamId: current.battingTeamId,
     inningsNumber: current.number,
     target: current.target ?? null,
@@ -469,7 +490,29 @@ function snapshotView({ match, teams = [], players = [], innings = [], events = 
     sixes: bar.sixes,
     lastBall: bar.lastBall,
     ...extra,
+  }, names, [[first, firstRows], [current, rows]]);
+}
+
+const teamNameIn = (teams, id) => teams.find((team) => team?.id === id)?.name ?? '';
+
+/** The first innings, next to the one being played now. */
+function firstComparison(events, overs, target, teamName) {
+  const card = buildInningsCard(events, () => '');
+  return {
+    ...computeInnings(events, Number(overs ?? 20), target ?? null),
+    boundaries: card ? card.fours + card.sixes : 0,
+    extras: card?.extras ?? 0,
+    teamName,
   };
+}
+
+/** Adds both innings as scorecards, and the name of this exact score. */
+function withCards(view, names, innings) {
+  const cards = innings
+    .filter(([one]) => one)
+    .map(([one, events]) => buildInningsCard(events, (id) => names.get(id) ?? 'Player', one))
+    .filter(Boolean);
+  return { ...view, cards, revision: scoreRevision(view) };
 }
 
 /** Extra aggregates used by the app and imported overlays (scorecard, charts, squads). */
@@ -507,12 +550,15 @@ function extraMatchData(match, events, current, teams, names, matchPlayers = [],
     const isNoBall = e.extra_type === 'noBall';
     const batRuns = e.extra_type === 'none' || isNoBall ? Number(e.runs_bat || 0) : 0;
     const total = batRuns + Number(e.extra_runs || 0);
-    if (e.extra_type === 'wide') { extras.wides += 1 + Number(e.extra_runs || 0); extras.total += 1 + Number(e.extra_runs || 0); }
-    else if (isNoBall) { extras.noBalls += 1; extras.total += total; }
-    else if (e.extra_type === 'bye') { extras.byes += Number(e.extra_runs || 0); extras.total += total; }
-    else if (e.extra_type === 'legBye') { extras.legByes += Number(e.extra_runs || 0); extras.total += total; }
-    else if (e.extra_type === 'penalty') { extras.penalty += Number(e.extra_runs || 0); extras.total += total; }
-    else extras.total += total;
+    // A wide or a no-ball is saved with its one-run penalty in extra_runs.
+    // Runs off the bat are never extras.
+    const extraRuns = Number(e.extra_runs || 0);
+    if (isWide) extras.wides += extraRuns;
+    else if (isNoBall) extras.noBalls += extraRuns;
+    else if (e.extra_type === 'bye') extras.byes += extraRuns;
+    else if (e.extra_type === 'legBye') extras.legByes += extraRuns;
+    else if (e.extra_type === 'penalty') extras.penalty += extraRuns;
+    extras.total += extraRuns;
 
     if (e.extra_type !== 'penalty') runs += total;
     if (!isWide && !isNoBall) legal += 1;
@@ -639,6 +685,9 @@ function extraMatchData(match, events, current, teams, names, matchPlayers = [],
   );
   powerplay.overs = Math.min(6, powerplayOvers.length);
   powerplay.runRate = powerplay.overs ? Number((powerplay.runs / powerplay.overs).toFixed(2)) : 0;
+  // Only when the scorer set a powerplay for this match.
+  const powerplayLimit = Number(match.power_play ?? match.powerPlay ?? 0) || 0;
+  powerplay.active = powerplayLimit > 0 && legal < powerplayLimit * 6;
 
   const boundaries = battingRows.reduce((n, b) => n + b.fours + b.sixes, 0);
   const bestBatter = [...battingRows].sort((a, b) => b.runs - a.runs)[0] ?? null;
@@ -812,7 +861,7 @@ async function liveView(match, db = { many }) {
       [current.id, ...(first ? [first.id] : [])],
     ]),
     matchPeople(match, db),
-    db.many('SELECT id, name, short_name AS "shortName", color FROM teams WHERE id = ANY($1::text[])', [
+    db.many('SELECT id, name, short_name AS "shortName", color, logo_url AS logo FROM teams WHERE id = ANY($1::text[])', [
       [match.team_a_id, match.team_b_id],
     ]),
     db.many('SELECT * FROM match_players WHERE match_id = $1 ORDER BY batting_order', [match.id]),
@@ -820,6 +869,7 @@ async function liveView(match, db = { many }) {
   const events = balls.filter((e) => e.innings_id === current.id);
   const firstEvents = first ? balls.filter((e) => e.innings_id === first.id) : [];
   const [teamA, teamB] = [match.team_a_id, match.team_b_id].map((id) => teams.find((t) => t.id === id) ?? null);
+  for (const team of teams) teamLogos.set(team.id, team.logo || '');
   const names = new Map(people.map((p) => [p.id, p.name]));
   const allPlayers = people.filter((p) => p.team_id === match.team_a_id || p.team_id === match.team_b_id);
   const teamName = (id) => [teamA, teamB].find((team) => team?.id === id)?.name ?? '';
@@ -836,26 +886,10 @@ async function liveView(match, db = { many }) {
   );
   const extra = extraMatchData(match, events, current, [teamA, teamB], names, matchPlayers, allPlayers);
 
-  if (first) {
-    const firstScore = computeInnings(firstEvents, match.overs, first.target);
-    let boundaries = 0;
-    let extrasTotal = 0;
-    for (const e of firstEvents) {
-      const bat = e.extra_type === 'none' || e.extra_type === 'noBall' ? Number(e.runs_bat || 0) : 0;
-      if (bat === 4 || bat === 6) boundaries += 1;
-      if (e.extra_type === 'wide') extrasTotal += 1 + Number(e.extra_runs || 0);
-      else extrasTotal += Number(e.extra_runs || 0);
-    }
-    extra.comparison.first = {
-      ...firstScore,
-      boundaries,
-      extras: extrasTotal,
-      teamName: teamName(first.batting_team_id),
-    };
-  }
+  if (first) extra.comparison.first = firstComparison(firstEvents, match.overs, first.target, teamName(first.batting_team_id));
   extra.comparison.second.teamName = teamName(current.batting_team_id);
 
-  return {
+  return withCards({
     matchId: match.id,
     status: match.status,
     overs: match.overs,
@@ -876,7 +910,7 @@ async function liveView(match, db = { many }) {
     sixes: bar.sixes,
     lastBall: bar.lastBall,
     ...extra,
-  };
+  }, names, [[first, firstEvents], [current, events]]);
 }
 
 /* -------------------------------------------------------------------- health */
@@ -1590,6 +1624,9 @@ api.post('/matches', requireAuth, h(async (req, res) => {
 
 /* Server-sent events: the live strip can subscribe instead of polling. */
 const streams = new Map();
+const BEAT_MS = 5000;
+/** The newest score sent to the open streams of a match (see scoreRevision). */
+const newestRevision = new Map();
 
 api.get('/matches/:id/stream', h(async (req, res) => {
   // A match that just had a ball needs no database read to be known.
@@ -1606,6 +1643,8 @@ api.get('/matches/:id/stream', h(async (req, res) => {
     'X-Accel-Buffering': 'no',
   });
   res.flushHeaders?.();
+  // A dropped stream is opened again after one second.
+  res.write('retry: 1000\n\n');
 
   // Listen for balls first, then read the score: a ball scored while the
   // score is being read is not missed.
@@ -1613,14 +1652,26 @@ api.get('/matches/:id/stream', h(async (req, res) => {
   set.add(res);
   streams.set(match.id, set);
 
-  const timer = setInterval(() => res.write(': ping\n\n'), 20000);
+  // Says every few seconds that the stream is alive and which score is the
+  // newest: an overlay that hears nothing opens a new stream, and one that
+  // missed a ball asks for the score.
+  const timer = setInterval(() => {
+    res.write(`event: beat\ndata: ${JSON.stringify({ revision: newestRevision.get(match.id) ?? null })}\n\n`);
+  }, BEAT_MS);
   req.on('close', () => {
     clearInterval(timer);
     set.delete(res);
+    if (!set.size && streams.get(match.id) === set) {
+      streams.delete(match.id);
+      newestRevision.delete(match.id);
+    }
   });
 
   try {
     const hello = known ?? (await viewerView(match));
+    // Ready for the next ball; the score itself does not wait for a picture.
+    learnLogos([hello?.teamA?.id, hello?.teamB?.id]).catch((err) => console.warn('[logos]', err.message));
+    if (hello?.revision && !newestRevision.has(match.id) && set.size) newestRevision.set(match.id, hello.revision);
     if (!res.writableEnded) res.write(`event: hello\ndata: ${JSON.stringify(hello)}\n\n`);
   } catch (err) {
     // The stream is open already; the next ball brings the score.
@@ -1642,6 +1693,7 @@ function broadcast(matchId, payload, event = 'ball') {
   }
   const set = streams.get(matchId);
   if (!set) return;
+  if (event === 'ball' && payload?.revision) newestRevision.set(String(matchId), payload.revision);
   const body = payload == null ? 'null' : JSON.stringify(payload);
   for (const res of set) res.write(`event: ${event}\ndata: ${body}\n\n`);
 }

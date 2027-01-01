@@ -66,7 +66,7 @@ const overlayPictures = <LivePicture>[
   (asset: 'assets/live/overlay-score.webp', label: 'Score bar and ticker'),
   (asset: 'assets/live/overlay-six.webp', label: 'SIX'),
   (asset: 'assets/live/overlay-four.webp', label: 'FOUR'),
-  (asset: 'assets/live/overlay-out.webp', label: 'OUT'),
+  (asset: 'assets/live/overlay-out.webp', label: 'WICKET'),
 ];
 
 /// Pictures that move on by themselves, in the frame of a phone.

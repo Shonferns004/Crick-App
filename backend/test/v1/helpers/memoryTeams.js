@@ -29,10 +29,18 @@ export function memoryTeams(state) {
     async findPlayerAccount(playerId, viewer = null) {
       const p = state.players.find((x) => x.id === playerId);
       const u = p && user(linkOf(p)?.user_id);
-      return u ? clone({ id: u.id, name: u.name, username: u.username, city: u.city, avatar_url: u.avatar_url, visible: mayShow(u, viewer, p.team_id) }) : null;
+      return u ? clone({ id: u.id, name: u.name, username: u.username, city: u.city, avatar_url: u.avatar_url, cover_url: u.cover_url, visible: mayShow(u, viewer, p.team_id) }) : null;
     },
     async listPlayerIdsOfUser(userId) {
       return state.teamMemberships.filter((m) => m.user_id === userId && m.player_id && active(m)).map((m) => m.player_id);
+    },
+    async listGalleriesOfPlayers(playerIds) {
+      const played = state.matches.filter((m) => state.matchPlayers.some((p) => p.match_id === m.id && playerIds.includes(p.player_id)));
+      const ids = played.map((m) => m.tournament_id ?? state.fixtures?.find((f) => f.match_id === m.id)?.tournament_id);
+      return state.tournaments
+        .filter((t) => ids.includes(t.id) && t.state !== 'draft' && state.media.some((m) => m.tournament_id === t.id && m.status === 'ready'))
+        .slice(0, 6)
+        .map((t) => ({ id: t.id, name: t.name }));
     },
     async listBadgesOfPlayers() {
       return [];

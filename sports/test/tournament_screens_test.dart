@@ -157,4 +157,29 @@ void main() {
       expect(tester.takeException(), isNull, reason: '$tab overflowed');
     }
   });
+
+  testWidgets('a tab opened after scrolling begins right below the tabs', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 560);
+    tester.view.padding = const FakeViewPadding(top: 30);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(TournamentDetailScreen(tournament: _tournament)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.drag(
+      find.byType(TournamentDetailScreen),
+      const Offset(0, -900),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final tabs = tester.getRect(find.byType(TabBar).first);
+    expect(tabs.top, 30 + kToolbarHeight);
+    expect(tester.getRect(find.byType(TabBarView).first).top, tabs.bottom);
+    expect(tester.takeException(), isNull);
+  });
 }

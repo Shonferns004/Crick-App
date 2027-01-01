@@ -279,6 +279,26 @@ class CricketCareer {
     bowling: BowlingCareer.empty,
   );
 
+  /// The career behind a cricket profile as the server gives it: of the linked
+  /// player, and of the one the same person has in each other team.
+  static Future<CricketCareer> ofProfile({
+    required CricketRepository repo,
+    required Map<String, dynamic> profile,
+    String userName = '',
+  }) {
+    final linked = profile['playerId']?.toString() ?? '';
+    final all = {
+      if (profile['playerIds'] case final List<dynamic> ids)
+        for (final id in ids) id.toString(),
+    };
+    return build(
+      repo: repo,
+      playerId: linked.isEmpty ? all.firstOrNull : linked,
+      samePerson: all,
+      fallbackName: profile['name']?.toString() ?? userName,
+    );
+  }
+
   /// Replays every innings the linked player appears in.
   ///
   /// The repository already holds the full ball log, so this is the same data

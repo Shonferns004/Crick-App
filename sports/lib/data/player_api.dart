@@ -47,11 +47,22 @@ typedef PlayerUser = ({
   String username,
   String city,
   String avatarUrl,
+  String coverUrl,
   String playingRole,
   String battingStyle,
   String bowlingStyle,
   bool me,
 });
+
+/// A tournament the player had a match in, with photos to see.
+typedef TournamentGallery = ({String id, String name});
+
+List<TournamentGallery> galleriesOf(Object? json) => [
+  if (json is List)
+    for (final item in json)
+      if (item is Map && '${item['id'] ?? ''}'.isNotEmpty)
+        (id: '${item['id']}', name: '${item['name'] ?? ''}'),
+];
 
 /// What is known about one player besides their scorecards.
 class PlayerCard {
@@ -63,6 +74,7 @@ class PlayerCard {
     this.teamCity = '',
     this.playerIds = const {},
     this.badges = const [],
+    this.galleries = const [],
     this.views = 0,
     this.user,
     this.conversationId,
@@ -92,6 +104,7 @@ class PlayerCard {
             if (badge is Map)
               AwardedBadge.fromJson(Map<String, dynamic>.from(badge)),
       ],
+      galleries: galleriesOf(json['galleries']),
       views: (json['views'] as num?)?.toInt() ?? 0,
       user: user == null
           ? null
@@ -101,6 +114,7 @@ class PlayerCard {
               username: of(user, 'username'),
               city: of(user, 'city'),
               avatarUrl: of(user, 'avatarUrl'),
+              coverUrl: of(user, 'coverUrl'),
               playingRole: of(user, 'playingRole'),
               battingStyle: of(user, 'battingStyle'),
               bowlingStyle: of(user, 'bowlingStyle'),
@@ -119,6 +133,7 @@ class PlayerCard {
   /// The same person has one player in each of their teams.
   final Set<String> playerIds;
   final List<AwardedBadge> badges;
+  final List<TournamentGallery> galleries;
   final int views;
   final PlayerUser? user;
 
@@ -135,6 +150,7 @@ class PlayerCard {
     'name': name,
     'username': user?.username ?? '',
     'avatarUrl': avatarUrl,
+    'coverUrl': user?.coverUrl ?? '',
     'city': city,
     'role': user != null && user!.playingRole.isNotEmpty
         ? user!.playingRole
@@ -142,6 +158,7 @@ class PlayerCard {
     'battingStyle': user?.battingStyle ?? '',
     'bowlingStyle': user?.bowlingStyle ?? '',
     'playerId': id,
+    'playerIds': [...playerIds],
   };
 
   /// Follow and message need somebody with an account who is not me.

@@ -131,6 +131,7 @@ class GallerySection extends StatefulWidget {
     required this.tournamentId,
     required this.tournamentName,
     this.organiser = false,
+    this.title = 'Gallery',
   });
 
   final String tournamentId;
@@ -138,6 +139,9 @@ class GallerySection extends StatefulWidget {
 
   /// Runs the tournament, so is told why no photo can be added.
   final bool organiser;
+
+  /// Above the photos.
+  final String title;
 
   @override
   State<GallerySection> createState() => _GallerySectionState();
@@ -179,7 +183,7 @@ class _GallerySectionState extends State<GallerySection> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SectionHeader(
-              title: 'Gallery',
+              title: widget.title,
               action: tiles.isEmpty
                   ? null
                   : TextButton(onPressed: _openAll, child: const Text('See all')),

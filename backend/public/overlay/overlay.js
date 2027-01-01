@@ -10,13 +10,26 @@
   const SHOW_TICKER = params.get('ticker') !== '0';
   const ACCENT = params.get('accent');
   const MATCH_ID = (params.get('match') || '').trim();
-  // FOUR / SIX / OUT on screen; add ?events=0 to the link to turn it off.
+  // FOUR / SIX / WICKET on screen; add ?events=0 to the link to turn it off.
   const SHOW_EVENTS = params.get('events') !== '0';
 
   const $ = (id) => document.getElementById(id);
 
   if (THEME === 'light') document.body.classList.add('theme-light');
-  if (SCALE !== 1) document.documentElement.style.zoom = String(SCALE);
+  // Everything is drawn for a picture 1920 wide and scaled to the size of the
+  // browser source, so a source of 1280 or 800 shows the same picture. A
+  // &scale= in the link sets the size by hand.
+  const stage = $('stage');
+  function fitStage() {
+    const scale = params.has('scale') && SCALE > 0 ? SCALE : window.innerWidth / 1920;
+    stage.style.right = 'auto';
+    stage.style.bottom = 'auto';
+    stage.style.width = `${window.innerWidth / scale}px`;
+    stage.style.height = `${window.innerHeight / scale}px`;
+    stage.style.transform = `scale(${scale})`;
+  }
+  fitStage();
+  window.addEventListener('resize', fitStage);
   if (ACCENT) {
     const accent = ACCENT.startsWith('#') ? ACCENT : `#${ACCENT}`;
     document.documentElement.style.setProperty('--accent', accent);
@@ -34,7 +47,6 @@
   if (TICKER_POS === 'top') tickerEl.classList.add('top');
   if (TICKER_POS === 'above') tickerEl.classList.add('above');
 
-  let last = null;
   let lastMatch = null;
   let tickerSignature = '';
   let lastOverSignature = '';
@@ -53,12 +65,46 @@
     }
   }
 
-  function shade(hex, factor) {
-    const n = parseInt(hex.replace('#', ''), 16);
-    const r = Math.min(255, Math.round(((n >> 16) & 255) * factor));
-    const g = Math.min(255, Math.round(((n >> 8) & 255) * factor));
-    const b = Math.min(255, Math.round((n & 255) * factor));
-    return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`;
+  const rgbOf = (hex) => {
+    const n = parseInt(String(hex).replace('#', '').slice(0, 6), 16) || 0;
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  const farApart = (a, b) => {
+    const [x, y] = [rgbOf(a), rgbOf(b)];
+    return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+  };
+
+  // Both sides with the colour each one has on screen. Two teams in (almost)
+  // the same colour cannot be told apart: the second one gets another.
+  function sides(match) {
+    const a = match.teamA || {};
+    const b = match.teamB || {};
+    const first = teamColor(a);
+    let second = teamColor(b);
+    if (farApart(first, second) < 90) {
+      second = ['#1f6feb', '#e5233a', '#ff8a1c', '#12a150', '#8b3ff2'].find((c) => farApart(first, c) >= 150) || '#1f6feb';
+    }
+    const teamA = { ...a, hex: first };
+    const teamB = { ...b, hex: second };
+    return match.battingTeamId === a.id ? { batting: teamA, bowling: teamB } : { batting: teamB, bowling: teamA };
+  }
+
+  // The team's logo, or its short name.
+  const logos = {};
+  function fillCrest(el, team) {
+    if (team.logo !== undefined && team.id) logos[team.id] = team.logo;
+    const logo = team.logo || (team.id && logos[team.id]) || '';
+    const mark = String(team.shortName || team.name || '—').toUpperCase().slice(0, 5);
+    const wanted = logo ? `logo ${logo}` : mark;
+    if (el.dataset.shows === wanted) return;
+    el.dataset.shows = wanted;
+    el.textContent = logo ? '' : mark;
+    if (!logo) return;
+    const img = document.createElement('img');
+    img.alt = '';
+    img.onerror = () => { el.textContent = mark; };
+    img.src = logo;
+    el.append(img);
   }
 
   function renderBar(match) {
@@ -68,14 +114,11 @@
     }
     if (!match) {
       barEl.classList.add('hidden');
-      last = null;
       return;
     }
     barEl.classList.remove('hidden');
 
-    const batIsA = match.battingTeamId === match.teamA?.id;
-    const batting = (batIsA ? match.teamA : match.teamB) || {};
-    const bowling = (batIsA ? match.teamB : match.teamA) || {};
+    const { batting, bowling } = sides(match);
     const score = match.score || {};
     const batters = Array.isArray(match.batters) ? match.batters : [];
     const bowler = match.bowler || null;
@@ -92,11 +135,14 @@
     const crr = Number(score.runRate ?? (legalBalls ? runs / (legalBalls / 6) : 0));
     const rrr = target && ballsLeft > 0 ? need / (ballsLeft / 6) : 0;
 
-    document.documentElement.style.setProperty('--bat-color', teamColor(batting));
-    document.documentElement.style.setProperty('--bowl-color', teamColor(bowling));
+    const root = document.documentElement.style;
+    root.setProperty('--bat-color', batting.hex);
+    root.setProperty('--bowl-color', bowling.hex);
+    root.setProperty('--bat-ink', inkOn(batting.hex));
+    root.setProperty('--bowl-ink', inkOn(bowling.hex));
 
-    $('batCrest').textContent = String(batting.shortName || batting.name || '—').toUpperCase().slice(0, 5);
-    $('bowlCrest').textContent = String(bowling.shortName || bowling.name || '—').toUpperCase().slice(0, 5);
+    fillCrest($('batCrest'), batting);
+    fillCrest($('bowlCrest'), bowling);
     $('batName').textContent = batting.name || batting.shortName || '—';
     $('bowlName').textContent = bowling.name || bowling.shortName || '—';
 
@@ -154,27 +200,6 @@
         .join('');
     }
 
-    if (last) {
-      if (runs !== last.runs) {
-        const el = $('batScore');
-        el.classList.remove('pop');
-        void el.offsetWidth;
-        el.classList.add('pop');
-      }
-      if (wickets > last.wickets) {
-        barEl.classList.remove('flash-wicket');
-        void barEl.offsetWidth;
-        barEl.classList.add('flash-wicket');
-        setTimeout(() => barEl.classList.remove('flash-wicket'), 900);
-      }
-      if (runs - last.runs >= 4) {
-        barEl.classList.remove('flash-boundary');
-        void barEl.offsetWidth;
-        barEl.classList.add('flash-boundary');
-        setTimeout(() => barEl.classList.remove('flash-boundary'), 900);
-      }
-    }
-    last = { runs, wickets };
   }
 
   const LABEL = { score: 'SCORE', promo: 'OFFER', news: 'NEWS' };
@@ -190,21 +215,26 @@
     }
     tickerEl.classList.remove('hidden');
 
-    const signature = JSON.stringify(items.map((i) => [i.id, i.text, i.kind]));
-    if (signature === tickerSignature) return;
+    // A new score only changes words: the line keeps moving where it is.
+    const signature = JSON.stringify(items.map((i) => [i.id, i.kind === 'score' ? '' : i.text, i.kind]));
+    if (signature === tickerSignature) {
+      items.filter((i) => i.kind === 'score' && i.id !== `live:${lastMatch?.matchId}`).forEach((i) => setTickerText(i.id, i.text));
+      return;
+    }
     tickerSignature = signature;
 
     const one = items
       .map(
         (item) =>
-          `<span class="tk ${esc(item.kind)}"><span class="tk-badge">${LABEL[item.kind] || 'NEWS'}</span>${esc(
+          `<span class="tk ${esc(item.kind)}"><span class="tk-badge">${LABEL[item.kind] || 'NEWS'}</span><span data-item="${esc(item.id)}">${esc(
             item.text,
-          )}</span><span class="tk-sep">◆</span>`,
+          )}</span></span><span class="tk-sep">◆</span>`,
       )
       .join('');
 
     const track = $('track');
     track.innerHTML = one + one;
+    tickerScore(lastMatch);
     track.style.animation = 'none';
     void track.offsetWidth;
 
@@ -215,23 +245,41 @@
     });
   }
 
+  function setTickerText(id, text) {
+    for (const el of $('track').querySelectorAll('[data-item]')) {
+      if (el.dataset.item === id && el.textContent !== text) el.textContent = text;
+    }
+  }
+
+  /** The ticker names the same score as the bar, in the words of /api/tickers. */
+  function tickerScore(match) {
+    if (!match?.score) return;
+    const short = (team) => String(team?.shortName || team?.name || '—').toUpperCase();
+    const [batting, bowling] = match.battingTeamId === match.teamA?.id ? [match.teamA, match.teamB] : [match.teamB, match.teamA];
+    const { runs = 0, wickets = 0, overs = '0.0', legalBalls = 0 } = match.score;
+    let text = `${short(batting)} ${runs}/${wickets} (${overs}) vs ${short(bowling)}`;
+    const ballsLeft = Number(match.overs || 0) * 6 - legalBalls;
+    if (match.target && ballsLeft > 0) text += ` · need ${Math.max(0, match.target - runs)} off ${ballsLeft}`;
+    setTickerText(`live:${match.matchId}`, text);
+  }
+
   function applyMatch(match) {
     lastMatch = match;
     renderBar(match);
+    tickerScore(match);
     celebrate(match);
   }
 
   const BURST = {
-    four: { word: 'FOUR', ghost: '4', kicker: 'Boundary · 4 runs', stat: 'Fours in innings', len: 3.8 },
-    six: { word: 'SIX', ghost: '6', kicker: 'Maximum · 6 runs', stat: 'Sixes in innings', len: 4.2 },
-    wicket: { word: 'OUT', ghost: 'W', kicker: 'Wicket', stat: 'Fall of wicket', len: 4.8 },
+    four: { word: 'FOUR', stat: 'Fours in innings', len: 4 },
+    six: { word: 'SIX', stat: 'Sixes in innings', len: 4.2 },
+    wicket: { word: 'WICKET', len: 4.6 },
   };
   let ballSeen = null;
   const ballsShown = [];
   let burstTimer = null;
-  let burstHideTimer = null;
 
-  // Shows FOUR, SIX or OUT once for each new ball. The ball that was already
+  // Shows FOUR, SIX or WICKET once for each new ball. The ball that was already
   // on the board when the overlay opened, an undo and a correction are never
   // shown again.
   function celebrate(match) {
@@ -246,7 +294,7 @@
     };
     const before = ballSeen;
     ballSeen = seen;
-    // The ball on screen was undone: take its FOUR / SIX / OUT off at once.
+    // The ball on screen was undone: take its FOUR / SIX / WICKET off at once.
     if (playing && (seen.innings < playing.innings || (seen.innings === playing.innings && seen.number < playing.number))) {
       stopBurst();
     }
@@ -286,33 +334,6 @@
     return 0.299 * r + 0.587 * g + 0.114 * b > 165 ? '#0b0f14' : '#ffffff';
   }
 
-  function sparks(kind) {
-    const box = $('fxSparks');
-    if (!box) return;
-    const palette = {
-      six: ['#ffffff', '#ffe27a', '#ffc21a', '#ff9d00'],
-      four: ['#ffffff', '#9be7ff', '#00b2ff', '#4f7dff'],
-      wicket: ['#ffffff', '#ff8a8a', '#ff2d2d', '#ffd36b'],
-    }[kind];
-    const count = kind === 'six' ? 46 : kind === 'wicket' ? 34 : 28;
-    let html = '';
-    for (let i = 0; i < count; i += 1) {
-      const angle = Math.random() * Math.PI * 2;
-      const reach = (kind === 'four' ? 360 : 460) + Math.random() * 420;
-      // FOUR throws its sparks forward, the way the ball went.
-      const dx = kind === 'four' ? 200 + Math.random() * 760 : Math.cos(angle) * reach;
-      const dy = kind === 'four' ? (Math.random() - 0.5) * 520 : Math.sin(angle) * reach * 0.62;
-      const size = 6 + Math.random() * 14;
-      const shard = kind === 'wicket' && i % 2 === 0;
-      html +=
-        `<i class="${shard ? 'shard' : ''}" style="--dx:${dx.toFixed(0)}px;--dy:${dy.toFixed(0)}px;` +
-        `--rot:${(Math.random() * 720 - 360).toFixed(0)}deg;--s:${size.toFixed(0)}px;` +
-        `--c:${palette[i % palette.length]};--d:${(0.8 + Math.random() * 0.7).toFixed(2)}s;` +
-        `--delay:${(0.12 + Math.random() * 0.18).toFixed(2)}s"></i>`;
-    }
-    box.innerHTML = html;
-  }
-
   function cardText(ball, match) {
     const p = ball.player || {};
     const score = match.score || {};
@@ -322,7 +343,7 @@
         name: p.name || ball.dismissed || ball.batter || '',
         line: [figures, ball.how].filter(Boolean).join('  ·  '),
         stat: `${score.runs ?? 0}/${score.wickets ?? 0}`,
-        statLabel: `Fall of wicket · ${score.overs ?? '0.0'} ov`,
+        statLabel: `Overs ${score.overs ?? '0.0'}`,
       };
     }
     const bits = [`${p.runs ?? 0}* (${p.balls ?? 0})`];
@@ -336,42 +357,54 @@
     };
   }
 
+  // The last word of a name in heavy type.
+  function nameHtml(name) {
+    const words = String(name || '').trim();
+    const at = words.lastIndexOf(' ') + 1;
+    return `${esc(words.slice(0, at))}<b>${esc(words.slice(at))}</b>`;
+  }
+
+  // Makes a line smaller until it fits its box.
+  function shrink(node, room) {
+    node.style.fontSize = '';
+    node.style.display = 'inline-block';
+    const need = node.offsetWidth;
+    if (need > room) node.style.fontSize = `${Math.max(0.5, room / need).toFixed(3)}em`;
+  }
+
+  // Just above whatever stands at the bottom of the picture.
+  function burstBottom() {
+    const tops = [barEl, tickerEl].filter((el) => el.offsetHeight && el.offsetTop > stage.offsetHeight / 2).map((el) => el.offsetTop);
+    return tops.length ? stage.offsetHeight - Math.min(...tops) + 18 : 60;
+  }
+
   function showBurst(ball, match = lastMatch || {}) {
     const el = $('eventFx');
     if (!el) return;
     const text = BURST[ball.kind];
-    const batIsA = match.battingTeamId === match.teamA?.id;
-    const batting = (batIsA ? match.teamA : match.teamB) || {};
-    const bowling = (batIsA ? match.teamB : match.teamA) || {};
-    // FOUR / SIX belong to the batting side, OUT to the bowling side.
-    const side = ball.kind === 'wicket' ? bowling : batting;
-    const teamHex = teamColor(side);
+    const { batting, bowling } = sides(match);
+    // FOUR / SIX belong to the batting side, WICKET to the bowling side.
+    const teamHex = (ball.kind === 'wicket' ? bowling : batting).hex;
     const card = cardText(ball, match);
 
+    clearTimeout(burstTimer);
+    el.classList.remove('play', 'hidden', 'four', 'six', 'wicket');
     el.style.setProperty('--team', teamHex);
+    el.style.setProperty('--team-ink', inkOn(teamHex));
     el.style.setProperty('--fx-len', `${text.len}s`);
+    el.style.setProperty('--fx-bottom', `${burstBottom()}px`);
     $('fxWord').textContent = text.word;
-    $('fxWord').dataset.text = text.word;
-    $('fxGlitch1').textContent = text.word;
-    $('fxGlitch2').textContent = text.word;
-    $('fxGhost').textContent = text.ghost;
-    $('fxKicker').textContent = text.kicker;
-    $('fxName').textContent = card.name;
+    $('fxName').innerHTML = nameHtml(card.name);
     $('fxLine').textContent = card.line;
     $('fxStat').textContent = card.stat;
     $('fxStatLabel').textContent = card.statLabel;
-    const crest = $('fxCrest');
-    crest.textContent = String(side.shortName || side.name || '').toUpperCase().slice(0, 4);
-    crest.style.color = inkOn(teamHex);
-    sparks(ball.kind);
+    shrink($('fxName'), 406);
+    shrink($('fxLine'), 406);
 
-    // Restart every animation, also when two boundaries come back to back.
-    clearTimeout(burstTimer);
-    clearTimeout(burstHideTimer);
-    el.classList.remove('play', 'hidden', 'four', 'six', 'wicket');
+    // Restart the entrance, also when two boundaries come back to back.
     void el.offsetWidth;
     el.classList.add(ball.kind, 'play');
-    burstTimer = setTimeout(stopBurst, text.len * 1000 + 150);
+    burstTimer = setTimeout(stopBurst, text.len * 1000);
   }
 
   function teamColor(team) {
@@ -428,6 +461,39 @@
   let lastAsked = 0;
   let tickerSoon = null;
   let pushedAt = 0;
+  let heardAt = 0;
+  let hasBeats = false;
+  let askedFor = '';
+
+  // The server says every five seconds that the stream is alive. After
+  // thirteen quiet ones the connection is dead, even if the browser has not
+  // noticed: open a new one.
+  function openAgain() {
+    const matchId = liveSourceId;
+    if (!matchId) return;
+    if (liveSource) liveSource.close();
+    liveSource = null;
+    liveSourceId = null;
+    liveOpen = false;
+    subscribeLive(matchId);
+  }
+  if (!PREVIEW) {
+    setInterval(() => {
+      if (hasBeats && Date.now() - heardAt > 13000) openAgain();
+    }, 2000);
+    window.addEventListener('online', openAgain);
+  }
+
+  // The beat names the newest score. Another one on screen means that a ball
+  // was missed: ask for it, once per score.
+  async function catchUp(matchId, revision) {
+    if (!revision || !lastMatch?.revision || revision === lastMatch.revision || askedFor === revision) return;
+    askedFor = revision;
+    const asked = Date.now();
+    const match = await getJSON(`/api/live/${encodeURIComponent(matchId)}`);
+    if (!match) askedFor = '';
+    else if (pushedAt < asked && liveSourceId === matchId) applyMatch(match);
+  }
 
   function subscribeLive(matchId) {
     if (!matchId || liveSourceId === matchId) return;
@@ -438,11 +504,19 @@
     liveSourceId = matchId;
     const es = new EventSource(`/api/matches/${encodeURIComponent(matchId)}/stream`);
     liveSource = es;
+    heardAt = Date.now();
+    es.addEventListener('beat', (ev) => {
+      heardAt = Date.now();
+      hasBeats = true;
+      try { catchUp(matchId, JSON.parse(ev.data).revision); } catch {}
+    });
     es.addEventListener('hello', (ev) => {
+      heardAt = Date.now();
       try { applyMatch(JSON.parse(ev.data)); } catch {}
     });
     es.addEventListener('ball', (ev) => {
       pushedAt = Date.now();
+      heardAt = pushedAt;
       try { applyMatch(JSON.parse(ev.data)); } catch {}
       tickerAfterBall();
     });
@@ -464,7 +538,7 @@
         liveSourceId = null;
         setTimeout(() => {
           if (!liveSource) subscribeLive(matchId);
-        }, 3000);
+        }, 2000);
       }
     };
   }

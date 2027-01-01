@@ -283,6 +283,199 @@ class _CricketerAvatarState extends State<CricketerAvatar>
   }
 }
 
+/// A wide picture in the colours of the avatar [id]: the same rays, over a
+/// ground with stumps, a bat and a ball.
+class CricketerCover extends StatelessWidget {
+  const CricketerCover(this.id, {super.key});
+
+  final String id;
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      size: Size.infinite,
+      painter: _CoverPainter(_looks[id] ?? _looks.values.first),
+    ),
+  );
+}
+
+class _CoverPainter extends CustomPainter {
+  const _CoverPainter(this.look);
+
+  final _Look look;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    // 100 high; as wide as the space is. The scene stands at the right, clear
+    // of the round picture and of the buttons above.
+    final unit = size.height / 100;
+    canvas.scale(unit);
+    final width = size.width / unit;
+    final middle = width * 0.68;
+    final all = Rect.fromLTWH(0, 0, width, 100);
+    final line = CricketerPainter._line;
+    final fill = CricketerPainter._fill;
+    final shade = CricketerPainter._shade;
+    canvas.drawRect(
+      all,
+      Paint()
+        ..shader = RadialGradient(
+          center: Alignment(middle / width * 2 - 1, 0.1),
+          radius: 1.5,
+          colors: [
+            shade(look.back, 0.34),
+            look.back,
+            shade(look.back, -0.24),
+          ],
+          stops: const [0, 0.5, 1],
+        ).createShader(all),
+    );
+    final ray = fill(Colors.white.withValues(alpha: 0.10));
+    for (var i = 0; i < 14; i++) {
+      final from = i * math.pi / 7 + 0.12;
+      Offset at(double angle) => Offset(
+        middle + 2 * width * math.cos(angle),
+        62 + 2 * width * math.sin(angle),
+      );
+      final a = at(from), b = at(from + 0.22);
+      canvas.drawPath(
+        Path()
+          ..moveTo(middle, 62)
+          ..lineTo(a.dx, a.dy)
+          ..lineTo(b.dx, b.dy)
+          ..close(),
+        ray,
+      );
+    }
+
+    // The stand, with people in it, and two floodlights.
+    final stand = shade(look.back, -0.38);
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, 60)
+        ..quadraticBezierTo(width / 2, 68, width, 60)
+        ..lineTo(width, 86)
+        ..lineTo(0, 86)
+        ..close(),
+      fill(stand),
+    );
+    final people = [
+      Colors.white.withValues(alpha: 0.55),
+      look.trim.withValues(alpha: 0.75),
+      shade(look.back, 0.45),
+    ];
+    for (var row = 0; row < 3; row++) {
+      for (var x = 2.0 + row * 1.7; x < width; x += 4.6) {
+        final bow = 4 * x / width * (1 - x / width) * 4;
+        canvas.drawCircle(
+          Offset(x, 65 + row * 5 + bow),
+          1.1,
+          fill(people[(x * 7 + row * 5).floor() % people.length]),
+        );
+      }
+    }
+    for (final x in [width * 0.44, width * 0.95]) {
+      canvas.drawLine(Offset(x, 26), Offset(x, 64), line(stand, 2.2));
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(x, 22), width: 17, height: 11),
+          const Radius.circular(2),
+        ),
+        fill(stand),
+      );
+      for (final (dx, dy) in const [
+        (-5.0, -2.5), (0.0, -2.5), (5.0, -2.5),
+        (-5.0, 2.5), (0.0, 2.5), (5.0, 2.5), //
+      ]) {
+        canvas.drawCircle(
+          Offset(x + dx, 22 + dy),
+          1.7,
+          fill(const Color(0xFFFFF8DC)),
+        );
+      }
+    }
+
+    // Grass and the pitch.
+    canvas.drawRect(
+      Rect.fromLTWH(0, 82, width, 18),
+      fill(const Color(0xFF3F9142)),
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(0, 82, width, 2),
+      fill(Colors.white.withValues(alpha: 0.7)),
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(middle - 26, 88)
+        ..lineTo(middle + 26, 88)
+        ..lineTo(middle + 40, 100)
+        ..lineTo(middle - 40, 100)
+        ..close(),
+      fill(const Color(0xFFD9B27C)),
+    );
+
+    // Stumps with bails.
+    const wood = Color(0xFFF0CB94);
+    const dark = Color(0xFFCF9C5B);
+    for (final dx in const [-9.0, 0.0, 9.0]) {
+      final stump = RRect.fromRectAndRadius(
+        Rect.fromLTWH(middle + dx - 2.2, 40, 4.4, 53),
+        const Radius.circular(2),
+      );
+      canvas.drawRRect(stump, fill(wood));
+      canvas.drawRect(
+        Rect.fromLTWH(middle + dx + 0.6, 42, 1.6, 50),
+        fill(dark),
+      );
+      canvas.drawRect(
+        Rect.fromLTWH(middle + dx - 2.2, 52, 4.4, 5),
+        fill(look.trim),
+      );
+    }
+    canvas.drawLine(
+      Offset(middle - 9, 39),
+      Offset(middle - 1, 39),
+      line(dark, 2.4),
+    );
+    canvas.drawLine(
+      Offset(middle + 1, 39),
+      Offset(middle + 9, 39),
+      line(dark, 2.4),
+    );
+
+    // The avatar's own bat, leaning on them.
+    canvas.save();
+    canvas.translate(middle + 13, 35);
+    canvas.rotate(math.pi - 0.42);
+    canvas.scale(0.44);
+    CricketerPainter._(look, const AlwaysStoppedAnimation(0))
+        ._batShape(canvas);
+    canvas.restore();
+
+    // The ball.
+    final ball = Offset(middle - 27, 89);
+    canvas.drawCircle(ball, 6.4, fill(const Color(0xFFC62828)));
+    canvas.drawCircle(
+      ball.translate(-1.8, -2),
+      1.9,
+      fill(Colors.white.withValues(alpha: 0.35)),
+    );
+    canvas.drawArc(
+      Rect.fromCircle(center: ball.translate(7, 0), radius: 8),
+      math.pi - 0.65,
+      1.3,
+      false,
+      line(Colors.white, 1),
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_CoverPainter old) => old.look != look;
+}
+
 class CricketerPainter extends CustomPainter {
   CricketerPainter._(this.look, this.loop) : super(repaint: loop);
 
@@ -381,6 +574,12 @@ class CricketerPainter extends CustomPainter {
     canvas.save();
     canvas.translate(150, 176);
     canvas.rotate(0.36 + sway * 0.03);
+    _batShape(canvas);
+    canvas.restore();
+  }
+
+  /// Upright, with the end of the handle a little below the origin.
+  void _batShape(Canvas canvas) {
     const wood = Color(0xFFE9BE85);
     final blade = RRect.fromRectAndCorners(
       const Rect.fromLTWH(-14, -146, 28, 104),
@@ -410,7 +609,6 @@ class CricketerPainter extends CustomPainter {
     for (var y = -36.0; y < 2; y += 7) {
       canvas.drawLine(Offset(-5, y), Offset(5, y + 3), grip);
     }
-    canvas.restore();
   }
 
   void _hairBehind(Canvas canvas, double sway) {

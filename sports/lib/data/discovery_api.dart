@@ -24,6 +24,7 @@ class DiscoveryUser {
     required this.username,
     required this.name,
     required this.avatarUrl,
+    this.coverUrl = '',
     required this.bio,
     required this.city,
     required this.accountType,
@@ -52,6 +53,7 @@ class DiscoveryUser {
   final String username;
   final String name;
   final String avatarUrl;
+  final String coverUrl;
   final String bio;
   final String city;
   final String accountType;
@@ -87,6 +89,7 @@ class DiscoveryUser {
     username: username,
     name: name,
     avatarUrl: avatarUrl,
+    coverUrl: coverUrl,
     bio: bio,
     city: city,
     accountType: accountType,
@@ -116,6 +119,7 @@ class DiscoveryUser {
     username: json['username'] as String? ?? '',
     name: json['name'] as String? ?? 'Player',
     avatarUrl: json['avatarUrl'] as String? ?? '',
+    coverUrl: json['coverUrl'] as String? ?? '',
     bio: json['bio'] as String? ?? '',
     city: json['city'] as String? ?? '',
     accountType: json['accountType'] as String? ?? 'player',

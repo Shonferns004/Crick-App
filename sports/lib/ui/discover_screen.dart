@@ -10,6 +10,7 @@ import 'connections_screen.dart';
 import 'discovery_settings_screen.dart';
 import 'groups_screen.dart';
 import 'person_avatar.dart';
+import 'profile_cover.dart';
 import 'share_sheet.dart';
 import 'skeletons.dart';
 import 'theme.dart';
@@ -1167,22 +1168,32 @@ class _DiscoveryProfileScreenState extends State<DiscoveryProfileScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
         children: [
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+            child: SizedBox(
+              height: 140,
+              child: CoverHeader(
+                coverUrl: _user.coverUrl,
+                person: _user.username.isEmpty ? _user.name : _user.username,
+                name: _user.name,
+                avatarUrl: _user.avatarUrl,
+                radius: 34,
+                background: scheme.surfaceContainer,
+              ),
+            ),
+          ),
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             decoration: BoxDecoration(
               color: scheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: const BorderRadius.vertical(
+                bottom: Radius.circular(18),
+              ),
             ),
             child: Column(
               children: [
                 Row(
                   children: [
-                    PersonAvatar(
-                      name: _user.name,
-                      url: _user.avatarUrl,
-                      radius: 34,
-                    ),
-                    const SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildOverlayStats } from '../src/overlaystats.js';
+import { buildInningsCard, buildOverlayStats, scoreRevision } from '../src/overlaystats.js';
 
 const name = (id) => id;
 
@@ -121,4 +121,44 @@ test('a run-out is not the bowler\'s wicket', () => {
   const stats = buildOverlayStats([ball({ is_wicket: 1, wicket_type: 'runOut', dismissed_player_id: 'b' })], name, ['a', 'b', 'c']);
   assert.equal(stats.score.wickets, 1);
   assert.equal(stats.bowler.wickets, 0);
+});
+
+test('an innings as a scorecard: runs, extras, best batters and best bowlers', () => {
+  assert.equal(buildInningsCard([], name), null, 'no card before the first ball');
+  const card = buildInningsCard([
+    ball({ runs_bat: 4 }),
+    ball({ runs_bat: 6 }),
+    ball({ extra_type: 'wide', extra_runs: 1 }),
+    ball({ extra_type: 'noBall', extra_runs: 1, runs_bat: 4 }),
+    ball({ extra_type: 'bye', extra_runs: 4 }),
+    ball({ extra_type: 'penalty', extra_runs: 5 }),
+    ball({ bowler_id: 'y', is_wicket: 1, wicket_type: 'bowled', dismissed_player_id: 'a' }),
+    ball({ bowler_id: 'y', batter_id: 'c', is_wicket: 1, wicket_type: 'runOut', dismissed_player_id: 'b' }),
+  ], name, { number: 2, batting_team_id: 't' });
+  assert.deepEqual(
+    [card.number, card.battingTeamId, card.runs, card.wickets, card.overs, card.fours, card.sixes],
+    [2, 't', 20, 2, '1.0', 2, 1],
+    'byes are not a boundary and penalty runs are not in the total',
+  );
+  assert.equal(card.runRate, 20);
+  assert.deepEqual(card.batting.map((b) => [b.name, b.runs, b.balls, b.out]), [
+    ['a', 14, 6, true], ['b', 0, 0, true], ['c', 0, 1, false],
+  ]);
+  assert.deepEqual(card.bowling.map((b) => [b.name, b.wickets, b.runs, b.overs]), [['y', 1, 0, '0.2'], ['x', 0, 16, '0.4']]);
+});
+
+test('every ball, undo and new innings gives the score another name', () => {
+  const view = { inningsNumber: 1, status: 'live', target: null, score: { runs: 10, wickets: 1, legalBalls: 9 }, lastBall: { id: 'e9', number: 9, kind: 'ball' } };
+  const same = scoreRevision(structuredClone(view));
+  assert.equal(scoreRevision(view), same);
+  const others = [
+    { ...view, lastBall: { id: 'e10', number: 10, kind: 'ball' } },
+    { ...view, lastBall: { id: 'e9b', number: 9, kind: 'ball' } },
+    { ...view, inningsNumber: 2 },
+    { ...view, status: 'completed' },
+    { ...view, target: 160 },
+    { ...view, score: { ...view.score, runs: 11 } },
+  ].map(scoreRevision);
+  assert.equal(new Set([same, ...others]).size, 7);
+  assert.equal(typeof scoreRevision({}), 'string', 'a match without a score has a name too');
 });

@@ -244,6 +244,74 @@ export function buildOverlayStats(events, playerName, battingOrder = []) {
   };
 }
 
+/**
+ * One innings as a scorecard for the full-screen graphics (match summary,
+ * innings break): the best batters and bowlers first. Null before the first ball.
+ */
+export function buildInningsCard(events, playerName, innings = {}, top = 5) {
+  if (!events.length) return null;
+  const batting = new Map();
+  const bowling = new Map();
+  const sum = { runs: 0, wickets: 0, legal: 0, fours: 0, sixes: 0, extras: 0 };
+  const batter = (id) => {
+    if (!batting.has(id)) batting.set(id, { name: playerName(id), runs: 0, balls: 0, fours: 0, sixes: 0, out: false });
+    return batting.get(id);
+  };
+  for (const e of events) {
+    const wide = e.extra_type === 'wide';
+    const noBall = e.extra_type === 'noBall';
+    const bat = e.extra_type === 'none' || noBall ? Number(e.runs_bat || 0) : 0;
+    const extra = Number(e.extra_runs || 0);
+    if (e.extra_type !== 'penalty') sum.runs += bat + extra;
+    sum.extras += extra;
+    if (!wide && !noBall) sum.legal += 1;
+
+    const row = batter(e.batter_id);
+    row.runs += bat;
+    if (!wide) row.balls += 1;
+    if (bat === 4) { row.fours += 1; sum.fours += 1; }
+    if (bat === 6) { row.sixes += 1; sum.sixes += 1; }
+
+    if (!bowling.has(e.bowler_id)) bowling.set(e.bowler_id, { name: playerName(e.bowler_id), balls: 0, runs: 0, wickets: 0 });
+    const bowl = bowling.get(e.bowler_id);
+    if (!wide && !noBall) bowl.balls += 1;
+    if (!['bye', 'legBye', 'penalty'].includes(e.extra_type)) bowl.runs += bat + extra;
+    if (isBowlersWicket(e)) bowl.wickets += 1;
+    if (countsAsWicket(e)) {
+      sum.wickets += 1;
+      batter(e.dismissed_player_id || e.batter_id).out = true;
+    }
+  }
+  const overs = (balls) => `${Math.floor(balls / 6)}.${balls % 6}`;
+  return {
+    number: Number(innings.number ?? 1),
+    battingTeamId: innings.batting_team_id ?? innings.battingTeamId ?? null,
+    runs: sum.runs,
+    wickets: sum.wickets,
+    overs: overs(sum.legal),
+    runRate: sum.legal ? Number((sum.runs / (sum.legal / 6)).toFixed(2)) : 0,
+    fours: sum.fours,
+    sixes: sum.sixes,
+    extras: sum.extras,
+    batting: [...batting.values()].sort((a, b) => b.runs - a.runs || a.balls - b.balls).slice(0, top),
+    bowling: [...bowling.values()]
+      .sort((a, b) => b.wickets - a.wickets || a.runs - b.runs || b.balls - a.balls)
+      .slice(0, top)
+      .map(({ balls, ...row }) => ({ ...row, overs: overs(balls) })),
+  };
+}
+
+/**
+ * Names one exact state of the score. The live stream repeats the newest one
+ * every few seconds, so an overlay that missed a ball notices it and asks.
+ */
+export function scoreRevision(view) {
+  const s = view.score ?? {};
+  const ball = view.lastBall ?? {};
+  return [view.inningsNumber, s.runs, s.wickets, s.legalBalls, ball.number ?? 0, ball.id ?? '', ball.kind ?? '', view.status, view.target ?? '']
+    .join('|');
+}
+
 /** How a batter got out, the way a scorecard writes it: "c Rahul b Chirag". */
 function howOut(ball, playerName) {
   const bowler = ball.bowlerId ? playerName(ball.bowlerId) : '';

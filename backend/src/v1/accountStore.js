@@ -53,7 +53,7 @@ export const deletedAccount = (id) => ({
 export function createAccountStore({ pool }) {
   return {
     /**
-     * Wipes an account. Returns the storage paths of its profile photos, which
+     * Wipes an account. Returns the storage paths of its profile photos and covers, which
      * the caller removes.
      */
     async deleteAccount(userId, timestamp) {
@@ -71,14 +71,14 @@ export function createAccountStore({ pool }) {
           }
         }
         const photos = await client.query(
-          `DELETE FROM pictures WHERE owner_user_id = $1 AND kind = 'avatar' RETURNING path`,
+          `DELETE FROM pictures WHERE owner_user_id = $1 AND kind IN ('avatar', 'cover') RETURNING path`,
           [userId],
         );
         const left = deletedAccount(userId);
         await client.query(
           `UPDATE users
               SET name = $2, email = $3, username = $4, password_hash = '!', phone_e164 = NULL, phone_verified_at = NULL,
-                  avatar_url = '', bio = '', city = '', is_private = 1, deleted_at = $5
+                  avatar_url = '', cover_url = '', bio = '', city = '', is_private = 1, deleted_at = $5
             WHERE id = $1`,
           [userId, left.name, left.email, left.username, timestamp],
         );

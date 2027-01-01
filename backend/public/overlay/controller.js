@@ -27,6 +27,10 @@
   let tickerManuallyHidden = false;
   const behaviorByKey = new Map();
   const durationByKey = new Map();
+  // The output starts transparent; the first score of the match brings the
+  // package in. Both the score and the package may be the first to arrive.
+  let packageReady = false;
+  let scoreSeen = false;
   let replayRequest = null;
   let hasReplayGraphics = false;
 
@@ -298,7 +302,8 @@
     const initial =
       requestedBase === 'ticker' && hasTicker ? 'ticker' : rendererKey;
     baseKey = initial;
-    if (preview) {
+    packageReady = true;
+    if (preview || scoreSeen) {
       showKey(initial, { transient: false });
     } else {
       // OBS starts transparent. The first live match update or graphic cue
@@ -308,17 +313,51 @@
     }
   }
 
+  let stream = null;
+  let heardAt = 0;
+  let hasBeats = false;
+
+  function openAgain() {
+    if (stream) stream.close();
+    subscribe();
+  }
+
+  // The server speaks every five seconds. After thirteen quiet ones the
+  // connection is dead, even if the browser has not noticed: open a new one.
+  function watchStream() {
+    if (!matchId) return;
+    setInterval(function () {
+      if (hasBeats && Date.now() - heardAt > 13000) openAgain();
+    }, 2000);
+    window.addEventListener('online', openAgain);
+  }
+
+  function onScore(event) {
+    heardAt = Date.now();
+    if (scoreSeen) return;
+    try {
+      const view = JSON.parse(event.data);
+      if (!view || !(view.teamA || view.teamB)) return;
+    } catch (_) {
+      return;
+    }
+    scoreSeen = true;
+    if (packageReady && !currentKey) showKey(baseKey, { transient: false });
+  }
+
   function subscribe() {
     if (!matchId) return;
     const source = new EventSource(
       '/api/matches/' + encodeURIComponent(matchId) + '/stream',
     );
-    let liveStarted = false;
-    source.onmessage = function () {
-      if (liveStarted) return;
-      liveStarted = true;
-      if (!currentKey) showKey(rendererKey, { transient: false });
-    };
+    stream = source;
+    heardAt = Date.now();
+    source.addEventListener('hello', onScore);
+    source.addEventListener('ball', onScore);
+    source.addEventListener('beat', function () {
+      heardAt = Date.now();
+      hasBeats = true;
+    });
     source.addEventListener('graphic-control', function (event) {
       try {
         const data = JSON.parse(event.data);
@@ -360,7 +399,13 @@
       }
     });
     source.onerror = function () {
-      /* EventSource reconnects automatically. */
+      // A dropped stream comes back by itself. After an error answer (the
+      // server was restarting) the browser gives up, so open a new one.
+      if (source.readyState !== EventSource.CLOSED || stream !== source) return;
+      stream = null;
+      setTimeout(function () {
+        if (!stream) subscribe();
+      }, 2000);
     };
   }
 
@@ -388,4 +433,5 @@
 
   loadPackage();
   subscribe();
+  watchStream();
 })();

@@ -6,16 +6,19 @@ import '../data/picture_api.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Lets the person choose a banner or a logo: a photo of their phone, or a
-/// ready-made one. Answers its web address, '' to remove the current one, or
-/// null when nothing was chosen.
+/// Lets the person choose a banner, a logo or a cover: a photo of their phone,
+/// or a ready-made one. Answers its web address, '' to remove the current one,
+/// or null when nothing was chosen. With [avatarUrl], a cover can go with that
+/// cartoon cricketer.
 Future<String?> pickPicture(
   BuildContext context,
   PictureKind kind, {
   bool hasOne = false,
+  String avatarUrl = '',
   PictureApi api = const PictureApi(),
 }) async {
-  final what = kind == PictureKind.banner ? 'banner' : 'logo';
+  final cover = kind == PictureKind.cover;
+  final what = cover ? 'cover photo' : kind.name;
   final choice = await showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
@@ -49,9 +52,18 @@ Future<String?> pickPicture(
               option(
                 Icons.photo_library_outlined,
                 'Select from gallery',
-                'Ready-made ${what}s from ActiScore',
+                cover
+                    ? 'Photos of cricket grounds from ActiScore'
+                    : 'Ready-made ${what}s from ActiScore',
                 'gallery',
               ),
+              if (avatarUrl.isNotEmpty)
+                option(
+                  Icons.face_rounded,
+                  'Match my avatar',
+                  'In the colours of your cricket avatar',
+                  'avatar',
+                ),
               if (hasOne)
                 option(
                   Icons.delete_outline_rounded,
@@ -70,6 +82,8 @@ Future<String?> pickPicture(
   switch (choice) {
     case 'remove':
       return '';
+    case 'avatar':
+      return avatarUrl;
     case 'gallery':
       return Navigator.of(context).push<String>(
         MaterialPageRoute(builder: (_) => DesignsScreen(kind: kind, api: api)),
@@ -141,7 +155,7 @@ Future<String?> uploadFromPhone(
   return null;
 }
 
-/// "Select from gallery": ready-made banners or logos. Pops the address.
+/// "Select from gallery": ready-made banners, covers or logos. Pops the address.
 class DesignsScreen extends StatefulWidget {
   const DesignsScreen({
     super.key,
@@ -163,9 +177,14 @@ class _DesignsScreenState extends State<DesignsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final banner = widget.kind == PictureKind.banner;
+    final wide = widget.kind != PictureKind.logo;
     return Scaffold(
-      appBar: AppBar(title: Text(banner ? 'Select a banner' : 'Select a logo')),
+      appBar: AppBar(
+        title: Text(switch (widget.kind) {
+          PictureKind.cover => 'Select a cover photo',
+          final kind => 'Select a ${kind.name}',
+        }),
+      ),
       body: FutureBuilder(
         future: _designs,
         builder: (context, answer) {
@@ -194,8 +213,8 @@ class _DesignsScreenState extends State<DesignsScreen> {
           return GridView.builder(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
             gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: banner ? 260 : 180,
-              mainAxisExtent: banner ? 158 : 176,
+              maxCrossAxisExtent: wide ? 260 : 180,
+              mainAxisExtent: wide ? 158 : 176,
               crossAxisSpacing: 12,
               mainAxisSpacing: 12,
             ),

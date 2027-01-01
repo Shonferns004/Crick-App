@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import jwt from 'jsonwebtoken';
+import { assetLinks } from './appLinks.js';
 import { api, broadcastLiveMatch, broadcastPointsChanged, matchHooks, startRealtime } from './routes.js';
 import { packageBySlug, packageFile, packageAsset, contentTypeFor } from './packages.js';
 import { startStreaming } from './streaming.js';
@@ -275,28 +276,9 @@ app.get('/output/:mode/:matchId', (req, res, next) => {
   res.redirect(302, `/overlay/?${query}`);
 });
 
-// Android App Links verification (set ANDROID_ASSETLINKS_SHA256 to one or more
-// comma-separated release signing certificate fingerprints).
+// Android App Links verification: lets the app open this website's links.
 app.get('/.well-known/assetlinks.json', (_req, res) => {
-  const fingerprints = String(process.env.ANDROID_ASSETLINKS_SHA256 || '')
-    .split(',')
-    .map((value) => value.trim())
-    .filter(Boolean);
-  if (!fingerprints.length) return res.status(404).end();
-  res.type('application/json').send(
-    JSON.stringify(
-      fingerprints.map((fingerprint) => ({
-        relation: ['delegate_permission/common.handle_all_urls'],
-        target: {
-          namespace: 'android_app',
-          package_name: 'com.actiscore.acticos',
-          sha256_cert_fingerprints: [fingerprint],
-        },
-      })),
-      null,
-      2,
-    ),
-  );
+  res.json(assetLinks());
 });
 
 // Ready-made banners and logos, profile avatars, and the films of the "Go live" pages.

@@ -35,6 +35,7 @@ import 'registration_status_screen.dart';
 import 'scoring_screen.dart';
 import 'share_sheet.dart';
 import 'start_match_shared.dart';
+import 'tabbed_page.dart';
 import 'teams_screen.dart';
 import 'support_sheet.dart';
 import 'theme.dart';
@@ -784,53 +785,53 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
             ],
             flexibleSpace: LayoutBuilder(builder: _topBar),
           ),
-          SliverToBoxAdapter(child: _identity(scheme)),
-          SliverPersistentHeader(
-            pinned: true,
-            delegate: _TabStrip(
-              TabBar(
-                controller: _tabController,
-                isScrollable: true,
-                tabAlignment: TabAlignment.start,
-                labelColor: AppColors.limeVolt,
-                unselectedLabelColor: AppColors.textMuted,
-                indicatorColor: AppColors.limeVolt,
-                indicatorWeight: 2.4,
-                indicatorSize: TabBarIndicatorSize.label,
-                dividerColor: AppColors.iosHairline,
-                labelStyle: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                ),
-                unselectedLabelStyle: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                ),
-                tabs: [for (final label in labels) Tab(text: label)],
-              ),
-              height: 46,
-            ),
+          SliverTucked(
+            by: pinnedBarHeight(context),
+            sliver: SliverToBoxAdapter(child: _identity(scheme)),
           ),
         ],
-        body: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : TabBarView(
-                controller: _tabController,
-                children: [
-                  _matchesTab(scheme),
-                  _leaderboardTab(scheme),
-                  _pointsTab(scheme),
-                  _teamsTab(scheme),
-                  _statsTab(scheme),
-                  HighlightList(fixed: {'tournament': _tournament.id}),
-                  _sponsorsTab(scheme),
-                  _heroesTab(scheme),
-                  _profileTab(scheme),
-                  _announcementsTab(scheme),
-                  if (_canManageMembers) _membersTab(scheme),
-                  if (_canManageRegistrations) _registrationsTab(scheme),
-                ],
-              ),
+        body: TabsBelowHeader(
+          color: AppColors.iosBg,
+          tabs: TabBar(
+            controller: _tabController,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            labelColor: AppColors.limeVolt,
+            unselectedLabelColor: AppColors.textMuted,
+            indicatorColor: AppColors.limeVolt,
+            indicatorWeight: 2.4,
+            indicatorSize: TabBarIndicatorSize.label,
+            dividerColor: AppColors.iosHairline,
+            labelStyle: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+            ),
+            unselectedLabelStyle: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+            ),
+            tabs: [for (final label in labels) Tab(text: label)],
+          ),
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : TabBarView(
+                  controller: _tabController,
+                  children: [
+                    _matchesTab(scheme),
+                    _leaderboardTab(scheme),
+                    _pointsTab(scheme),
+                    _teamsTab(scheme),
+                    _statsTab(scheme),
+                    HighlightList(fixed: {'tournament': _tournament.id}),
+                    _sponsorsTab(scheme),
+                    _heroesTab(scheme),
+                    _profileTab(scheme),
+                    _announcementsTab(scheme),
+                    if (_canManageMembers) _membersTab(scheme),
+                    if (_canManageRegistrations) _registrationsTab(scheme),
+                  ],
+                ),
+        ),
       ),
     );
   }
@@ -3741,26 +3742,4 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
     ];
     return '${local.day.toString().padLeft(2, '0')}-${months[local.month - 1]}-${local.year % 100}';
   }
-}
-
-class _TabStrip extends SliverPersistentHeaderDelegate {
-  _TabStrip(this.tabBar, {required this.height});
-
-  final TabBar tabBar;
-  final double height;
-
-  @override
-  double get minExtent => height;
-
-  @override
-  double get maxExtent => height;
-
-  @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlaps) {
-    return Material(color: AppColors.iosBg, child: tabBar);
-  }
-
-  @override
-  bool shouldRebuild(covariant _TabStrip oldDelegate) =>
-      oldDelegate.height != height || oldDelegate.tabBar != tabBar;
 }

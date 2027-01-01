@@ -31,7 +31,7 @@ export function createTeamStore({ many, one, q }) {
     /** The account behind a squad player, when the viewer may see it. */
     findPlayerAccount: (playerId, viewerId = null) =>
       one(
-        `SELECT u.id, u.name, u.username, u.city, u.avatar_url, cp.playing_role, cp.batting_style, cp.bowling_style,
+        `SELECT u.id, u.name, u.username, u.city, u.avatar_url, u.cover_url, cp.playing_role, cp.batting_style, cp.bowling_style,
                 ${mayShow('$2', 'p.team_id')} AS visible
            FROM players p
            JOIN LATERAL (
@@ -56,6 +56,20 @@ export function createTeamStore({ many, one, q }) {
           [userId],
         )
       ).map((row) => row.player_id),
+
+    /** Tournaments these players have a match in, when there are photos of it to see. */
+    listGalleriesOfPlayers: (playerIds) =>
+      many(
+        `SELECT t.id, t.name, MAX(m.created_at) AS played_at
+           FROM match_players mp
+           JOIN matches m ON m.id = mp.match_id
+           LEFT JOIN fixtures f ON f.match_id = m.id
+           JOIN tournaments t ON t.id = COALESCE(m.tournament_id, f.tournament_id)
+          WHERE mp.player_id = ANY($1::text[]) AND COALESCE(t.state, 'published') <> 'draft'
+            AND EXISTS (SELECT 1 FROM tournament_media tm WHERE tm.tournament_id = t.id AND tm.status = 'ready')
+          GROUP BY t.id, t.name ORDER BY played_at DESC, t.id LIMIT 6`,
+        [playerIds],
+      ),
 
     listBadgesOfPlayers: (playerIds) =>
       many(

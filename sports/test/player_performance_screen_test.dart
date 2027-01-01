@@ -148,7 +148,7 @@ void main() {
     expect(find.text('Score'), findsOneWidget);
     expect(find.text('Total runs in last 5 innings'), findsOneWidget);
     expect(find.text('Strike rate'), findsOneWidget);
-    expect(find.text('Playing style'), findsOneWidget);
+    expect(find.text('Playing style'), findsNothing);
     expect(find.text('Shots analysis'), findsOneWidget);
     expect(find.text('Wagon wheel'), findsNothing);
   });
@@ -189,6 +189,8 @@ void main() {
     await _pump(tester, 320, textScale: 1.4, career: _career);
 
     for (final label in ['Bowling', 'Compare', 'Face off']) {
+      await tester.ensureVisible(find.text(label));
+      await tester.pump();
       await tester.tap(find.text(label));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));

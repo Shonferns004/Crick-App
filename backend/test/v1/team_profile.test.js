@@ -250,7 +250,7 @@ for (const [db, make, options] of stores) {
     for (const user of ['owner', 'asha', 'fan']) await c.call(user, 'GET', '/me');
     const { captainInvite } = (await c.call('owner', 'POST', '/teams', c.newTeam())).body;
     await c.call('asha', 'POST', `/invitations/${captainInvite.url.split('/').pop()}/accept`);
-    await c.setUser(c.uid('asha'), { city: 'Nashik', avatar_url: 'https://x.example/a.jpg' });
+    await c.setUser(c.uid('asha'), { city: 'Nashik', avatar_url: 'https://x.example/a.jpg', cover_url: 'https://x.example/c.jpg' });
 
     const card = (user, player = c.id(2)) => c.call(user, 'GET', `/players/${player}/card`);
     const seen = (await card('fan')).body;
@@ -258,6 +258,7 @@ for (const [db, make, options] of stores) {
     assert.equal(seen.team.id, c.TEAM);
     assert.deepEqual(seen.playerIds, [c.id(2)]);
     assert.deepEqual([seen.user.id, seen.user.city, seen.user.me], [c.uid('asha'), 'Nashik', false]);
+    assert.deepEqual([seen.user.avatarUrl, seen.user.coverUrl, seen.galleries], ['https://x.example/a.jpg', 'https://x.example/c.jpg', []]);
     assert.equal(seen.conversationId, null);
     assert.deepEqual([seen.badges, seen.user.playingRole], [[], '']);
     await card('fan');

@@ -119,21 +119,27 @@ for (const [name, make, options] of [
     const tag = Date.now().toString(36);
     const phone = `+9190${String(Date.now()).slice(-8)}`;
     const me = `u_me_${tag}`;
-    const user = { id: me, name: 'Asha', username: `asha_${tag}`, email: `asha_${tag}@example.com`, password_hash: HASH, phone_e164: phone };
+    const user = { id: me, name: 'Asha', username: `asha_${tag}`, email: `asha_${tag}@example.com`, password_hash: HASH, phone_e164: phone, cover_url: 'https://x.example/c.jpg' };
     await db.addUser(user);
     await db.addUser({ id: `u_o_${tag}`, name: 'Bina', username: `bina_${tag}`, email: `bina_${tag}@example.com`, password_hash: HASH });
     await db.fill(me, `u_o_${tag}`, tag);
     const login = () => app.request('POST', '/auth/login', { body: { email: user.email, password: PASSWORD } });
     const { accessToken: token, refreshToken } = (await login()).body;
 
-    // A profile photo of their own.
-    const started = await app.request('POST', '/pictures', { token, body: { kind: 'avatar', mime: 'image/jpeg', bytes: JPEG.length } });
-    assert.equal(started.status, 201, JSON.stringify(started.body));
-    await fetch(started.body.uploadUrl, { method: 'PUT', headers: { 'content-type': 'image/jpeg' }, body: JPEG });
-    const photo = await app.request('POST', `/pictures/${started.body.id}/complete`, { token, body: {} });
-    assert.equal(photo.status, 200, JSON.stringify(photo.body));
+    // A profile photo and a cover of their own, and a banner that others see too.
+    const upload = async (kind) => {
+      const started = await app.request('POST', '/pictures', { token, body: { kind, mime: 'image/jpeg', bytes: JPEG.length } });
+      assert.equal(started.status, 201, JSON.stringify(started.body));
+      await fetch(started.body.uploadUrl, { method: 'PUT', headers: { 'content-type': 'image/jpeg' }, body: JPEG });
+      const done = await app.request('POST', `/pictures/${started.body.id}/complete`, { token, body: {} });
+      assert.equal(done.status, 200, JSON.stringify(done.body));
+      return done;
+    };
+    const photo = await upload('avatar');
+    await upload('cover');
+    await upload('banner');
     assert.equal((await app.request('PATCH', '/me', { token, body: { avatarUrl: photo.body.url } })).body.user.avatarUrl, photo.body.url);
-    assert.equal(fake.files.size, 1);
+    assert.equal(fake.files.size, 3);
 
     assert.equal((await app.request('DELETE', '/me')).status, 401);
     assert.equal((await app.request('DELETE', '/me', { token, body: {} })).status, 422, 'it has to be confirmed');
@@ -144,10 +150,10 @@ for (const [name, make, options] of [
     assert.equal((await app.request('DELETE', '/me', { token, body: { confirm: 'DELETE' } })).status, 401);
     assert.equal((await app.request('POST', '/auth/refresh', { body: { refreshToken } })).status, 401);
     assert.equal((await login()).status, 401);
-    assert.equal(fake.files.size, 0, 'the photo is removed from storage');
+    assert.equal(fake.files.size, 1, 'the photo and the cover are removed from storage, the banner stays in use');
 
     const left = await db.store.findUserById(me);
-    assert.deepEqual([left.name, left.phone_e164, left.avatar_url], ['Deleted account', null, '']);
+    assert.deepEqual([left.name, left.phone_e164, left.avatar_url, left.cover_url], ['Deleted account', null, '', '']);
     assert.ok(!JSON.stringify(left).includes(`asha_${tag}`));
     assert.equal(await db.store.findUserByPhone(phone), null);
     if (name === 'postgres') assert.deepEqual(await db.rows(me, tag), { n: 0, kept: 1 }, 'the squad keeps the name');

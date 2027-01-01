@@ -9,7 +9,7 @@ export const PICTURES_PER_HOUR = 40;
 const UNFINISHED_AFTER = 6 * HOUR;
 
 /** What a person can upload. */
-const KINDS = new Set(['banner', 'logo', 'avatar']);
+const KINDS = new Set(['banner', 'logo', 'avatar', 'cover']);
 
 /** Ready-made banners and logos: photographs in public/designs, see PHOTO_CREDITS.md. */
 export const DESIGNS = Object.freeze({
@@ -36,7 +36,7 @@ export const DESIGNS = Object.freeze({
 });
 
 /**
- * Banners and logos of tournaments and teams, and profile photos: a list of
+ * Banners and logos of tournaments and teams, profile photos and covers: a list of
  * ready-made ones, and uploads. Like the gallery, the phone sends the file straight to storage and
  * the server checks it before its address is used.
  */
@@ -71,7 +71,7 @@ export function registerPictureRoutes(router, { store, storage, publicBase, requ
     asyncRoute(async (req, res) => {
       needStorage();
       const kind = String(req.body?.kind || '');
-      if (!KINDS.has(kind)) throw ApiError.validation('kind must be banner, logo or avatar', { field: 'kind' });
+      if (!KINDS.has(kind)) throw ApiError.validation('kind must be banner, logo, avatar or cover', { field: 'kind' });
       const mime = String(req.body?.mime || '').toLowerCase();
       if (!Object.hasOwn(PHOTO_TYPES, mime)) {
         throw ApiError.validation('Only JPEG, PNG and WebP pictures can be used.', { field: 'mime' });

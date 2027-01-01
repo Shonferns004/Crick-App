@@ -20,6 +20,15 @@ class MatchApi {
   static final Set<String> _again = {};
   static final _results = StreamController<(String, SaveResult)>.broadcast();
   static Timer? _retry;
+  static int _failures = 0;
+
+  /// Seconds until the next try: soon after a short gap in the network, so the
+  /// overlay is not behind for long, and calmer when the server stays away.
+  static const _pauses = [2, 4, 8, 15];
+
+  /// A save that takes longer than this gets a preview next to it.
+  @visibleForTesting
+  static Duration slowSave = const Duration(seconds: 3);
 
   /// Tests use fake servers; a preview there would reach for the network.
   @visibleForTesting
@@ -35,6 +44,7 @@ class MatchApi {
   static void stopRetrying() {
     _retry?.cancel();
     _retry = null;
+    _failures = 0;
   }
 
   Future<SaveResult> push(String matchId) {
@@ -50,10 +60,11 @@ class MatchApi {
 
   Future<SaveResult> _drain(String matchId) async {
     try {
-      var result = await _pushOnce(matchId);
+      var result = await _pushWatched(matchId);
       while (result.isSaved && _again.remove(matchId)) {
-        result = await _pushOnce(matchId);
+        result = await _pushWatched(matchId);
       }
+      if (result.isSaved) _failures = 0;
       if (result.isStopped) {
         // The other phone's score is the right one now.
         _repo.dropUnsaved(matchId);
@@ -70,8 +81,22 @@ class MatchApi {
     }
   }
 
+  /// One save. When its connection hangs, the ball goes to the overlay over a
+  /// new one instead of waiting for the time limit.
+  Future<SaveResult> _pushWatched(String matchId) async {
+    final slow = Timer(slowSave, () => unawaited(_preview(matchId)));
+    try {
+      return await _pushOnce(matchId);
+    } finally {
+      slow.cancel();
+    }
+  }
+
   void _retryLater() {
-    _retry ??= Timer(const Duration(seconds: 15), () {
+    if (_retry != null) return;
+    final pause = _pauses[_failures.clamp(0, _pauses.length - 1)];
+    _failures += 1;
+    _retry = Timer(Duration(seconds: pause), () {
       _retry = null;
       pushWaiting();
     });
