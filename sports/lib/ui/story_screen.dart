@@ -260,11 +260,13 @@ class _StoryScreenState extends State<StoryScreen>
   }
 
   void _run() {
+    // After the last story was deleted there is no open one.
+    if (_closed) return _time.stop();
     final (story, _) = _open;
     final ready = !story.isPhoto || _loaded.contains(story.id);
     // With a screen reader the person goes on by themselves.
     final alone = !MediaQuery.accessibleNavigationOf(context);
-    if (ready && alone && _held.isEmpty && !_closed) {
+    if (ready && alone && _held.isEmpty) {
       if (!_time.isAnimating && !_time.isCompleted) _time.forward();
     } else {
       _time.stop();

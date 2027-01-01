@@ -308,6 +308,64 @@ void main() {
     });
   });
 
+  testWidgets('a match deleted elsewhere is gone when Cricket comes up again', (
+    tester,
+  ) async {
+    final server = _server();
+    await server.run(() async {
+      final state = await startApp();
+      final tab = ValueNotifier(1);
+      addTearDown(tab.dispose);
+      await _pump(
+        tester,
+        state,
+        // As in the app: the tab stays in memory while another one is open.
+        ValueListenableBuilder(
+          valueListenable: tab,
+          builder: (_, index, _) => IndexedStack(
+            index: index,
+            children: [
+              const Scaffold(body: Text('Home tab')),
+              TickerMode(enabled: index == 1, child: const CricketScreen()),
+            ],
+          ),
+        ),
+        360,
+        1,
+      );
+      await tester.tap(find.text('Upcoming'));
+      await _settle(tester);
+      expect(find.text('No upcoming match.'), findsNothing);
+
+      tab.value = 0;
+      await _settle(tester);
+      final next = (await state.repository.getMatch('m_next'))!;
+      state.repository.forgetMatch('m_next');
+      tab.value = 1;
+      await _settle(tester);
+      expect(find.text('No upcoming match.'), findsOneWidget);
+
+      // Also when it happened on a page on top of this one.
+      final navigator = Navigator.of(tester.element(find.byType(CricketScreen)));
+      navigator.push(
+        MaterialPageRoute<void>(builder: (_) => const Scaffold()),
+      );
+      await _settle(tester);
+      await state.repository.upsertMatch(next);
+      navigator.pop();
+      await _settle(tester);
+      expect(find.text('No upcoming match.'), findsNothing);
+
+      // And what somebody else did: pulling down asks the server.
+      state.repository.forgetMatch('m_next');
+      server.requests.clear();
+      await tester.drag(find.text('Go Live'), const Offset(0, 400));
+      await _settle(tester);
+      expect(server.count('/api/state'), 1);
+      expect(find.text('No upcoming match.'), findsNothing);
+    });
+  });
+
   testWidgets('coming back to the tournaments keeps the list on screen', (
     tester,
   ) async {

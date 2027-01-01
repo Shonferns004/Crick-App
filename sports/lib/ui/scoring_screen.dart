@@ -694,6 +694,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
     final shot = await chooseShotArea(
       context,
       wheelRuns: rules.wheelRuns,
+      runs: ball.wicketType == null ? ball.runsBat : null,
       askStroke: rules.wheelStroke,
       leftHanded:
           c.players[_strikerId]?.battingStyle == BattingStyle.leftHanded,

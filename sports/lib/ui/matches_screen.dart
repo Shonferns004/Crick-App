@@ -33,6 +33,12 @@ class _MatchesScreenState extends State<MatchesScreen> {
     }
   }
 
+  /// Pulled down: what others did since is only on the server.
+  Future<void> _pull() async {
+    await AppScope.of(context).repository.refresh();
+    if (mounted) await _load();
+  }
+
   Future<void> _load() async {
     final repo = AppScope.of(context).repository;
     unawaited(ScoringLock.refreshMine(repo.client));
@@ -95,7 +101,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
                     body: 'Matches you start will appear in this list.',
                   )
                 : RefreshIndicator(
-                    onRefresh: _load,
+                    onRefresh: _pull,
                     child: ListView.separated(
                       padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
                       itemCount: filtered.length,

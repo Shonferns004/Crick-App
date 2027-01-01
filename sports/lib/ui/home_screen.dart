@@ -155,6 +155,12 @@ class _HomeScreenState extends State<HomeScreen>
     _onTop = onTop;
   }
 
+  /// Pulled down: what others did since is only on the server.
+  Future<void> _pull() async {
+    await AppScope.of(context).repository.refresh();
+    if (mounted) await _load();
+  }
+
   Future<void> _load() async {
     final app = AppScope.of(context);
     final repo = app.repository;
@@ -658,7 +664,7 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
                 Expanded(
                   child: RefreshIndicator(
-                    onRefresh: _load,
+                    onRefresh: _pull,
                     color: AppColors.limeVolt,
                     backgroundColor: AppColors.iosCardElevated,
                     child: ListView(

@@ -178,6 +178,16 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
 
   String get _title => '${_teamA?.name ?? 'Team A'} vs ${_teamB?.name ?? 'Team B'}';
 
+  /// Fits beside the buttons of the top bar, where a tournament's name does not.
+  String get _shortTitle {
+    String short(Team? team, String other) => team == null
+        ? other
+        : team.shortName.isEmpty
+        ? team.name
+        : team.shortName;
+    return '${short(_teamA, 'Team A')} v ${short(_teamB, 'Team B')}';
+  }
+
   Future<void> _linkVideo() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -227,8 +237,9 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
       length: 7,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(
-            match.tournament.isEmpty ? 'Individual match' : match.tournament,
+          title: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(_shortTitle, semanticsLabel: _title),
           ),
           actions: [
             if (_canLinkVideo)

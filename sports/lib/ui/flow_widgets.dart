@@ -309,6 +309,11 @@ Future<T?> showFlowSheet<T>(
   isScrollControlled: true,
   isDismissible: dismissible,
   useSafeArea: true,
+  // A scorer waits for these after every ball: quick in, quicker out.
+  sheetAnimationStyle: const AnimationStyle(
+    duration: Duration(milliseconds: 200),
+    reverseDuration: Duration(milliseconds: 150),
+  ),
   backgroundColor: flowBg,
   // The line sets it apart from a dark page.
   shape: RoundedRectangleBorder(

@@ -186,6 +186,8 @@ void main() {
 
       await tapLink('https://ticker.example/m/m_live');
       expect(find.byType(MatchCenterScreen), findsOneWidget);
+      // Short names: a long one was cut off beside the buttons.
+      expect(find.descendant(of: find.byType(AppBar), matching: find.text('RCBH v SGWX')), findsOneWidget);
       expect(state.pendingRoute, isNull);
       await tapLink('https://ticker.example/t/cup1');
       expect(find.byType(PublicTournamentScreen), findsOneWidget);

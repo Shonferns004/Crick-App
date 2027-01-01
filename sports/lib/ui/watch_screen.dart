@@ -57,6 +57,12 @@ class _WatchScreenState extends State<WatchScreen> {
     }
   }
 
+  /// Pulled down: what others did since is only on the server.
+  Future<void> _pull() async {
+    await AppScope.of(context).repository.refresh();
+    if (mounted) await _load();
+  }
+
   Future<void> _load() async {
     final app = AppScope.of(context);
     final repo = app.repository;
@@ -193,7 +199,7 @@ class _WatchScreenState extends State<WatchScreen> {
       ),
       body: _loading
           ? const WatchSkeleton()
-          : RefreshIndicator(onRefresh: _load, child: _feed(context)),
+          : RefreshIndicator(onRefresh: _pull, child: _feed(context)),
     );
   }
 

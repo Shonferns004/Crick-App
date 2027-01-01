@@ -2408,11 +2408,20 @@ api.delete('/match/:id', h(async (req, res) => {
     }
   }
   await matchHooks.removed?.(matchId);
-  liveNow.delete(String(matchId));
-  await q('DELETE FROM ball_events WHERE innings_id IN (SELECT id FROM innings WHERE match_id = $1)', [matchId]);
-  await q('DELETE FROM match_players WHERE match_id = $1', [matchId]);
-  await q('DELETE FROM innings WHERE match_id = $1', [matchId]);
-  await q('DELETE FROM matches WHERE id = $1', [matchId]);
+  // All of it or nothing: a match must not stay behind without its balls.
+  await sideDb.transaction(async (run) => {
+    await run('DELETE FROM ball_events WHERE innings_id IN (SELECT id FROM innings WHERE match_id = $1)', [matchId]);
+    await run('DELETE FROM match_players WHERE match_id = $1', [matchId]);
+    await run('DELETE FROM innings WHERE match_id = $1', [matchId]);
+    // These hold people's phone numbers.
+    await run('DELETE FROM match_officials WHERE match_id = $1', [matchId]);
+    // The medals of this match; career badges have no match and stay.
+    await run('DELETE FROM match_awards WHERE match_id = $1', [matchId]);
+    await run("DELETE FROM badge_awards WHERE match_id = $1 AND match_id <> ''", [matchId]);
+    await run('DELETE FROM matches WHERE id = $1', [matchId]);
+  });
+  forgetView(matchId);
+  liveCache = null;
   res.json({ ok: true });
 }));
 

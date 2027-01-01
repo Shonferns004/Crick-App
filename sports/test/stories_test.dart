@@ -412,6 +412,13 @@ void main() {
       expect(server.requests, contains('DELETE $_api/stories/s0'));
       expect(find.text('MY YEAR IN CRICKET'), findsOneWidget);
       expect(server.requests.where((r) => r.endsWith('/seen')), isEmpty);
+
+      // Without anything left the page closes.
+      await _tap(tester, find.byTooltip('Delete'));
+      await _tap(tester, find.text('Delete'));
+      expect(server.requests, contains('DELETE $_api/stories/s2'));
+      await _settle(tester);
+      expect(find.byType(StoryScreen), findsNothing);
       await tester.pump(const Duration(seconds: 5));
       await _settle(tester);
     });
@@ -448,7 +455,7 @@ void main() {
     for (final (answer, words) in [
       (
         {'year': 2027, 'matches': 0, 'cards': <Object?>[]} as Object?,
-        'no finished match',
+        'no finished match of yours yet',
       ),
       (
         (_) => FakeServer.error(404, 'NOT_FOUND', 'Route not found'),

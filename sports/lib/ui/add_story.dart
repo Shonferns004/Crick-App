@@ -83,9 +83,9 @@ Future<bool> _shareYear(BuildContext context, StoriesApi api) async {
       context,
       title: 'Nothing to show yet',
       text:
-          'There is no finished match of yours in ${year.year}. After a match '
-          'your runs, wickets and catches are counted here. You have to be in '
-          'a team with your own account for that.',
+          'There is no finished match of yours yet. After a match your runs, '
+          'wickets and catches are counted here. You have to be in a team with '
+          'your own account for that.',
       answers: const [('Ok', true)],
     );
     return false;

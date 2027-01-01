@@ -37,15 +37,24 @@ class _CricketScreenState extends State<CricketScreen> {
   /// The Matches tab's chip: 0 live, 1 upcoming, 2 past.
   int _tab = 0;
   bool _loading = true;
-  bool _started = false;
+  bool _shown = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_started) {
-      _started = true;
-      _load();
-    }
+    // Each time this tab comes up: a match may have been started, scored or
+    // deleted from Home in the meantime.
+    final shown =
+        (ModalRoute.isCurrentOf(context) ?? true) &&
+        TickerMode.valuesOf(context).enabled;
+    if (shown && !_shown) _load();
+    _shown = shown;
+  }
+
+  /// Pulled down: what others did since is only on the server.
+  Future<void> _pull() async {
+    await AppScope.of(context).repository.refresh();
+    if (mounted) await _load();
   }
 
   Future<void> _load() async {
@@ -74,10 +83,9 @@ class _CricketScreenState extends State<CricketScreen> {
 
   Team? _team(String id) => _teams.where((t) => t.id == id).firstOrNull;
 
-  Future<void> _open(Widget page) async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
-    if (mounted) _load();
-  }
+  void _open(Widget page) => unawaited(
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page)),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -113,7 +121,7 @@ class _CricketScreenState extends State<CricketScreen> {
                 : Stack(
                     children: [
                       RefreshIndicator(
-                        onRefresh: _load,
+                        onRefresh: _pull,
                         child: _matchesTab(context),
                       ),
                       if (AppScope.of(context).isLoggedIn)
