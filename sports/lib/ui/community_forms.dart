@@ -3,9 +3,12 @@ import 'package:flutter/services.dart';
 
 import '../data/community_api.dart';
 import '../data/friendly_error.dart';
+import '../data/picture_api.dart';
 import '../data/v1_api.dart';
 import '../state/app_state.dart';
 import 'city_picker_screen.dart';
+import 'community_cards.dart' show PlacePhoto;
+import 'picture_picker.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -617,6 +620,7 @@ class _PlaceFormState extends State<PlaceForm> {
   late final _phone = TextEditingController(text: widget.place?.phone);
   late final _about = TextEditingController(text: widget.place?.about);
   late String _city = widget.place?.city ?? '';
+  late String _photoUrl = widget.place?.photoUrl ?? '';
   bool _saving = false;
   String? _error;
 
@@ -648,6 +652,7 @@ class _PlaceFormState extends State<PlaceForm> {
         address: _address.text.trim(),
         phone: _phone.text.trim(),
         about: _about.text.trim(),
+        photoUrl: _photoUrl,
       );
       if (!mounted) return;
       _say(context, 'Saved. New details are shown after an admin has checked them.');
@@ -672,6 +677,11 @@ class _PlaceFormState extends State<PlaceForm> {
     onSave: _save,
     children: [
       const SizedBox(height: 12),
+      _PhotoField(
+        url: _photoUrl,
+        onChanged: (url) => setState(() => _photoUrl = url),
+      ),
+      const SizedBox(height: 16),
       TextField(
         controller: _name,
         maxLength: 80,
@@ -720,6 +730,77 @@ class _PlaceFormState extends State<PlaceForm> {
   );
 }
 
+/// A photo of the place, across the form. Tapping chooses another one.
+class _PhotoField extends StatelessWidget {
+  const _PhotoField({required this.url, required this.onChanged});
+
+  final String url;
+  final ValueChanged<String> onChanged;
+
+  Future<void> _pick(BuildContext context) async {
+    final chosen = await pickPicture(
+      context,
+      PictureKind.banner,
+      hasOne: url.isNotEmpty,
+    );
+    if (chosen != null && context.mounted) onChanged(chosen);
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: Material(
+      color: AppColors.iosCard,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: AppColors.iosHairline),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _pick(context),
+        child: AspectRatio(
+          aspectRatio: 16 / 7,
+          child: url.isEmpty
+              ? Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.add_photo_alternate_outlined,
+                      size: 30,
+                      color: AppColors.teal,
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Add a photo (optional)',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ],
+                )
+              : Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    PlacePhoto(url: url),
+                    const Positioned(
+                      right: 10,
+                      bottom: 10,
+                      child: CircleAvatar(
+                        radius: 17,
+                        backgroundColor: Color(0xB3101214),
+                        child: Icon(
+                          Icons.edit_outlined,
+                          size: 18,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// Adds a ground to the list everybody chooses from.
 class GroundForm extends StatefulWidget {
   const GroundForm({super.key});
@@ -731,6 +812,7 @@ class GroundForm extends StatefulWidget {
 class _GroundFormState extends State<GroundForm> {
   final _name = TextEditingController();
   String _city = '';
+  String _photoUrl = '';
   bool _saving = false;
   String? _error;
 
@@ -757,6 +839,7 @@ class _GroundFormState extends State<GroundForm> {
         accessToken: AppScope.of(context).accessToken,
         name: name,
         city: _city,
+        photoUrl: _photoUrl,
       );
       if (!mounted) return;
       _say(context, '$name is in the list now.');
@@ -779,6 +862,11 @@ class _GroundFormState extends State<GroundForm> {
     onSave: _save,
     children: [
       const SizedBox(height: 12),
+      _PhotoField(
+        url: _photoUrl,
+        onChanged: (url) => setState(() => _photoUrl = url),
+      ),
+      const SizedBox(height: 16),
       TextField(
         controller: _name,
         maxLength: 80,

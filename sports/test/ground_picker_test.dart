@@ -30,6 +30,7 @@ class _GroundsApi extends V1Api {
     required String accessToken,
     required String name,
     required String city,
+    String photoUrl = '',
   }) async => added.add('$name, $city');
 }
 

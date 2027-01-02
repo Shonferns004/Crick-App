@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -384,9 +385,14 @@ class FlowAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.centerTitle = true,
     this.showBack = true,
     this.onBack,
+    this.titleShown,
   });
 
   final String? title;
+
+  /// For a page with its own big title: the small one comes in when the big
+  /// one has scrolled away.
+  final ValueListenable<bool>? titleShown;
   final List<Widget>? actions;
   final bool centerTitle;
   final bool showBack;
@@ -397,23 +403,39 @@ class FlowAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
+    final name = title == null
+        ? null
+        // A name in a long title is not cut off: it gets a second line.
+        : Text(
+            title!,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: centerTitle ? TextAlign.center : TextAlign.start,
+            textScaler: MediaQuery.textScalerOf(
+              context,
+            ).clamp(maxScaleFactor: 1.15),
+            style: title!.length > 24
+                ? const TextStyle(fontSize: 14, height: 1.2)
+                : null,
+          );
     return AppBar(
       automaticallyImplyLeading: false,
       centerTitle: centerTitle,
-      title: title == null
-          ? null
-          // A name in a long title is not cut off: it gets a second line.
-          : Text(
-              title!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: centerTitle ? TextAlign.center : TextAlign.start,
-              textScaler: MediaQuery.textScalerOf(
-                context,
-              ).clamp(maxScaleFactor: 1.15),
-              style: title!.length > 24
-                  ? const TextStyle(fontSize: 14, height: 1.2)
-                  : null,
+      title: name == null || titleShown == null
+          ? name
+          : ValueListenableBuilder<bool>(
+              valueListenable: titleShown!,
+              builder: (context, shown, child) => AnimatedSlide(
+                offset: shown ? Offset.zero : const Offset(0, 0.5),
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                child: AnimatedOpacity(
+                  opacity: shown ? 1 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: child,
+                ),
+              ),
+              child: name,
             ),
       leadingWidth: 64,
       leading: !showBack

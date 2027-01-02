@@ -5,6 +5,9 @@
 const OWNER = 'COALESCE(t.owner_user_id, t.created_by)';
 const ACTIVE = 'u.deleted_at IS NULL AND u.suspended_at IS NULL';
 
+/** What a search for a person looks through. */
+const WHO = "lower(u.name || ' ' || COALESCE(u.username, ''))";
+
 const PERSON = `
   SELECT p.*, u.name, u.username, u.avatar_url, (${ACTIVE}) AS active,
          COALESCE((SELECT jsonb_object_agg(s.role, s.matches) FROM community_role_stats s
@@ -47,7 +50,7 @@ export function createCommunityStore(db) {
         `${PERSON}
           WHERE p.roles @> ARRAY[$1::text] AND p.visible AND p.status = 'listed' AND ${ACTIVE}
             AND (cardinality($2::text[]) = 0 OR p.city_key = ANY($2))
-            AND lower(u.name) LIKE ALL($3::text[])
+            AND ${WHO} LIKE ALL($3::text[])
             AND ($4::int IS NULL OR cardinality(p.days) = 0 OR $4 = ANY(p.days))
           ORDER BY ${order(
             sort,
@@ -122,7 +125,7 @@ export function createCommunityStore(db) {
            JOIN users u ON u.id = o.id
            LEFT JOIN LATERAL (SELECT count(*)::int AS reviews, round(avg(rating), 1)::float8 AS rating
                                 FROM organiser_reviews x WHERE x.organiser_user_id = u.id AND x.hidden_at IS NULL) r ON TRUE
-          WHERE ${ACTIVE} AND (cardinality($1::text[]) = 0 OR o.here) AND lower(u.name) LIKE ALL($2::text[])
+          WHERE ${ACTIVE} AND (cardinality($1::text[]) = 0 OR o.here) AND ${WHO} LIKE ALL($2::text[])
           ORDER BY ${sort === 'rating' ? 'r.rating DESC NULLS LAST, r.reviews DESC' : order(sort, 'o.tournaments DESC', 'u.name')}, u.id OFFSET $3 LIMIT $4`,
         [cityKeys, like(words), offset, limit],
       ),
@@ -144,18 +147,19 @@ export function createCommunityStore(db) {
 
     insertCommunityPlace: (r) =>
       one(
-        `INSERT INTO community_places (id, kind, name, city, city_key, address, phone, about, owner_user_id, created_at, updated_at, price)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11) RETURNING *`,
-        [r.id, r.kind, r.name, r.city, r.cityKey, r.address, r.phone, r.about, r.ownerId, r.at, r.price],
+        `INSERT INTO community_places (id, kind, name, city, city_key, address, phone, about, owner_user_id, created_at, updated_at, price, photo_url)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,COALESCE($12, '')) RETURNING *`,
+        [r.id, r.kind, r.name, r.city, r.cityKey, r.address, r.phone, r.about, r.ownerId, r.at, r.price, r.photoUrl ?? null],
       ),
 
     /** [again]: an admin has to look at it once more. */
     updateCommunityPlace: (id, r, again) =>
       one(
         `UPDATE community_places SET kind = $2, name = $3, city = $4, city_key = $5, address = $6, phone = $7, about = $8,
-                status = CASE WHEN $9 THEN 'pending' ELSE status END, updated_at = $10, price = $11
+                status = CASE WHEN $9 THEN 'pending' ELSE status END, updated_at = $10, price = $11,
+                photo_url = COALESCE($12, photo_url)
           WHERE id = $1 RETURNING *`,
-        [id, r.kind, r.name, r.city, r.cityKey, r.address, r.phone, r.about, again, r.at, r.price],
+        [id, r.kind, r.name, r.city, r.cityKey, r.address, r.phone, r.about, again, r.at, r.price, r.photoUrl ?? null],
       ),
 
     deleteCommunityPlace: (id) => q('DELETE FROM community_places WHERE id = $1', [id]),

@@ -602,7 +602,7 @@ class _HomeScreenState extends State<HomeScreen>
       borderRadius: BorderRadius.circular(AppRadii.lg),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadii.lg),
-        onTap: () => _open(const SearchScreen()),
+        onTap: () => Navigator.of(context).push(SearchScreen.route()),
         child: Container(
           height: 44,
           padding: const EdgeInsets.symmetric(horizontal: 12),

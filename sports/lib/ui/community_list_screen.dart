@@ -1,67 +1,21 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../data/community_api.dart';
 import '../data/friendly_error.dart';
 import '../state/app_state.dart';
+import 'community_cards.dart';
 import 'community_filter_sheet.dart';
 import 'community_forms.dart';
 import 'community_profile_screen.dart';
 import 'contact_players_screen.dart' show openOutside;
 import 'organiser_profile_screen.dart';
-import 'person_avatar.dart';
 import 'skeletons.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// The tiles of the Community page.
-enum CommunityCategory {
-  scorers('Scorers', Icons.scoreboard_outlined, role: CommunityRole.scorer),
-  umpires('Umpires', Icons.sports_outlined, role: CommunityRole.umpire),
-  commentators(
-    'Commentators',
-    Icons.mic_none_rounded,
-    role: CommunityRole.commentator,
-  ),
-  streamers('Streamers', Icons.live_tv_rounded, role: CommunityRole.streamer),
-  organisers('Organisers', Icons.emoji_events_outlined),
-  academies('Academies', Icons.school_outlined, kind: PlaceKind.academy),
-  grounds('Grounds', Icons.stadium_outlined),
-  boxCricket(
-    'Box Cricket & Nets',
-    Icons.sports_cricket_outlined,
-    kind: PlaceKind.boxCricket,
-  );
-
-  const CommunityCategory(this.title, this.icon, {this.role, this.kind});
-
-  final String title;
-  final IconData icon;
-
-  /// For the lists of people.
-  final CommunityRole? role;
-
-  /// For the lists people add their place to.
-  final PlaceKind? kind;
-
-  /// The orders this list can have; it opens with the first one.
-  List<CommunitySort> get sorts => [
-    if (kind == null) CommunitySort.most,
-    if (this == organisers) CommunitySort.rating,
-    CommunitySort.name,
-    CommunitySort.nameDown,
-  ];
-
-  String sortLabel(CommunitySort sort) => switch (sort) {
-    CommunitySort.most =>
-      this == organisers ? 'Most tournaments' : 'Most matches',
-    CommunitySort.rating => 'Ratings: high to low',
-    CommunitySort.name => 'Name: A to Z',
-    CommunitySort.nameDown => 'Name: Z to A',
-  };
-}
+export 'community_cards.dart' show CommunityCategory;
 
 /// One list of the Community: search by name, by city, in several orders.
 class CommunityListScreen extends StatefulWidget {
@@ -91,9 +45,6 @@ class _CommunityListScreenState extends State<CommunityListScreen> {
   /// This person's own listing, for the button at the bottom.
   CommunityPerson? _own;
   bool _asked = false;
-
-  /// A chat is being looked up.
-  bool _opening = false;
 
   List<Object> _items = [];
   int? _next;
@@ -301,17 +252,6 @@ class _CommunityListScreenState extends State<CommunityListScreen> {
           : null,
     _ => (Icons.add_rounded, 'Register'),
   };
-
-  /// One chat at a time, however often the button is tapped.
-  Future<void> _message(Future<void> Function() open) async {
-    if (_opening) return;
-    _opening = true;
-    try {
-      await open();
-    } finally {
-      _opening = false;
-    }
-  }
 
   void _explainOrder() => showDialog<void>(
     context: context,
@@ -551,109 +491,13 @@ class _CommunityListScreenState extends State<CommunityListScreen> {
     );
   }
 
-  /// [place] counts from 1; it is shown where the order is by matches.
-  Widget _card(Object item, int place) {
-    final ranked = _sort == CommunitySort.most && _query.isEmpty;
-    switch (item) {
-      case CommunityPerson():
-        final role = _category.role!;
-        final matches = item.matches[role] ?? 0;
-        return _ListingCard(
-          leading: PersonAvatar(
-            name: item.name,
-            url: item.avatarUrl,
-            radius: 28,
-          ),
-          title: item.name,
-          verified: item.verified,
-          rank: ranked && matches > 0 ? place : null,
-          lines: [
-            Text(item.city),
-            matches > 0
-                ? _Count('Matches ${role.did}', matches)
-                : Text(workLine(item, role)),
-          ],
-          button: item.id == _me ? null : 'Message',
-          onButton: () => _message(
-            () => messagePerson(context, item, role: role, api: widget.api),
-          ),
-          onTap: () => _open(
-            PersonListingScreen(person: item, role: role, api: widget.api),
-          ),
-        );
-      case CommunityOrganiser():
-        return _ListingCard(
-          leading: PersonAvatar(
-            name: item.name,
-            url: item.avatarUrl,
-            radius: 32,
-          ),
-          title: item.name,
-          lines: [
-            if (item.city.isNotEmpty) Text(item.city),
-            _Count('Tournaments organised', item.tournaments),
-            if (item.reviewCount > 0)
-              RatingLine(rating: item.rating, count: item.reviewCount),
-          ],
-          onTap: () => _open(OrganiserProfileScreen(userId: item.id)),
-        );
-      case CommunityPlace():
-        return _ListingCard(
-          leading: _PlaceIcon(_category.icon),
-          title: item.name,
-          lines: [Text(item.where)],
-          button: item.ownerId == _me ? null : 'Message',
-          onButton: () =>
-              _message(() => messagePlace(context, item, api: widget.api)),
-          onTap: () => _open(PlaceListingScreen(place: item, api: widget.api)),
-        );
-      case final CommunityGround item:
-        void map() => openMap(
-          context,
-          '${item.name}, ${item.city}',
-          open: widget.openLink,
-        );
-        return _ListingCard(
-          leading: _PlaceIcon(_category.icon),
-          title: item.name,
-          rank: ranked && item.matches > 0 ? place : null,
-          lines: [
-            Text(item.city),
-            if (item.matches > 0) _Count('Matches played', item.matches),
-          ],
-          foot: item.pitch,
-          button: 'Open in Maps',
-          buttonIcon: Icons.directions_outlined,
-          onButton: map,
-          onTap: map,
-        );
-      default:
-        return const SizedBox.shrink();
-    }
-  }
-}
-
-/// "Matches scored: 128".
-class _Count extends StatelessWidget {
-  const _Count(this.what, this.count);
-
-  final String what;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) => Text.rich(
-    TextSpan(
-      text: '$what: ',
-      children: [
-        TextSpan(
-          text: NumberFormat.decimalPattern('en_IN').format(count),
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
-            color: AppColors.teal,
-          ),
-        ),
-      ],
-    ),
+  /// The place counts from 1; it is shown where the order is by matches.
+  Widget _card(Object item, int place) => CommunityCard(
+    item: item,
+    category: _category,
+    place: _sort == CommunitySort.most && _query.isEmpty ? place : null,
+    api: widget.api,
+    openLink: widget.openLink,
   );
 }
 
@@ -716,161 +560,4 @@ class _FilterChip extends StatelessWidget {
     );
     return hint == null ? chip : Tooltip(message: hint, child: chip);
   }
-}
-
-class _PlaceIcon extends StatelessWidget {
-  const _PlaceIcon(this.icon);
-
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 64,
-    height: 64,
-    decoration: BoxDecoration(
-      color: AppColors.tealSoft,
-      borderRadius: BorderRadius.circular(14),
-    ),
-    child: Icon(icon, size: 30, color: AppColors.teal),
-  );
-}
-
-class _ListingCard extends StatelessWidget {
-  const _ListingCard({
-    required this.leading,
-    required this.title,
-    required this.lines,
-    required this.onTap,
-    this.verified = false,
-    this.rank,
-    this.foot = '',
-    this.button,
-    this.buttonIcon = Icons.chat_outlined,
-    this.onButton,
-  });
-
-  final Widget leading;
-  final String title;
-  final List<Widget> lines;
-  final VoidCallback onTap;
-  final bool verified;
-  final int? rank;
-
-  /// Under the line at the bottom, with [button] next to it.
-  final String foot;
-  final String? button;
-  final IconData buttonIcon;
-  final VoidCallback? onButton;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: AppColors.iosCard,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(18),
-      side: BorderSide(color: AppColors.iosHairline),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Column(
-        children: [
-          Padding(padding: const EdgeInsets.all(14), child: _top()),
-          if (foot.isNotEmpty || button != null) ...[
-            const Divider(indent: 14, endIndent: 14),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 6, 10, 6),
-              child: _bottom(),
-            ),
-          ],
-        ],
-      ),
-    ),
-  );
-
-  Widget _top() => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      leading,
-      const SizedBox(width: 14),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Flexible(
-                  child: Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                if (verified) ...[
-                  const SizedBox(width: 5),
-                  const VerifiedTick(),
-                ],
-              ],
-            ),
-            for (final line in lines)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: DefaultTextStyle.merge(
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppColors.textMuted,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  child: line,
-                ),
-              ),
-          ],
-        ),
-      ),
-      if (rank != null)
-        Padding(
-          padding: const EdgeInsets.only(left: 10),
-          child: Text(
-            '$rank',
-            semanticsLabel: 'Number $rank',
-            style: AppText.headlineMd,
-          ),
-        ),
-    ],
-  );
-
-  Widget _bottom() => ConstrainedBox(
-    constraints: const BoxConstraints(minHeight: 40),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            foot,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-          ),
-        ),
-        if (button != null)
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 38),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              backgroundColor: AppColors.iosCardElevated,
-              foregroundColor: AppColors.textPrimary,
-              textStyle: const TextStyle(
-                fontFamily: AppFonts.body,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            onPressed: onButton,
-            icon: Icon(buttonIcon, size: 17),
-            label: Text(button!),
-          ),
-      ],
-    ),
-  );
 }

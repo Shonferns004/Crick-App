@@ -733,7 +733,8 @@ export function createPgStore(db = { q, one, many }) {
     listRegistrationsForTeams: (tournamentId, teamIds = []) =>
       teamIds?.length
         ? many(
-            `SELECT r.*, t.name AS team_name, t.short_name AS team_short_name
+            `SELECT r.*, t.name AS team_name, t.short_name AS team_short_name,
+                    t.city AS team_city, t.color AS team_color, t.logo_url AS team_logo, t.captain_player_id AS team_captain
                FROM tournament_registrations r
                LEFT JOIN teams t ON t.id = r.team_id
               WHERE r.tournament_id = $1 AND r.team_id = ANY($2::text[])
@@ -747,12 +748,13 @@ export function createPgStore(db = { q, one, many }) {
     insertGround: (row) =>
       one(
         `INSERT INTO grounds
-           (id, name, name_key, city, city_key, pitch, source, lat, lng, created_by, created_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+           (id, name, name_key, city, city_key, pitch, source, lat, lng, created_by, created_at, photo_url)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
          ON CONFLICT (city_key, name_key) DO NOTHING RETURNING *`,
         [
           row.id, row.name, row.name_key, row.city, row.city_key, row.pitch || '',
           row.source || 'user', row.lat ?? null, row.lng ?? null, row.created_by ?? null, row.created_at,
+          row.photo_url || '',
         ],
       ),
     findGround: (cityKey, nameKey) =>
@@ -1667,7 +1669,8 @@ export function createPgStore(db = { q, one, many }) {
       ),
     listTournamentRegistrations: (tournamentId) =>
       many(
-        `SELECT r.*, t.name AS team_name, t.short_name AS team_short_name
+        `SELECT r.*, t.name AS team_name, t.short_name AS team_short_name,
+                t.city AS team_city, t.color AS team_color, t.logo_url AS team_logo, t.captain_player_id AS team_captain
            FROM tournament_registrations r
            LEFT JOIN teams t ON t.id = r.team_id
           WHERE r.tournament_id = $1
@@ -1677,7 +1680,7 @@ export function createPgStore(db = { q, one, many }) {
     listRegistrationRoster: (registrationId) =>
       many(
         `SELECT rr.player_id, rr.batting_order, p.name, p.role,
-                u.id AS linked_user_id, u.username AS linked_username
+                u.id AS linked_user_id, u.username AS linked_username, u.avatar_url AS linked_avatar
            FROM registration_roster rr
            JOIN players p ON p.id = rr.player_id
            LEFT JOIN team_memberships m

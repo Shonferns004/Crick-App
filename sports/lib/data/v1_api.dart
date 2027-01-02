@@ -412,12 +412,17 @@ class V1Api {
     required String accessToken,
     required String name,
     required String city,
+    String photoUrl = '',
   }) async {
     await _send(
       'POST',
       '/grounds',
       token: accessToken,
-      body: {'name': name, 'city': city},
+      body: {
+        'name': name,
+        'city': city,
+        if (photoUrl.isNotEmpty) 'photoUrl': photoUrl,
+      },
     );
   }
 

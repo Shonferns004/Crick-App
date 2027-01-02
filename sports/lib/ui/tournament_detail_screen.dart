@@ -19,6 +19,7 @@ import 'dispose_on_close.dart';
 import 'fixture_create_screen.dart';
 import 'fixture_list.dart';
 import 'fixture_sheets.dart';
+import 'flow_widgets.dart';
 import 'gallery.dart';
 import 'go_live_chooser.dart';
 import 'match_center_screen.dart';
@@ -31,6 +32,7 @@ import 'organiser_profile_screen.dart';
 import 'points_rules_screen.dart';
 import 'points_table.dart';
 import 'public_tournament_screen.dart';
+import 'registration_requests.dart';
 import 'registration_status_screen.dart';
 import 'scoring_screen.dart';
 import 'share_sheet.dart';
@@ -833,7 +835,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
                     _profileTab(scheme),
                     _announcementsTab(scheme),
                     if (_canManageMembers) _membersTab(scheme),
-                    if (_canManageRegistrations) _registrationsTab(scheme),
+                    if (_canManageRegistrations) _registrationsTab(),
                   ],
                 ),
         ),
@@ -3176,249 +3178,25 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
 
   /* ----------------------------------------------------- registrations tab */
 
-  Widget _registrationsTab(ColorScheme scheme) {
-    return RefreshIndicator(
-      onRefresh: _refreshCollab,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _tournament.name,
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                    Pill(
-                      text: _tournament.state.toUpperCase(),
-                      color: _tournament.isDraft ? AppColors.grey : AppColors.green,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '${_tournament.registrationOpen ? 'Registration is open · ${_tournament.approvedCount} approved' : 'Registration is ${_tournament.registrationState}'}'
-                  '${_tournament.registrationClosesAt == null ? '' : '\nLast date: ${formatLastDate(_tournament.registrationClosesAt!)}'}',
-                  style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    if (_tournament.isDraft)
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.neon,
-                          foregroundColor: AppColors.onNeon,
-                          minimumSize: const Size(0, 38),
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                        ),
-                        onPressed: _collabBusy ? null : _publishTournament,
-                        child: const Text('Publish tournament', style: TextStyle(fontSize: 11.5)),
-                      ),
-                    if ((_tournament.isPublished || _tournament.isInProgress) &&
-                        !_tournament.registrationOpen)
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.neon,
-                          foregroundColor: AppColors.onNeon,
-                          minimumSize: const Size(0, 38),
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                        ),
-                        onPressed: _collabBusy
-                            ? null
-                            : () => _setRegistrationOpen(true),
-                        child: const Text('Open registration', style: TextStyle(fontSize: 11.5)),
-                      ),
-                    if (_tournament.registrationOpen)
-                      OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 38),
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                        ),
-                        onPressed: _collabBusy
-                            ? null
-                            : () => _setRegistrationOpen(false),
-                        child: const Text('Close registration', style: TextStyle(fontSize: 11.5)),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          const SectionHeader(title: 'Registration requests'),
-          const SizedBox(height: 6),
-          if (_registrations.isEmpty && !_registrationsLoaded)
-            const Padding(
-              padding: EdgeInsets.only(top: 30),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (_registrations.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 30),
-              child: Text(
-                'No team registrations yet. Share the tournament link so captains can register.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
-              ),
-            )
-          else
-            for (final reg in _registrations) _registrationCard(scheme, reg),
-        ],
-      ),
-    );
-  }
-
-  Widget _registrationCard(ColorScheme scheme, Map<String, dynamic> reg) {
-    final status = reg['status']?.toString() ?? 'submitted';
-    final roster = (reg['roster'] as List?) ?? const [];
-    final team = reg['team'] is Map
-        ? Map<String, dynamic>.from(reg['team'] as Map)
-        : <String, dynamic>{};
-    final teamName =
-        team['name']?.toString() ?? reg['team_name']?.toString() ?? 'Team';
-    final note = reg['note']?.toString() ?? '';
-    final busy = _reviewing.contains(reg['id'].toString());
-    final pending = pendingPlayers(reg);
-    final waiting = status == 'waitlisted' && pending.isNotEmpty;
-    // A team is reviewed only after every player has registered.
-    final canApprove =
-        const ['submitted', 'waitlisted'].contains(status) && pending.isEmpty;
-    final waitlistNote = switch (status == 'waitlisted' ? reg['waitReason'] : null) {
-      'players' =>
-        '${roster.length - pending.length} of ${roster.length} players registered. The entry comes to you once everyone has joined.',
-      'full' => 'All players registered. Waiting for a free slot.',
-      _ => status == 'rejected' && reg['waitReason'] == 'deadline'
-          ? 'Closed on the last date because some players had not registered.'
-          : '',
-    };
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  teamName,
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-                ),
-              ),
-              Pill(
-                text: waiting ? 'WAITING FOR PLAYERS' : status.toUpperCase(),
-                color: status == 'approved'
-                    ? AppColors.green
-                    : status == 'rejected'
-                    ? AppColors.red
-                    : AppColors.teal,
-              ),
-            ],
-          ),
-          const SizedBox(height: 5),
-          Text(
-            '${roster.length} player${roster.length == 1 ? '' : 's'}',
-            style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 6),
-          if (roster.isNotEmpty)
-            Text(
-              roster
-                  .map((p) => p is Map ? (p['name']?.toString() ?? 'Player') : 'Player')
-                  .join(', '),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, height: 1.35),
-            ),
-          if (waitlistNote.isNotEmpty) ...[
-            const SizedBox(height: 5),
-            Text(
-              waitlistNote,
-              style: TextStyle(fontSize: 11.5, color: AppColors.amber),
-            ),
-          ],
-          if (note.isNotEmpty) ...[
-            const SizedBox(height: 5),
-            Text(
-              'Note: $note',
-              style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
-            ),
-          ],
-          if (canApprove || waiting || status == 'approved' || status == 'submitted') ...[
-            const SizedBox(height: 10),
-            if (busy)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 8),
-                child: LinearProgressIndicator(minHeight: 2),
-              ),
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: [
-                if (canApprove)
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 34),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      backgroundColor: AppColors.green,
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: busy
-                        ? null
-                        : () => _reviewRegistration(reg, status: 'approved'),
-                    child: const Text('Approve', style: TextStyle(fontSize: 11)),
-                  ),
-                if (status == 'submitted')
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 34),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                    ),
-                    onPressed: busy
-                        ? null
-                        : () => _reviewRegistration(reg, status: 'waitlisted'),
-                    child: const Text('Waitlist', style: TextStyle(fontSize: 11)),
-                  ),
-                if (const ['submitted', 'waitlisted', 'approved'].contains(status))
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 34),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                    ),
-                    onPressed: busy
-                        ? null
-                        : () => status == 'approved'
-                            ? _removeTeam(reg, teamName)
-                            : _rejectRegistration(reg),
-                    child: Text(
-                      status == 'approved' ? 'Remove team' : 'Reject',
-                      style: const TextStyle(fontSize: 11),
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+  Widget _registrationsTab() => RegistrationRequests(
+    tournament: _tournament,
+    registrations: _registrations,
+    loaded: _registrationsLoaded,
+    reviewing: _reviewing,
+    busy: _collabBusy,
+    onRefresh: _refreshCollab,
+    onPublish: _publishTournament,
+    onOpen: _setRegistrationOpen,
+    onShare: _share,
+    onApprove: (reg) => _reviewRegistration(reg, status: 'approved'),
+    onWaitlist: (reg) => _reviewRegistration(
+      reg,
+      status: 'waitlisted',
+      doneMessage: 'Moved to the waiting list',
+    ),
+    onReject: _rejectRegistration,
+    onRemove: _removeTeam,
+  );
 
   Future<void> _reviewRegistration(
     Map<String, dynamic> reg, {
@@ -3471,31 +3249,16 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
 
   /// An approved team leaves the tournament only after the organiser says so.
   Future<void> _removeTeam(Map<String, dynamic> reg, String teamName) async {
-    final remove = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Remove $teamName?'),
-        content: const Text(
+    final remove = await flowAsk(
+      context,
+      title: 'Remove $teamName?',
+      text:
           'The team leaves the teams of this tournament. '
           'Matches it has already played stay in the records.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.red,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
+      no: 'Cancel',
+      yes: 'Remove',
     );
-    if (remove != true || !mounted) return;
+    if (!remove || !mounted) return;
     await _reviewRegistration(
       reg,
       status: 'rejected',
@@ -3506,26 +3269,24 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
 
   Future<void> _rejectRegistration(Map<String, dynamic> reg) async {
     final controller = TextEditingController();
-    final note = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Reject registration'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: 'Note for the team (optional)',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
-            child: const Text('Reject'),
+    final note = await showFlowForm<String>(
+      context,
+      builder: (formContext) => FlowForm(
+        title: 'Reject this team?',
+        ok: 'Reject',
+        danger: true,
+        onOk: () => Navigator.pop(formContext, controller.text.trim()),
+        children: [
+          TextField(
+            controller: controller,
+            maxLines: 3,
+            minLines: 2,
+            maxLength: 200,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: 'Note for the team (optional)',
+              alignLabelWithHint: true,
+            ),
           ),
         ],
       ),

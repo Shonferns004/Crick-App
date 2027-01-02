@@ -128,7 +128,7 @@ const v1Router = createV1Router({
     }
   },
 });
-Object.assign(matchHooks, v1Router.fixtureHooks, { store: v1Store });
+Object.assign(matchHooks, v1Router.fixtureHooks, { store: v1Store, removePictures: v1Router.removePictures });
 app.use('/api/v1', v1Router);
 
 // Legacy /api/admin/* endpoints accept either the shared admin key or a valid

@@ -33,6 +33,8 @@ export function memoryCommunity(state) {
       };
     }).sort((a, b) => b.matches - a.matches || (a.role < b.role ? -1 : 1));
   };
+  /** What a search for a person looks in. */
+  const who = (id) => `${user(id).name} ${user(id).username || ''}`;
   const inCity = (keys, key) => !keys.length || keys.includes(key);
   /** By name when asked for, else in the list's [own] order. */
   const order = (sort, own, name) => (a, b) => {
@@ -50,7 +52,7 @@ export function memoryCommunity(state) {
     listCommunityPeople: async ({ role, cityKeys = [], words = [], day = null, sort = '', offset, limit }) =>
       state.communityPeople
         .filter((p) => p.roles.includes(role) && p.visible && p.status === 'listed' && active(p.user_id) &&
-          inCity(cityKeys, p.city_key) && has(user(p.user_id).name, words) &&
+          inCity(cityKeys, p.city_key) && has(who(p.user_id), words) &&
           (day == null || !p.days.length || p.days.includes(day)))
         .sort(order(
           sort,
@@ -86,7 +88,7 @@ export function memoryCommunity(state) {
       const cups = state.tournaments.filter((t) => t.state !== 'draft');
       const owner = (t) => t.owner_user_id || t.created_by;
       return clone([...new Set(cups.map(owner))]
-        .filter((id) => active(id) && has(user(id).name, words) && cups.some((t) => owner(t) === id && inCity(cityKeys, key(t.city))))
+        .filter((id) => active(id) && has(who(id), words) && cups.some((t) => owner(t) === id && inCity(cityKeys, key(t.city))))
         .map((id) => {
           const ratings = state.reviews.filter((r) => r.organiser_user_id === id && !r.hidden_at).map((r) => r.rating);
           return {
@@ -110,12 +112,12 @@ export function memoryCommunity(state) {
         .slice(offset, offset + limit).map(place),
     getCommunityPlace: async (id) => (find(id) ? place(find(id)) : null),
     listPlacesOf: async (id) => state.communityPlaces.filter((c) => c.owner_user_id === id).map(place),
-    async insertCommunityPlace({ ownerId, cityKey, at, ...r }) {
-      state.communityPlaces.push({ ...r, city_key: cityKey, owner_user_id: ownerId, status: 'pending', created_at: at, updated_at: at });
+    async insertCommunityPlace({ ownerId, cityKey, at, photoUrl, ...r }) {
+      state.communityPlaces.push({ ...r, photo_url: photoUrl ?? '', city_key: cityKey, owner_user_id: ownerId, status: 'pending', created_at: at, updated_at: at });
       return clone(find(r.id));
     },
-    async updateCommunityPlace(id, { cityKey, at, ...r }, again) {
-      return clone(Object.assign(find(id), r, { city_key: cityKey, updated_at: at }, again ? { status: 'pending' } : {}));
+    async updateCommunityPlace(id, { cityKey, at, photoUrl, ...r }, again) {
+      return clone(Object.assign(find(id), r, { city_key: cityKey, updated_at: at }, photoUrl == null ? {} : { photo_url: photoUrl }, again ? { status: 'pending' } : {}));
     },
     async deleteCommunityPlace(id) {
       state.communityPlaces = state.communityPlaces.filter((c) => c.id !== id);

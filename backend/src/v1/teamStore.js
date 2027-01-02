@@ -57,6 +57,63 @@ export function createTeamStore({ many, one, q }) {
         )
       ).map((row) => row.player_id),
 
+    /**
+     * People whose name has all [words]: accounts the viewer may see, and squad
+     * players without one. Somebody in three teams is one person once they have
+     * an account. Names that begin with [start] come first.
+     */
+    async searchPlayers({ words, start, viewerId = null, offset, limit }) {
+      const rows = await many(
+        `WITH hits AS (
+           SELECT p.id, p.name, p.role, p.team_id, link.user_id
+             FROM players p
+             LEFT JOIN LATERAL (
+               SELECT user_id FROM team_memberships
+                WHERE player_id = p.id AND state = 'active' AND user_id IS NOT NULL
+               UNION ALL
+               SELECT user_id FROM cricket_profiles WHERE player_id = p.id
+               LIMIT 1
+             ) link ON TRUE
+            WHERE lower(p.name) LIKE ALL($2::text[])
+         ), people AS (
+           SELECT u.id, u.name, u.username, u.city, u.avatar_url, cp.playing_role
+             FROM users u
+             LEFT JOIN cricket_profiles cp ON cp.user_id = u.id
+             LEFT JOIN user_discovery_settings ds ON ds.user_id = u.id
+            WHERE (lower(u.name || ' ' || COALESCE(u.username, '')) LIKE ALL($2::text[])
+                   OR u.id IN (SELECT user_id FROM hits WHERE user_id IS NOT NULL))
+              AND u.deleted_at IS NULL AND u.suspended_at IS NULL
+              AND (COALESCE(ds.discoverable, 1) = 1 OR u.id = $1)
+              AND ${mayShow('$1', 'NULL::text')}
+         )
+         SELECT * FROM (
+           SELECT x.id AS user_id, NULL::text AS player_id, x.name, x.username, x.city, x.avatar_url, x.playing_role AS role
+             FROM people x
+           UNION ALL
+           SELECT NULL, h.id, h.name, '', COALESCE(t.city, ''), '', h.role
+             FROM hits h LEFT JOIN teams t ON t.id = h.team_id
+            WHERE h.user_id IS NULL OR h.user_id NOT IN (SELECT id FROM people)
+         ) found
+         ORDER BY (left(lower(name), length($3)) = $3) DESC, lower(name), user_id NULLS LAST, player_id
+         OFFSET $4 LIMIT $5`,
+        [viewerId, words.map((word) => `%${word}%`), start, offset, limit],
+      );
+      if (!rows.length) return [];
+      const teams = await many(
+        `SELECT m.user_id, p.id AS player_id, t.id, t.name, t.short_name, t.color, t.city, t.logo_url, t.captain_player_id, t.created_at
+           FROM players p
+           LEFT JOIN teams t ON t.id = p.team_id
+           LEFT JOIN team_memberships m ON m.player_id = p.id AND m.state = 'active' AND m.user_id IS NOT NULL
+          WHERE p.id = ANY($1::text[]) OR m.user_id = ANY($2::text[])
+          ORDER BY p.created_at DESC, p.id`,
+        [rows.map((row) => row.player_id).filter(Boolean), rows.map((row) => row.user_id).filter(Boolean)],
+      );
+      return rows.map((row) => {
+        const own = teams.filter((t) => (row.user_id ? t.user_id === row.user_id : t.player_id === row.player_id));
+        return { ...row, player_id: row.player_id ?? own[0]?.player_id ?? null, teams: own.filter((t) => t.id) };
+      });
+    },
+
     /** Tournaments these players have a match in, when there are photos of it to see. */
     listGalleriesOfPlayers: (playerIds) =>
       many(

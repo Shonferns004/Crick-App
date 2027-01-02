@@ -10,6 +10,7 @@ import {
   hashIp,
   notFoundHandler,
   parseLimit,
+  pictureUrl,
   requestIdMiddleware,
   sha256,
   validateInt,
@@ -85,13 +86,6 @@ function buildUpdates(body, validators) {
   }
   return fields;
 }
-
-/** Address of a picture on the web, or nothing. */
-const pictureUrl = (field) => (value) => {
-  const url = optionalText(field, 500)(value);
-  if (url && !/^https?:\/\/[^\s"'<>]+$/i.test(url)) throw ApiError.validation(`${field} must be a web address`, { field });
-  return url;
-};
 
 const optionalText = (field, max) => (value) => {
   if (value === '' || value == null) return '';
@@ -301,6 +295,7 @@ export function createV1Router({
     messages: ask,
     requireAuth: sessions.requireAuth,
     optionalAuth: sessions.optionalAuth,
+    now,
   });
 
   const publicBase = String(env.PUBLIC_BASE_URL || 'https://ticker.acticossportsandevents.com').replace(/\/+$/, '');
@@ -316,6 +311,8 @@ export function createV1Router({
     now,
     logger,
   });
+
+  router.removePictures = (paths) => storage?.remove(paths);
 
   const stories = registerStoryRoutes(router, {
     store: watchStore,

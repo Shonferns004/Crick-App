@@ -110,7 +110,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 option(
                   Icons.badge_outlined,
                   'Your listings',
-                  'Scorer, umpire, commentator, streamer, academy or box cricket',
+                  'Scorer, umpire, commentator, streamer, academy, club or box cricket',
                   _openMine,
                 ),
                 option(
@@ -228,7 +228,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                     icon: Icons.search_rounded,
                     label: 'Search',
                     background: AppColors.iosCardElevated,
-                    onTap: () => _open(const SearchScreen()),
+                    onTap: () => Navigator.of(context).push(SearchScreen.route()),
                   ),
                   if (state.isLoggedIn)
                     MessagesHeaderButton(

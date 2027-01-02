@@ -41,6 +41,10 @@ class LookingScreen extends StatefulWidget {
 
 class _LookingScreenState extends State<LookingScreen> {
   final _chipsScroll = ScrollController();
+  final _scroll = ScrollController();
+
+  /// The big title is gone, the bar shows the small one.
+  final _titleGone = ValueNotifier(false);
   LookingKind? _kind;
   List<String> _cities = const [];
 
@@ -62,6 +66,7 @@ class _LookingScreenState extends State<LookingScreen> {
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(() => _titleGone.value = _scroll.offset > 34);
     unawaited(_load());
     if (widget.askFirst) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -73,6 +78,8 @@ class _LookingScreenState extends State<LookingScreen> {
   @override
   void dispose() {
     _chipsScroll.dispose();
+    _scroll.dispose();
+    _titleGone.dispose();
     super.dispose();
   }
 
@@ -132,6 +139,7 @@ class _LookingScreenState extends State<LookingScreen> {
 
   void _pick(LookingKind? kind) {
     _kind = kind;
+    _toTop();
     if (_chipsScroll.hasClients) {
       unawaited(
         _chipsScroll.animateTo(
@@ -144,6 +152,18 @@ class _LookingScreenState extends State<LookingScreen> {
     _load();
   }
 
+  /// Another list starts at its first post.
+  void _toTop() {
+    if (!_scroll.hasClients || _scroll.offset <= 0) return;
+    unawaited(
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
   Future<void> _pickCities() async {
     final cities = await pickCommunityCities(
       context,
@@ -152,6 +172,7 @@ class _LookingScreenState extends State<LookingScreen> {
     );
     if (cities == null || !mounted) return;
     _cities = cities;
+    _toTop();
     await _load();
   }
 
@@ -274,25 +295,59 @@ class _LookingScreenState extends State<LookingScreen> {
       backgroundColor: flowBg,
       appBar: FlowAppBar(
         title: 'Looking for',
+        titleShown: _titleGone,
         actions: [
           if (AppScope.of(context).isLoggedIn)
             Center(child: MessagesHeaderButton(background: flowSurfaceHigh)),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: FloatingActionButton.extended(
         heroTag: null,
         tooltip: 'New post',
-        shape: const CircleBorder(),
+        shape: const StadiumBorder(),
         backgroundColor: AppColors.neon,
         foregroundColor: AppColors.onNeon,
         onPressed: _ask,
-        child: const Icon(Icons.add_rounded, size: 28),
+        icon: const Icon(Icons.add_rounded, size: 22),
+        label: const Text('Post'),
       ),
-      body: Column(
-        children: [
-          _chips(),
-          Expanded(child: _body()),
-        ],
+      body: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (notification.metrics.axis == Axis.vertical &&
+              notification.metrics.extentAfter < 500) {
+            _loadMore();
+          }
+          return false;
+        },
+        child: RefreshIndicator(
+          onRefresh: () => _load(quiet: true),
+          child: CustomScrollView(
+            controller: _scroll,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(child: _bigTitle()),
+              PinnedHeaderSliver(
+                child: ColoredBox(color: flowBg, child: _chips()),
+              ),
+              _body(),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _bigTitle() => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+    child: Text(
+      'Looking for',
+      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+      style: TextStyle(
+        fontSize: 27,
+        height: 1.2,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.4,
+        color: flowText,
       ),
     ),
   );
@@ -350,38 +405,26 @@ class _LookingScreenState extends State<LookingScreen> {
 
   Widget _body() {
     if (_loading && _posts.isEmpty) {
-      return ListView(
-        physics: const NeverScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-        children: const [FlowWaitingCards(count: 6)],
+      return const SliverPadding(
+        padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
+        sliver: SliverToBoxAdapter(child: FlowWaitingCards(count: 6)),
       );
     }
-    return AnimatedOpacity(
+    return SliverAnimatedOpacity(
       // The old list fades out while another one is on its way.
       opacity: _loading ? 0.1 : 1,
       duration: const Duration(milliseconds: 180),
-      child: IgnorePointer(
+      sliver: SliverIgnorePointer(
         ignoring: _loading,
-        child: RefreshIndicator(
-          onRefresh: () => _load(quiet: true),
-          child: _posts.isEmpty ? _nothing() : _list(),
-        ),
+        sliver: _posts.isEmpty ? _nothing() : _list(),
       ),
     );
   }
 
-  Widget _list() => NotificationListener<ScrollNotification>(
-    onNotification: (notification) {
-      if (notification.metrics.axis == Axis.vertical &&
-          notification.metrics.extentAfter < 500) {
-        _loadMore();
-      }
-      return false;
-    },
-    child: ListView.separated(
-      physics: const AlwaysScrollableScrollPhysics(),
-      // The last card stays clear of the button.
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+  Widget _list() => SliverPadding(
+    // The last card stays clear of the button.
+    padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+    sliver: SliverList.separated(
       itemCount: _posts.length + (_next == null ? 0 : 1),
       separatorBuilder: (_, _) => const SizedBox(height: 11),
       itemBuilder: (context, i) {
@@ -408,19 +451,17 @@ class _LookingScreenState extends State<LookingScreen> {
 
   Widget _nothing() {
     final filtered = _kind != null || _cities.isNotEmpty;
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
+    return SliverPadding(
       padding: const EdgeInsets.fromLTRB(16, 32, 16, 96),
-      children: [
-        if (_error case final error?)
-          EmptyState(
+      sliver: SliverToBoxAdapter(
+        child: switch (_error) {
+          final error? => EmptyState(
             icon: Icons.cloud_off_outlined,
             title: 'Could not load the posts',
             body: friendlyError(error, 'Please try again.'),
             action: FilledButton(onPressed: _load, child: const Text('Retry')),
-          )
-        else
-          EmptyState(
+          ),
+          null => EmptyState(
             icon: Icons.person_search_outlined,
             title: filtered ? 'Nothing found' : 'No posts yet',
             body: filtered
@@ -431,7 +472,8 @@ class _LookingScreenState extends State<LookingScreen> {
               child: const Text('Post what you need'),
             ),
           ),
-      ],
+        },
+      ),
     );
   }
 }

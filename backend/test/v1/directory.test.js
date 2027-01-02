@@ -129,6 +129,7 @@ for (const [name, make, options] of [['memory', memory, {}], ['Postgres', postgr
     const umpires = `/community/people?role=umpire&${inCity}`;
     assert.deepEqual(names(await call('GET', umpires)), ['Umar Shaikh', 'Sana Khan'], 'more matches as umpire first');
     assert.deepEqual(names(await call('GET', `${umpires}&q=shaikh%20um`)), ['Umar Shaikh']);
+    assert.deepEqual(names(await call('GET', `${umpires}&q=${id('sana')}`)), ['Sana Khan'], 'by username too');
     assert.deepEqual(names(await call('GET', `${umpires}&day=1`)), ['Umar Shaikh'], 'who named no days can be asked for any');
     assert.deepEqual(names(await call('GET', '/community/people?role=umpire&city=Nowhere')), []);
     const first = await call('GET', `${umpires}&limit=1`);
@@ -255,6 +256,33 @@ for (const [name, make, options] of [['memory', memory, {}], ['Postgres', postgr
     for (const sort of ['rating', 'name', 'name_desc']) {
       assert.deepEqual(names(await call('GET', `/community/organisers?${inCity}&city=Nowhere&sort=${sort}`)), ['Omkar Desai'], sort);
     }
+  });
+
+  test(`${name}: clubs and associations, with a photo that is checked`, options, async (t) => {
+    const { city, call, admin, clock } = await start(t, make);
+    const photo = (n) => `https://ticker.acticossportsandevents.com/designs/banner-${n}.webp`;
+    const club = { kind: 'club', name: 'Harbour Cricket Club', city, address: 'Gate 2', phone: '9876543210', photoUrl: photo('pitch') };
+    assert.equal((await call('POST', '/community/places', 'raj', { ...club, photoUrl: 'javascript:alert(1)' })).status, 422);
+    const added = (await call('POST', '/community/places', 'raj', club)).body.place;
+    assert.deepEqual([added.kind, added.status, added.photoUrl], ['club', 'pending', photo('pitch')]);
+    const path = `/community/places/${added.id}`;
+    await admin('PATCH', path, { status: 'approved' });
+    const list = (kind) => call('GET', `/community/places?kind=${kind}&city=${encodeURIComponent(city)}`);
+    assert.deepEqual(names(await list('club')), ['Harbour Cricket Club']);
+    assert.deepEqual(names(await list('association')), []);
+
+    // An older app sends no photo at all: it stays. A new one is looked at again.
+    const { photoUrl, ...older } = club;
+    const kept = (await call('PUT', path, 'raj', { ...older, about: 'Since 1990.' })).body.place;
+    assert.deepEqual([kept.photoUrl, kept.status], [photoUrl, 'approved']);
+    assert.deepEqual((await call('PUT', path, 'raj', { ...club, photoUrl: '' })).body.place.status, 'approved', 'taken away');
+    const changed = (await call('PUT', path, 'raj', { ...club, photoUrl: photo('stumps') })).body.place;
+    assert.deepEqual([changed.photoUrl, changed.status], [photo('stumps'), 'pending']);
+    clock.at += 60_000;
+    assert.deepEqual(names(await list('club')), []);
+
+    const other = await call('POST', '/community/places', 'umar', { kind: 'association', name: 'Coast Cricket Association', city, address: 'Main road', phone: '9876543210' });
+    assert.deepEqual([other.status, other.body.place.photoUrl], [201, '']);
   });
 
   test(`${name}: the daily count reaches everybody who is listed`, options, async (t) => {

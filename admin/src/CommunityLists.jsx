@@ -3,9 +3,9 @@ import { adminV1Api, fmtDate } from './api.js';
 import { Icon } from './icons.jsx';
 
 const ROLE = { scorer: 'Scorer', umpire: 'Umpire', commentator: 'Commentator', streamer: 'Streamer' };
-const KIND = { academy: 'Academy', box_cricket: 'Box cricket & nets' };
+const KIND = { academy: 'Academy', box_cricket: 'Box cricket & nets', club: 'Club', association: 'Association' };
 const VIEWS = {
-  places: { label: 'Academies, box cricket & nets', states: ['pending', 'approved', 'rejected'], first: 'pending' },
+  places: { label: 'Academies, clubs, box cricket and associations', states: ['pending', 'approved', 'rejected'], first: 'pending' },
   people: { label: 'Scorers, umpires and others', states: ['listed', 'suspended'], first: '' },
 };
 
@@ -78,7 +78,7 @@ export default function CommunityLists({ base, notify }) {
         <div className="panel-head">
           <div>
             <h2 className="panel-title">Community lists</h2>
-            <p className="panel-sub">Academies and box cricket are shown after approval. People are shown at once; the tick means you checked them.</p>
+            <p className="panel-sub">Academies, clubs and other places are shown after approval. People are shown at once; the tick means you checked them.</p>
           </div>
           <div className="panel-actions">
             <button className="btn" onClick={load}><Icon name="refresh" /> Refresh</button>
@@ -122,6 +122,11 @@ export default function CommunityLists({ base, notify }) {
                         {item.verified && <span className="badge completed" style={{ marginLeft: 6 }}>verified</span>}
                         {item.sameName > 0 && <div className="small muted">Same name in this city: {item.sameName}</div>}
                         {item.owner && <div className="small muted">By {item.owner.name}</div>}
+                        {item.photoUrl && (
+                          <a href={item.photoUrl} target="_blank" rel="noreferrer">
+                            <img src={item.photoUrl} alt={`Photo of ${item.name}`} style={{ display: 'block', width: 120, height: 52, objectFit: 'cover', borderRadius: 6, marginTop: 6 }} />
+                          </a>
+                        )}
                       </td>
                       <td className="small">
                         {view === 'places'

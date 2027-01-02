@@ -13,6 +13,7 @@ import { packageApi } from './packages.js';
 import { discoveryApi, ensureUsername } from './discovery.js';
 import { tournamentApi } from './tournaments.js';
 import { badgeApi, awardMatch } from './badges.js';
+import { createDemoData } from './v1/demoData.js';
 import { loadMvpConfig } from './mvp_config.js';
 import { buildMatchNotes, enrichWithAi } from './match_notes.js';
 import { aggregateMvp, computeMatchMvp } from './mvp.js';
@@ -930,7 +931,7 @@ async function loadLiveViews() {
 }
 
 /** Tournament fixtures follow the matches scored in the app; set by index.js. */
-export const matchHooks = { changed: null, removed: null, store: null };
+export const matchHooks = { changed: null, removed: null, removePictures: null, store: null };
 
 /** [db]: sideDb for viewers, so that they never hold up a ball that is being saved. */
 async function liveView(match, db = { many }) {
@@ -2632,6 +2633,40 @@ api.get('/admin/overview', requireAdmin, h(async (_req, res) => {
   const recentMatches = await many('SELECT id, status, created_at FROM matches ORDER BY created_at DESC LIMIT 5');
   res.json({ ...counts, recentMatches });
 }));
+
+/* Made-up people, teams and matches, to see every page of the app filled. */
+const demoData = createDemoData({
+  db: sideDb,
+  publicBase: String(process.env.PUBLIC_BASE_URL || 'https://ticker.acticossportsandevents.com').replace(/\/+$/, ''),
+  removePictures: (paths) => matchHooks.removePictures?.(paths),
+});
+let demoWork = null;
+
+/** One at a time: two people may press the button together. */
+const demoRoute = (work) => h(async (_req, res) => {
+  if (demoWork) return res.status(409).json({ error: 'The demo data is being changed already. Please wait a moment.', code: 'BUSY' });
+  demoWork = work();
+  try {
+    const matches = await demoWork;
+    matches.forEach(forgetView);
+    liveCache = null;
+    res.json(await demoData.status());
+  } finally {
+    demoWork = null;
+  }
+});
+
+api.get('/admin/demo-data', requireAdmin, h(async (_req, res) => res.json(await demoData.status())));
+
+api.post('/admin/demo-data', requireAdmin, demoRoute(async () => {
+  const { matches, finished } = await demoData.add();
+  // The medals and the "matches scored" of the people, as after a real match.
+  for (const id of finished) await awardMatch(id);
+  await matchHooks.store?.refreshCommunityStats?.();
+  return matches;
+}));
+
+api.delete('/admin/demo-data', requireAdmin, demoRoute(async () => (await demoData.remove()).matches));
 
 api.get('/admin/users', requireAdmin, h(async (_req, res) => {
   res.json(await many('SELECT id, name, email, role, created_at FROM users ORDER BY created_at DESC'));

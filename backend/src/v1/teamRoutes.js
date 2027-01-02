@@ -80,6 +80,7 @@ function publicRoster(rows) {
     role: r.role || '',
     battingOrder: Number(r.batting_order || 0),
     registered: isPlayerRegistered(r),
+    avatarUrl: r.linked_avatar || '',
     username: r.linked_username || '',
     userId: r.linked_user_id || null,
   }));
@@ -91,7 +92,15 @@ function publicRegistration(row, roster = [], extra = {}) {
     tournamentId: row.tournament_id,
     teamId: row.team_id,
     team: row.team_name
-      ? { id: row.team_id, name: row.team_name, shortName: row.team_short_name || '' }
+      ? {
+          id: row.team_id,
+          name: row.team_name,
+          shortName: row.team_short_name || '',
+          city: row.team_city || '',
+          color: Number(row.team_color ?? 0),
+          logoUrl: row.team_logo || '',
+          captainPlayerId: row.team_captain || null,
+        }
       : null,
     status: row.status,
     feeStatus: row.fee_status,

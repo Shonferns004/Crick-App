@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import rateLimit from 'express-rate-limit';
-import { ApiError, asyncRoute, parseLimit, validateString } from './http.js';
+import { ApiError, asyncRoute, parseLimit, pictureUrl, validateString } from './http.js';
 
 /** "New Delhi" and "Delhi" share one list. */
 export function cityKey(city) {
@@ -26,7 +26,9 @@ export function groundKey(name) {
     .trim();
 }
 
-export function groundRow({ name, city, pitch = '', source = 'user', lat = null, lng = null, createdBy = null, timestamp }) {
+export function groundRow({
+  name, city, pitch = '', photoUrl = '', source = 'user', lat = null, lng = null, createdBy = null, timestamp,
+}) {
   return {
     id: `gr_${randomBytes(8).toString('hex')}`,
     name,
@@ -34,6 +36,7 @@ export function groundRow({ name, city, pitch = '', source = 'user', lat = null,
     city,
     city_key: cityKey(city),
     pitch,
+    photo_url: photoUrl,
     source,
     lat,
     lng,
@@ -47,6 +50,7 @@ const publicGround = (row) => ({
   name: row.name,
   city: row.city,
   pitch: row.pitch || '',
+  photoUrl: row.photo_url || '',
   matches: Number(row.match_count || 0),
 });
 
@@ -148,6 +152,7 @@ export function registerGroundRoutes(router, { store, requireAuth, audit, now })
           name: ground.name,
           city: ground.city,
           pitch: '',
+          photoUrl: '',
           matches: ground.count,
           here: cities.includes(groundCity),
         });
@@ -172,7 +177,8 @@ export function registerGroundRoutes(router, { store, requireAuth, audit, now })
       if (!cleanGroundName(name)) {
         throw ApiError.validation('Enter only the name of the ground', { field: 'name' });
       }
-      const row = groundRow({ name, city, createdBy: req.user.sub, timestamp: now() });
+      const photoUrl = pictureUrl('photoUrl')(req.body?.photoUrl);
+      const row = groundRow({ name, city, photoUrl, createdBy: req.user.sub, timestamp: now() });
       const added = await store.insertGround(row);
       if (added) await audit(req, 'ground.added', 'ground', added.id, { city });
       const ground = added || (await store.findGround(row.city_key, row.name_key));

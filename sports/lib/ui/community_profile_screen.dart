@@ -6,6 +6,7 @@ import '../data/message_api.dart';
 import '../data/v1_api.dart';
 import '../state/app_state.dart';
 import 'chat_screen.dart';
+import 'community_cards.dart' show PlacePhoto;
 import 'community_forms.dart';
 import 'community_request.dart';
 import 'contact_players_screen.dart' show openOutside;
@@ -453,6 +454,16 @@ class _PlaceListingScreenState extends State<PlaceListingScreen> {
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               children: [
+                if (_place.photoUrl.isNotEmpty) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: AspectRatio(
+                      aspectRatio: 16 / 8,
+                      child: PlacePhoto(url: _place.photoUrl),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 Text(_place.name, style: AppText.headlineLg),
                 const SizedBox(height: 16),
                 _Section(

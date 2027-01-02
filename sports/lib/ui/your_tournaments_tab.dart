@@ -662,8 +662,8 @@ class TournamentBrowseCard extends StatelessWidget {
                         ),
                         child: Text(
                           label,
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: AppColors.textOn(color),
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
                           ),

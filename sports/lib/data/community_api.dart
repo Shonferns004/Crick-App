@@ -47,7 +47,9 @@ enum CommunityRole {
 
 enum PlaceKind {
   academy('academy', 'Academy'),
-  boxCricket('box_cricket', 'Box cricket / nets');
+  boxCricket('box_cricket', 'Box cricket / nets'),
+  club('club', 'Club'),
+  association('association', 'Association');
 
   const PlaceKind(this.id, this.label);
 
@@ -193,7 +195,7 @@ class CommunityOrganiser {
 
 enum PlaceStatus { pending, approved, rejected }
 
-/// An academy, or a place for box cricket and nets.
+/// An academy, a club, an association, or a place for box cricket and nets.
 class CommunityPlace {
   const CommunityPlace({
     required this.id,
@@ -203,6 +205,7 @@ class CommunityPlace {
     this.address = '',
     this.phone = '',
     this.about = '',
+    this.photoUrl = '',
     this.ownerId = '',
     this.ownerName = '',
     this.status = PlaceStatus.approved,
@@ -219,6 +222,7 @@ class CommunityPlace {
     address: _text(json['address']),
     phone: _text(json['phone']),
     about: _text(json['about']),
+    photoUrl: _text(json['photoUrl']),
     ownerId: _text(_map(json['owner'])['id']),
     ownerName: _text(_map(json['owner'])['name']),
     status:
@@ -232,6 +236,7 @@ class CommunityPlace {
   final String address;
   final String phone;
   final String about;
+  final String photoUrl;
   final String ownerId;
   final String ownerName;
 
@@ -244,7 +249,13 @@ class CommunityPlace {
 }
 
 /// A ground where matches of the app were played, or that somebody added.
-typedef CommunityGround = ({String name, String city, String pitch, int matches});
+typedef CommunityGround = ({
+  String name,
+  String city,
+  String pitch,
+  String photoUrl,
+  int matches,
+});
 
 typedef CommunityPage<T> = ({List<T> items, int? next});
 
@@ -351,6 +362,7 @@ class CommunityApi {
           name: _text(json['name']),
           city: _text(json['city']),
           pitch: _text(json['pitch']),
+          photoUrl: _text(json['photoUrl']),
           matches: _int(json['matches']),
         ),
     ],
@@ -444,6 +456,7 @@ class CommunityApi {
     required String address,
     required String phone,
     required String about,
+    required String photoUrl,
   }) => ApiClient().v1(
     id == null ? 'POST' : 'PUT',
     id == null ? '/community/places' : _place(id),
@@ -454,6 +467,7 @@ class CommunityApi {
       'address': address,
       'phone': phone,
       'about': about,
+      'photoUrl': photoUrl,
     },
   );
 

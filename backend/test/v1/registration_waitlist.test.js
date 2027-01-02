@@ -117,6 +117,15 @@ test('team waits until its last player registers, then goes to the organiser', a
   assert.equal(ok.body.registration.waitReason, '');
 });
 
+test('the organiser sees logo, city and captain of a team that asks', async (t) => {
+  const { call, tid, enter } = await setup(t, { capacity: 4 });
+  const { team } = await enter('asha', 'Lions');
+  const { items } = (await call('org', 'GET', `/tournaments/${tid}/registrations`)).body;
+  assert.equal(items[0].team.id, team.id);
+  for (const key of ['name', 'shortName', 'city', 'color', 'logoUrl', 'captainPlayerId']) assert.ok(key in items[0].team, key);
+  assert.ok(items[0].roster.length && items[0].roster.every((player) => typeof player.avatarUrl === 'string'));
+});
+
 test('a full tournament keeps ready teams in order of completion', async (t) => {
   const c = await setup(t, { capacity: 1 });
   const a = await c.enter('capa', 'Alpha');

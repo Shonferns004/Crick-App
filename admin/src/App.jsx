@@ -6,6 +6,7 @@ import WhatsApp from './WhatsApp.jsx';
 import WhatsAppV2 from './WhatsAppV2.jsx';
 import { EntitlementsTab, ModerationTab, StreamsTab, TournamentsTab } from './CommunityOps.jsx';
 import CommunityLists from './CommunityLists.jsx';
+import DemoData from './DemoData.jsx';
 import Officials from './Officials.jsx';
 import DiscoveryAnalytics from './DiscoveryAnalytics.jsx';
 import Badges from './Badges.jsx';
@@ -88,7 +89,7 @@ function Login({ onDone }) {
 
 /* ---------------------------------------------------------------- overview */
 
-function Overview({ data, base, go, onOpenSetup }) {
+function Overview({ data, base, go, onOpenSetup, onChanged, notify }) {
   const recent = data.recentMatches ?? [];
   const money = (value) => Number(value || 0).toLocaleString();
   const cards = [
@@ -123,6 +124,8 @@ function Overview({ data, base, go, onOpenSetup }) {
           </div>
         ))}
       </div>
+
+      <DemoData base={base} notify={notify} onChanged={onChanged} />
 
       <div className="layout-main">
         <section className="panel">
@@ -910,7 +913,7 @@ export default function App() {
               </div>
             )}
 
-            {data && tab === 'overview' && <Overview data={data} base={base} go={go} onOpenSetup={openOverlaySetup} />}
+            {data && tab === 'overview' && <Overview data={data} base={base} go={go} onOpenSetup={openOverlaySetup} onChanged={load} notify={notify} />}
             {data && tab === 'posts' && <Posts rows={data} onChanged={load} notify={notify} />}
         {data && tab === 'moderation' && <ModerationTab base={base} notify={notify} />}
         {data && tab === 'community' && <CommunityLists base={base} notify={notify} />}

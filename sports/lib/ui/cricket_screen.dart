@@ -24,7 +24,10 @@ import 'your_highlights_tab.dart';
 import 'your_tournaments_tab.dart';
 
 class CricketScreen extends StatefulWidget {
-  const CricketScreen({super.key});
+  const CricketScreen({super.key, this.firstTab = 0});
+
+  /// 1 opens the tournaments.
+  final int firstTab;
 
   @override
   State<CricketScreen> createState() => _CricketScreenState();
@@ -91,6 +94,7 @@ class _CricketScreenState extends State<CricketScreen> {
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 5,
+      initialIndex: widget.firstTab,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Your cricket'),

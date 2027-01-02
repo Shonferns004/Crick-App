@@ -1,13 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import rateLimit from 'express-rate-limit';
 import { cityKey, cityKeys } from './grounds.js';
-import { ApiError, asyncRoute, parseLimit, validateInt, validateString } from './http.js';
+import { ApiError, asyncRoute, parseLimit, pictureUrl, validateInt, validateString } from './http.js';
 import { LINK } from './messageRoutes.js';
 import { normalizePhoneE164 } from './otp.js';
 import { createSharedCache } from './sharedCache.js';
 
 export const PEOPLE_ROLES = ['scorer', 'umpire', 'commentator', 'streamer'];
-const PLACE_KINDS = ['academy', 'box_cricket'];
+const PLACE_KINDS = ['academy', 'box_cricket', 'club', 'association'];
 const TIMES = ['morning', 'afternoon', 'evening'];
 const MAX_PLACES = 10;
 /** New people and places one account may write to in 24 hours. */
@@ -77,6 +77,7 @@ export const publicPlace = (row) => ({
   about: row.about || '',
   // For a month in an academy, for an hour of box cricket or nets.
   price: row.price ?? null,
+  photoUrl: row.photo_url || '',
   owner: { id: row.owner_user_id, name: row.owner_name || '', avatarUrl: row.owner_avatar || '' },
 });
 
@@ -84,7 +85,7 @@ const ownPlace = (row) => ({ ...publicPlace(row), status: row.status });
 
 /**
  * The Community lists. People list themselves and are shown at once; an admin
- * can verify or suspend them. Academies and box cricket wait for an admin.
+ * can verify or suspend them. Academies, clubs and other places wait for an admin.
  * Contact starts with a request ([ask] in messageRoutes.js), so nobody's
  * number is shown.
  */
@@ -316,6 +317,8 @@ export function registerDirectoryRoutes(router, { store, ask, requireAuth, optio
       phone,
       about: publicText(body.about, 'about', 500),
       price: rupees(body.price, 'price'),
+      // An older app does not know about photos: what is saved stays.
+      photoUrl: body.photoUrl === undefined ? null : pictureUrl('photoUrl')(body.photoUrl),
       at: now(),
     };
   };
@@ -346,7 +349,9 @@ export function registerDirectoryRoutes(router, { store, ask, requireAuth, optio
       const fields = readPlace(req.body || {});
       const again =
         old.status === 'rejected' ||
-        ['kind', 'name', 'city', 'address', 'phone'].some((key) => fields[key] !== old[key]);
+        ['kind', 'name', 'city', 'address', 'phone'].some((key) => fields[key] !== old[key]) ||
+        // Everybody sees the photo, so an admin looks at a new one too.
+        Boolean(fields.photoUrl && fields.photoUrl !== old.photo_url);
       const row = await store.updateCommunityPlace(old.id, fields, again);
       lists.forget('places');
       await audit(req, 'community.place_changed', 'place', row.id);

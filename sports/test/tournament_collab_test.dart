@@ -499,7 +499,7 @@ void main() {
     await tester.tap(find.text('Registrations').first);
     await settle(tester);
     expect(find.text('Bravo XI'), findsWidgets);
-    expect(find.text('SUBMITTED'), findsOneWidget);
+    expect(find.text('NEW'), findsOneWidget);
     await tester.ensureVisible(find.widgetWithText(FilledButton, 'Approve').first);
     await tester.tap(find.widgetWithText(FilledButton, 'Approve').first);
     await settle(tester);

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The white A of the sign. The intro of the app (lib/ui/app_intro.dart) shows
+     it at the same place and size, and goes on from there. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M85.57,173.81 C108.01,144.96 130.45,116.1 152.88,87.25 C154.71,84.86 156.41,83.78 159.15,83.78 C161.08,83.78 163.02,83.78 164.96,83.78 C167.12,83.78 168.03,84.52 169.06,86.34 C175.25,96.55 181.43,106.76 187.62,116.98 C180.03,119.02 172.65,121.25 165.19,123.7 C163.67,120.47 162.15,117.24 160.63,114.02 C160.17,112.99 159.38,112.88 158.69,113.79 C154.44,119.64 150.19,125.48 145.94,131.33 C123.9,142.93 104.37,157.52 85.57,173.81 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M175.38,146.25 C184,143.94 192.43,142.18 201.23,140.73 C206.89,151.09 212.55,161.45 218.2,171.82 C207.52,171.82 196.83,171.82 186.14,171.82 C182.55,163.3 178.97,154.77 175.38,146.25 Z" />
+</vector>

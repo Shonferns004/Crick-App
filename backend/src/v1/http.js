@@ -162,6 +162,14 @@ export function validateInt(value, field, { min = -Infinity, max = Infinity, opt
   return n;
 }
 
+/** Address of a picture on the web, or nothing. */
+export const pictureUrl = (field) => (value) => {
+  if (value === '' || value == null) return '';
+  const url = validateString(value, field, { min: 1, max: 500 });
+  if (!/^https?:\/\/[^\s"'<>]+$/i.test(url)) throw ApiError.validation(`${field} must be a web address`, { field });
+  return url;
+};
+
 /** An id made by the app for a new team or player. */
 export function clientId(value) {
   const id = String(value || '');
