@@ -3150,7 +3150,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen>
             ),
         if (_invitations.isNotEmpty) ...[
           const SizedBox(height: 10),
-          const SectionHeader(title: 'Pending invitations'),
+          const SectionHeader(title: 'Invitations'),
           for (final invite in _invitations)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),

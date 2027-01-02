@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/contact_player.dart';
 import '../data/discovery_api.dart';
 import '../data/shared_link.dart';
 import '../state/app_state.dart';
@@ -13,6 +14,7 @@ import 'discover_screen.dart';
 import 'discovery_settings_screen.dart';
 import 'dropdown_scroll.dart';
 import 'edit_profile_sheet.dart';
+import 'flow_widgets.dart';
 import 'help_screen.dart';
 import 'messages_screen.dart';
 import 'person_avatar.dart';
@@ -895,29 +897,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _logout(BuildContext context, AppState state) async {
-    if (state.repository.unsavedMatches.isNotEmpty) {
-      final sure = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Some balls are not saved yet'),
-          content: const Text(
-            'They stay on this phone while the app is open. Sign in with the '
-            'same number again and they are saved automatically.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Stay'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Log out'),
-            ),
-          ],
-        ),
-      );
-      if (sure != true || !context.mounted) return;
-    }
+    final kept = await PlayerPhones.kept();
+    if (!context.mounted) return;
+    final sure = await flowAsk(
+      context,
+      title: 'Log out?',
+      text: [
+        'You need to sign in again to score and to see your teams.',
+        if (state.repository.unsavedMatches.isNotEmpty)
+          '**Some balls are not saved yet.** They stay on this phone while the '
+              'app is open. Sign in with the same number again and they are '
+              'saved automatically.',
+        if (kept.unsent)
+          '**Some players you added are not saved yet.** They will be removed '
+              'from this phone.',
+        if (kept.numbers)
+          'The phone numbers of players saved on this phone will be removed.',
+      ].join('\n\n'),
+      no: 'Stay',
+      yes: 'Log out',
+    );
+    if (!sure || !context.mounted) return;
     Navigator.of(context).pop();
     await state.signOut();
   }

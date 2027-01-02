@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:actiscore/data/contact_player.dart';
 import 'package:actiscore/data/shared_link.dart';
 import 'package:actiscore/data/support.dart';
 import 'package:actiscore/state/app_state.dart';
@@ -175,6 +176,58 @@ void main() {
         ).index,
         CricketProfileTab.trophies.index,
       );
+    });
+  });
+
+  testWidgets('logging out asks first and says what is lost', (tester) async {
+    await FakeServer(_routes()).run(() async {
+      final state = await _open(
+        tester,
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const ProfileScreen()),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      );
+      Future<void> tapLogout() async {
+        await tester.tap(find.text('Logout'));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Account Settings'));
+      await tester.pumpAndSettle();
+      await tapLogout();
+      expect(find.text('Log out?'), findsOneWidget);
+      expect(find.textContaining('phone numbers'), findsNothing);
+      expect(find.textContaining('not saved yet'), findsNothing);
+      await tester.tap(find.text('Stay'));
+      await tester.pumpAndSettle();
+      expect(state.isLoggedIn, isTrue);
+      // A tap beside the question is not a yes either.
+      await tapLogout();
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(state.isLoggedIn, isTrue);
+      expect(find.text('Logout'), findsOneWidget);
+
+      await PlayerPhones.saveNumbers({'p1': '+919800000000'});
+      await PlayerPhones.saveUnsent('t1', [
+        ContactPlayer(name: 'Ravi', phone: '+919800000001'),
+      ]);
+      await tapLogout();
+      expect(find.textContaining('phone numbers of players'), findsOneWidget);
+      expect(find.textContaining('not saved yet'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Log out'));
+      await tester.pumpAndSettle();
+      expect(state.isLoggedIn, isFalse);
+      expect(find.text('open'), findsOneWidget);
+      expect(await PlayerPhones.kept(), (numbers: false, unsent: false));
     });
   });
 

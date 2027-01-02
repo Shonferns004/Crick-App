@@ -1,3 +1,4 @@
+import 'package:actiscore/data/models.dart';
 import 'package:actiscore/data/tournament_api.dart';
 import 'package:actiscore/state/app_state.dart';
 import 'package:actiscore/data/highlight_api.dart';
@@ -225,6 +226,36 @@ Future<void> _pump(
   await _settle(tester);
 }
 
+/// The live match of the sample after one over: Aditya is out on the third
+/// ball and Suresh comes in; Kunal never faces one.
+Map<String, Object?> _overWithWicket() {
+  final state = sampleState('Cup');
+  const names = {'ta1': 'Aditya', 'ta2': 'Kunal', 'ta3': 'Suresh', 'tb1': 'Farhan'};
+  state['players'] = [
+    for (final player in state['players']! as List)
+      {
+        ...player as Map<String, Object?>,
+        if (names[player['id']] case final String name) 'name': name,
+      },
+  ];
+  state['events'] = [
+    for (var i = 0; i < 6; i++)
+      BallEvent(
+        id: 'o$i',
+        inningsId: 'm_live_i1',
+        seq: i + 1,
+        batterId: i < 3 ? 'ta1' : 'ta3',
+        nonStrikerId: 'ta2',
+        bowlerId: 'tb1',
+        runsBat: i == 2 ? 0 : 4,
+        isWicket: i == 2,
+        wicketType: i == 2 ? WicketType.bowled : null,
+        dismissedPlayerId: i == 2 ? 'ta1' : null,
+      ).toMap(),
+  ];
+  return state;
+}
+
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
     await tester.pump(const Duration(milliseconds: 200));
@@ -363,6 +394,27 @@ void main() {
       await _settle(tester);
       expect(server.count('/api/state'), 1);
       expect(find.text('No upcoming match.'), findsNothing);
+    });
+  });
+
+  testWidgets('an over names everyone who faced a ball of it', (tester) async {
+    final server = _server();
+    server.routes['/api/state'] = _overWithWicket();
+    await server.run(() async {
+      final state = await startApp(signedIn: true);
+      await _pump(
+        tester,
+        state,
+        const MatchCenterScreen(matchId: 'm_live'),
+        800,
+        1,
+      );
+      await tester.tap(
+        find.descendant(of: find.byType(TabBar), matching: find.text('Overs')),
+      );
+      await _settle(tester);
+      expect(find.text('Farhan to Aditya, Suresh'), findsOneWidget);
+      _noProblem(tester, 'overs');
     });
   });
 
@@ -535,7 +587,7 @@ void main() {
           ], where, seen: {
             'Teams': longTeamA,
             'Highlights': 'SIX',
-            'Members': 'Pending invitations',
+            'Members': 'Invitations',
             'Registrations': longTeamA,
           });
         });

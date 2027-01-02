@@ -1911,8 +1911,9 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
                   child: Text(
                     group.bowler.isEmpty
                         ? 'This over'
-                        : '${group.bowler} to ${group.batters}',
+                        : '${group.bowler} to ${group.batters.join(', ')}',
                     maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 8.5,
                       color: scheme.onSurfaceVariant,
@@ -1999,7 +2000,7 @@ class _MatchCenterScreenState extends State<MatchCenterScreen> {
       group.wickets = wickets;
       group.score = runs;
       group.bowler = _name(event.bowlerId);
-      group.batters = '${_name(event.nonStrikerId)},${_name(event.batterId)}';
+      group.batters.add(_name(event.batterId));
       group.balls.add(
         _BallChip(
           label: _ballChipLabel(event),
@@ -2328,7 +2329,9 @@ class _OverGroup {
   int wickets = 0;
   int score = 0;
   String bowler = '';
-  String batters = '';
+
+  /// Everyone who faced a ball of it, the first one first.
+  final Set<String> batters = {};
   final List<_BallChip> balls = [];
 }
 

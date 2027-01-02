@@ -179,7 +179,7 @@ class _SearchScreenState extends State<SearchScreen> {
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
       children: staggeredChildren([
         Text(
-          'Search players, teams and matches across this phone.',
+          'Search players, teams and matches.',
           style: TextStyle(
             fontSize: 12,
             height: 1.4,

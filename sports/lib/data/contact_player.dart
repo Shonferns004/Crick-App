@@ -146,6 +146,12 @@ abstract final class PlayerPhones {
     await _store.write(_unsentKey, jsonEncode(all));
   }
 
+  /// What signing out would delete from this phone for good.
+  static Future<({bool numbers, bool unsent})> kept() async => (
+    numbers: (await _read(_numbersKey)).isNotEmpty,
+    unsent: (await _read(_unsentKey)).isNotEmpty,
+  );
+
   static Future<void> clear() async {
     await _store.delete(_numbersKey);
     await _store.delete(_unsentKey);
