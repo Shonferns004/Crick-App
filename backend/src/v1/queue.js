@@ -158,6 +158,7 @@ export function createJobQueue({
           }
           logger.warn?.(`[queue] OTP job ${job.id} failed: ${message}`);
           summary.failed += 1;
+          summary.errorCode = err?.code || '';
         } else if (retryable && Number(job.attempts) < Number(job.max_attempts)) {
           const backoffMs = Math.min(15 * 60_000, 5000 * Number(job.attempts) ** 2);
           await store.markJobFailed(job.id, {

@@ -219,7 +219,7 @@ export function createOtpService({
 
     // Only this request's own job: with several people asking at once, a
     // shared drain could send this code to someone else's number.
-    await queue.drain({
+    const sent = await queue.drain({
       categories: ['AUTH_OTP'],
       jobIds: job?.id ? [job.id] : [],
       limit: 1,
@@ -244,6 +244,21 @@ export function createOtpService({
     const finished = job?.id ? await store.getJob(job.id) : null;
     if (!finished || finished.status !== 'accepted') {
       await store.expireOtpChallenge(challengeId, now(), 'failed');
+      if (sent?.errorCode === 'NOT_ON_WHATSAPP') {
+        throw new ApiError(
+          422,
+          'NOT_ON_WHATSAPP',
+          'This number is not on WhatsApp. Please enter a number that has WhatsApp.',
+          { field: 'phone' },
+        );
+      }
+      if (sent?.errorCode === 'BAILEYS_OFFLINE') {
+        throw new ApiError(
+          503,
+          'LOGIN_CODES_OFFLINE',
+          'Login codes cannot be sent at the moment. Please try again in a few minutes.',
+        );
+      }
       throw ApiError.unavailable('Could not send the verification code right now. Please try again.');
     }
     await store.setOtpDeliveryStatus(challengeId, 'accepted', finished.provider_account_id || null);

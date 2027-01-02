@@ -157,6 +157,14 @@ export function normalizePhone(value) {
   return digits;
 }
 
+/**
+ * The lookup answers only with numbers that have WhatsApp, so an empty list
+ * means that this one has not. No answer at all says nothing either way.
+ */
+export function notOnWhatsApp(found) {
+  return Array.isArray(found) && !found.some((entry) => entry?.exists);
+}
+
 export function renderTemplate(body, values) {
   return String(body || '').replace(
     /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g,
@@ -459,8 +467,7 @@ export async function sendTestMessage({ phone, text }) {
   const message = String(text || '').trim();
   if (!message) throw new Error('Message text is required');
   const jid = `${number}@s.whatsapp.net`;
-  const exists = await socket.onWhatsApp(jid);
-  if (Array.isArray(exists) && exists[0] && exists[0].exists === false) {
+  if (notOnWhatsApp(await socket.onWhatsApp(jid))) {
     throw new Error('That number is not on WhatsApp');
   }
   const result = await socket.sendMessage(jid, { text: message });
@@ -543,8 +550,7 @@ export async function processQueue() {
       try {
         const number = normalizePhone(row.phone);
         const jid = `${number}@s.whatsapp.net`;
-        const exists = await socket.onWhatsApp(jid);
-        if (Array.isArray(exists) && exists[0] && exists[0].exists === false) {
+        if (notOnWhatsApp(await socket.onWhatsApp(jid))) {
           throw new Error('Number is not on WhatsApp');
         }
         const result = await socket.sendMessage(jid, { text: row.body });

@@ -6,7 +6,7 @@ import { ProviderError, providerMeta } from './base.js';
  * adapter only exposes the common provider contract. Not for production use by
  * default (server policy can block it — see manager.js / WHATSAPP_PRODUCTION_PROVIDER).
  */
-export function createBaileysProvider({ id = 'baileys', legacy } = {}) {
+export function createBaileysProvider({ id = 'baileys', legacy, waitMs = 15_000, pollMs = 250 } = {}) {
   function requireLegacy() {
     if (!legacy) {
       throw new ProviderError('Baileys module is not loaded', { code: 'BAILEYS_UNAVAILABLE' });
@@ -17,10 +17,26 @@ export function createBaileysProvider({ id = 'baileys', legacy } = {}) {
   function mapLegacyError(error) {
     const message = String(error?.message || error || 'Baileys send failed');
     const offline = /not connected/i.test(message);
+    if (/not on WhatsApp/i.test(message)) {
+      return new ProviderError(message, { code: 'NOT_ON_WHATSAPP' });
+    }
     return new ProviderError(message, {
       code: offline ? 'BAILEYS_OFFLINE' : 'BAILEYS_ERROR',
       retryable: offline || /timed? ?out|closed/i.test(message),
     });
+  }
+
+  /**
+   * After a deploy or a short break the session comes back by itself within
+   * seconds. Somebody is waiting for a login code, so give it that time; a
+   * session that needs a new QR scan is not waited for.
+   */
+  async function waitWhileConnecting() {
+    const until = Date.now() + waitMs;
+    const comingBack = ['starting', 'connecting', 'disconnected'];
+    while (comingBack.includes(requireLegacy().getWhatsAppStatus?.()?.state) && Date.now() < until) {
+      await new Promise((resolve) => setTimeout(resolve, pollMs));
+    }
   }
 
   async function sendText(to, text) {
@@ -77,6 +93,7 @@ export function createBaileysProvider({ id = 'baileys', legacy } = {}) {
       return { ok: status.state === 'connected', state: status.state };
     },
     async sendOTP({ to, code, text, variables = {} }) {
+      await waitWhileConnecting();
       return sendText(
         to,
         text || `Your ActiScore verification code is ${code}. It expires in 5 minutes.`,

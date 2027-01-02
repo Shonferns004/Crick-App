@@ -1031,7 +1031,14 @@ function viewOf(match, { current, first, events, firstEvents, people, teams, mat
 
 api.get('/health', h(async (_req, res) => {
   const db = await one('SELECT 1 AS ok');
-  res.json({ ok: db?.ok === 1, service: 'crikapp-backend', db: 'postgres', time: now() });
+  res.json({
+    ok: db?.ok === 1,
+    service: 'crikapp-backend',
+    db: 'postgres',
+    // Only the state: login codes need 'connected'.
+    whatsapp: getWhatsAppStatus().state,
+    time: now(),
+  });
 }));
 
 /** Lightweight keep-alive endpoint. Does not touch the database. */

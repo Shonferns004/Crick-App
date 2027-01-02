@@ -470,8 +470,11 @@ function Tickers({ rows, onChanged, notify, base }) {
 
 /* ----------------------------------------------------------------- matches */
 
+const teamName = (team) => team?.name || team?.shortName || '?';
+
 function Matches({ rows, onChanged, notify, base }) {
   const [draft, setDraft] = useState({});
+  const [deleting, setDeleting] = useState('');
   const live = rows.filter((m) => m.status === 'live').length;
 
   async function save(match) {
@@ -488,12 +491,35 @@ function Matches({ rows, onChanged, notify, base }) {
     }
   }
 
+  async function remove(match) {
+    const score = match.score ? `, ${match.score.runs}/${match.score.wickets} (${match.score.overs})` : '';
+    const sure = window.confirm(
+      [
+        `Delete ${teamName(match.teamA)} v ${teamName(match.teamB)}?`,
+        `Match ${match.matchId}, ${match.status}${score}`,
+        match.status === 'live' ? 'This match is LIVE: somebody may be scoring it right now.' : '',
+        'Its score, player stats, awards and points are removed for everybody. This cannot be undone.',
+      ].filter(Boolean).join('\n\n'),
+    );
+    if (!sure) return;
+    setDeleting(match.matchId);
+    try {
+      await api(base, `/match/${encodeURIComponent(match.matchId)}`, { method: 'DELETE' });
+      notify('Match deleted');
+      await onChanged();
+    } catch (err) {
+      notify(err.message);
+    } finally {
+      setDeleting('');
+    }
+  }
+
   return (
     <section className="panel">
       <div className="panel-head">
         <div>
           <h2 className="panel-title">Fixtures</h2>
-          <p className="panel-sub">Changing status controls where the match appears in the app.</p>
+          <p className="panel-sub">Changing status controls where the match appears in the app. Deleting removes it for everybody.</p>
         </div>
         <div className="panel-actions">
           <span className="count-chip">{live} live</span>
@@ -515,7 +541,7 @@ function Matches({ rows, onChanged, notify, base }) {
                 <th>Status</th>
                 <th>Score</th>
                 <th>Venue</th>
-                <th className="right">Set status</th>
+                <th className="right">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -523,6 +549,7 @@ function Matches({ rows, onChanged, notify, base }) {
                 <tr key={m.matchId}>
                   <td className="title-cell">
                     <strong>{m.teamA?.shortName ?? '?'} v {m.teamB?.shortName ?? '?'}</strong>
+                    <div className="muted small">{teamName(m.teamA)} v {teamName(m.teamB)}</div>
                     <div className="id-cell">{m.matchId}</div>
                   </td>
                   <td><span className={`badge ${m.status}`}>{m.status}</span></td>
@@ -540,6 +567,15 @@ function Matches({ rows, onChanged, notify, base }) {
                         ))}
                       </select>
                       <button className="btn btn-sm" onClick={() => save(m)}>Save</button>
+                      <button
+                        className="btn btn-sm btn-danger"
+                        aria-label={`Delete ${teamName(m.teamA)} v ${teamName(m.teamB)}, ${m.matchId}`}
+                        disabled={deleting !== ''}
+                        onClick={() => remove(m)}
+                      >
+                        <Icon name="trash" />
+                        {deleting === m.matchId ? 'Deleting…' : 'Delete'}
+                      </button>
                     </div>
                   </td>
                 </tr>
