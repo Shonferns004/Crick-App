@@ -49,7 +49,7 @@ class _BootstrapState extends State<Bootstrap> {
 
   Future<void> _connect() async {
     if (_offline) setState(() => _offline = false);
-    final ok = await widget.repository.refresh();
+    final ok = await widget.repository.connect();
     if (ok) MatchApi(widget.repository).pushWaiting();
     if (!mounted) return;
     setState(() {

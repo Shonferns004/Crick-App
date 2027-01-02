@@ -8,6 +8,8 @@ import android.media.AudioAttributes
 import android.media.SoundPool
 import android.net.Uri
 import android.os.BatteryManager
+import android.os.Build
+import android.os.Bundle
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.Settings
 import android.view.WindowManager
@@ -23,6 +25,15 @@ class MainActivity : FlutterActivity() {
     /** The ring of the coin at the toss. */
     private var sounds: SoundPool? = null
     private var coin = 0
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // The intro goes on from the launch picture. Without this Android
+            // fades it out first, and the sign would go dark for a moment.
+            splashScreen.setOnExitAnimationListener { it.remove() }
+        }
+        super.onCreate(savedInstanceState)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

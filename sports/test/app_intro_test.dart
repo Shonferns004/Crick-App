@@ -91,7 +91,15 @@ void main() {
   testWidgets('without the server it says so and tries again', (tester) async {
     var tries = 0;
     await _pump(tester, offline: true, onRetry: () => tries++);
-    await _pass(tester, 1300);
+    await _pass(tester, 900);
+    // First the sign, then the message, with room between them.
+    expect(find.text('Retry'), findsNothing);
+    await _pass(tester, 600);
+    expect(
+      tester.getTopLeft(find.textContaining('Cannot reach')).dy -
+          tester.getBottomLeft(_name).dy,
+      greaterThan(20),
+    );
     expect(
       find.text('Cannot reach ActiScore. Check your internet connection.'),
       findsOneWidget,
@@ -112,6 +120,30 @@ void main() {
     await _pass(tester, 500);
     expect(_home, findsOneWidget);
     expect(_name, findsNothing);
+  });
+
+  testWidgets('the sign is where the launch picture was', (tester) async {
+    tester.view.devicePixelRatio = 3;
+    tester.view.physicalSize = const Size(1080, 2279);
+    addTearDown(tester.view.reset);
+    addTearDown(tester.view.display.reset);
+
+    Future<double> middle(double screen) async {
+      tester.view.display.size = Size(1080, screen);
+      await tester.pumpWidget(const SizedBox());
+      await _pump(tester);
+      await _pass(tester, 1200);
+      final sign = find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.label == 'ActiScore',
+      );
+      return tester.getCenter(sign).dy;
+    }
+
+    // The buttons of the phone take the lowest 121 pixels.
+    expect(await middle(2400), moreOrLessEquals(1200 / 3, epsilon: 0.1));
+    // The app has the whole screen, or only a part of it.
+    expect(await middle(2279), moreOrLessEquals(2279 / 6, epsilon: 0.1));
+    expect(await middle(4600), moreOrLessEquals(2279 / 6, epsilon: 0.1));
   });
 
   testWidgets('without movement when the phone asks for that', (tester) async {

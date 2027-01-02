@@ -248,6 +248,31 @@ class CricketRepository {
   static List<dynamic> _list(dynamic value) =>
       value is List ? value : const <dynamic>[];
 
+  static const _startPauses = [
+    Duration(milliseconds: 250),
+    Duration(milliseconds: 500),
+    Duration(seconds: 1),
+    Duration(milliseconds: 1500),
+    Duration(seconds: 2),
+  ];
+
+  /// Loads everything when the app starts, or when the user asks again. The
+  /// internet of a phone can be a moment late, and then a try fails at once:
+  /// only after about five seconds of that it counts as offline.
+  Future<bool> connect() async {
+    final asked = Stopwatch()..start();
+    for (var i = 0; ; i++) {
+      // Forced: a try that failed moments ago must not stand in the way.
+      if (await _client.baseUrl(force: true) != null && await refresh()) {
+        return true;
+      }
+      if (i == _startPauses.length || asked.elapsed.inSeconds >= 5) {
+        return false;
+      }
+      await Future<void>.delayed(_startPauses[i]);
+    }
+  }
+
   /// Pull the complete state from Supabase. Returns false when offline.
   /// Matches being scored here keep the balls the server may not have yet.
   Future<bool> refresh() async {

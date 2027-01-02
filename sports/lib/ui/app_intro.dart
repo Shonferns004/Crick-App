@@ -58,7 +58,10 @@ class _AppIntroState extends State<AppIntro> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _in.addStatusListener((status) {
-      if (status.isCompleted) _open();
+      if (!status.isCompleted) return;
+      // A message waits until the sign is complete.
+      if (widget.offline) setState(() {});
+      _open();
     });
     _waitAWhile();
   }
@@ -155,17 +158,20 @@ class _AppIntroState extends State<AppIntro> with TickerProviderStateMixin {
             fit: StackFit.expand,
             children: [
               // The sign grows a little while the app appears behind it.
-              ScaleTransition(
-                scale: Tween(begin: 1.0, end: 1.1).animate(_leave),
-                child: _sign(),
+              Transform.translate(
+                offset: Offset(0, _lower()),
+                child: ScaleTransition(
+                  scale: Tween(begin: 1.0, end: 1.1).animate(_leave),
+                  child: _sign(),
+                ),
               ),
               Align(
-                alignment: const Alignment(0, 0.62),
+                alignment: const Alignment(0, 0.8),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 32),
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 250),
-                    child: widget.offline
+                    child: widget.offline && _in.isCompleted
                         ? _offline()
                         : _slow && !widget.ready
                         ? const _Waiting()
@@ -179,6 +185,17 @@ class _AppIntroState extends State<AppIntro> with TickerProviderStateMixin {
       ),
     ),
   );
+
+  /// The launch picture is in the middle of the whole screen, the app may end
+  /// above the buttons of the phone: as much lower is the same place.
+  double _lower() {
+    final view = View.of(context);
+    final rest =
+        view.display.size.height / view.devicePixelRatio -
+        MediaQuery.sizeOf(context).height;
+    // More than the buttons: the app only has a part of the screen.
+    return rest > 0 && rest <= 64 ? rest / 2 : 0;
+  }
 
   Widget _sign() => Semantics(
     label: 'ActiScore',
